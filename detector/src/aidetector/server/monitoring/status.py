@@ -38,6 +38,8 @@ class CameraStatus(Told):
     state: CameraState
     seen: datetime | None = None
     """When its latest picture was taken."""
+    picture: str | None = None
+    """How large that is, such as `640 × 360`."""
     offline: StatusReason | Literal["no_pictures"] | None = None
     behind: Behind | None = None
     """A detector that does not keep up with its pictures."""

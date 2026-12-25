@@ -448,12 +448,15 @@ What runs the models is chosen in the inference adapters; the domain and applica
 
 The detector records one event at a time. To the people of a farm, all the times that a cow is mounted in a day are one matter: she is in heat. [`matters.py`](src/aidetector/server/matters.py) puts the events together as they are about somebody, and nothing of it is kept: a name that is given later, or a recording that is removed, changes it at once.
 
-- Events for the same detector preset that follow each other within 24 hours belong together when the same individual is in them. In a mounting there are two, and one recording does not tell which of them it is about, so a matter is about the one who is in more of them than anybody else. As long as there is no such one, it is about each of them, and the app asks before anything is noted.
+- Events for the same detector preset that follow each other within 24 hours belong together when the same individual is in them. In a mounting there are two, and one recording does not tell which of them it is about, so a matter is about the one who is in more of them than anybody else. As long as there is no such one, it is about each of them.
 - Where nobody is recognised, those on one camera within an hour belong together.
-- What it is called, whether it can wait, what there is to do and when that is best come from the [kind](../config/README.md#kinds). An event without that is called as its detector.
+- What it is called, whether it can wait and when something is best done about it come from the [kind](../config/README.md#kinds). An event without that is called as its detector.
 - 24 hours after its last event it no longer asks for anybody.
+- Once a person reviewed one of its recordings, here or on Telegram, or said that they saw it, it asks for nobody either. What is [so for a while](../config/README.md#kinds), such as being in heat, goes on: what is seen of the same individual after that still belongs to it. Of an unknown one, or of anything else, that is a new matter.
 
-What a person does about it is written into `metadata.json` of each of its recordings, as `handling`: who goes to look, when phones ring again, that it is done, about which individual and with what note. Done and wrong are also a review of the recordings, as from the buttons on Telegram, so whatever learns from reviews learns from this. For `later`, the server has the phone alarm ring again.
+What a person does about it is written into `metadata.json` of each of its recordings, as `handling`: who goes to look, when phones ring again, or that somebody saw it. Right and wrong are the review of the recordings, as from the buttons on Telegram, so whatever learns from reviews learns from this. For `later`, the server has the phone alarm ring again.
+
+Nothing is kept about individuals that belongs in a farm's own system, such as an insemination.
 
 Its tests, in [`tests/server/`](tests/server/), are of what the app asks and gets. Programs that stand in for the detector, FFmpeg and uv are in `programs/`, and requests to the outside are answered by the tests. [`tests/e2e/`](tests/e2e/) goes from setup to an alert on Telegram with the real detector.
 

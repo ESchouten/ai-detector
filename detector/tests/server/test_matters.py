@@ -90,11 +90,7 @@ def test_all_the_times_a_cow_is_mounted_are_one_matter_about_her(farm):
     farm.happens(0.5, "5", "1204")
     pair, heat = farm.now()
     assert (names(heat), heat["called"], heat["state"]) == (["412"], "In heat", "open")
-    assert (heat["act"], heat["ask"], heat["go"]) == (
-        "Inseminated",
-        "Which bull?",
-        False,
-    )
+    assert (heat["go"], heat["goes_on"]) == (False, True)
     assert (heat["recordings"][0], heat["recordings"][-1]) == (last, first)
     assert heat["latest"]["id"] == last
     began = datetime.fromisoformat(heat["since"])
@@ -104,27 +100,41 @@ def test_all_the_times_a_cow_is_mounted_are_one_matter_about_her(farm):
     assert names(pair) == ["5", "1204"]
 
 
-def test_what_is_done_is_kept_with_the_recordings_and_can_be_taken_back(farm, local):
-    recording = farm.happens(3, "412", "87")
+def test_what_a_person_saw_is_kept_with_the_recordings_and_can_be_taken_back(
+    farm, local
+):
+    recording = farm.happens(3, "412")
     [matter] = farm.now()
-    after = farm.does(matter, "done", who="87", note=" Arend ")
+    after = farm.does(matter, "right")
     assert after["now"] == []
-    [done] = after["earlier"]
-    assert (names(done), done["state"], done["note"]) == (["87"], "done", "Arend")
-    assert done["by"] == {"you": True, "name": None}
+    [seen] = after["earlier"]
+    assert (names(seen), seen["state"]) == (["412"], "done")
+    assert seen["by"] == {"you": True, "name": None}
     assert ok(local.get(f"/recordings/{recording}"))["review"]["validated"] is True
 
-    # She is mounted again, for which nobody has to come any more.
-    farm.happens(1, "87", "318")
-    assert farm.now() == []
-    # The next one is asked with what people answered before.
-    farm.happens(0.5, "45", "640")
-    [other] = farm.now()
-    assert other["notes"] == ["Arend"]
+    # She still is in heat, for which nobody has to be told again.
+    farm.happens(1, "412", "318")
+    told = farm.attention()
+    [seen] = told["earlier"]
+    assert (told["now"], len(seen["recordings"]), seen["goes_on"]) == ([], 2, True)
 
-    done = farm.attention()["earlier"][0]
-    after = farm.does(done, None)
-    assert len(after["now"]) == 2
+    [matter] = farm.does(seen, None)["now"]
+    assert len(matter["recordings"]) == 2
+    assert ok(local.get(f"/recordings/{recording}"))["review"] is None
+
+
+def test_what_a_person_made_of_it_on_telegram_asks_no_more(farm, installation):
+    recording = farm.happens(3, "412")
+    archive = installation.archive
+    archive.review(archive.address(recording), True, "telegram")
+    told = farm.attention()
+    assert (told["now"], told["earlier"][0]["by"]) == ([], None)
+
+
+def test_who_only_saw_it_does_not_say_whether_it_is_right(farm, local):
+    recording = farm.happens(3)
+    after = farm.does(farm.now()[0], "seen")
+    assert (after["now"], after["earlier"][0]["state"]) == ([], "done")
     assert ok(local.get(f"/recordings/{recording}"))["review"] is None
 
 
@@ -180,18 +190,23 @@ def test_phones_ring_again_for_who_asked_for_that(farm, local, installation, out
     assert len(outside.to("ntfy.sh")) == 1
 
 
-def test_a_detector_without_an_act_only_asks_to_look(farm, local):
+def test_who_saw_some_has_not_seen_what_comes_later(farm, local):
     general = add_detector(local, farm.camera, "general", name="Entrance")
     farm.happens(3, detector=general, kind=None)
     farm.happens(2.5, detector=general, kind=None)
     [matter] = farm.now()
-    assert (matter["called"], matter["act"], matter["who"]) == ("Entrance", None, [])
-    after = farm.does(matter, "done")
-    assert (after["now"], len(after["earlier"])) == ([], 1)
-    # Whoever looked then has not seen this one.
+    assert (matter["called"], matter["who"]) == ("Entrance", [])
+    after = farm.does(matter, "right")
+    assert (after["now"], after["earlier"][0]["goes_on"]) == ([], False)
     farm.happens(2, detector=general, kind=None)
     [matter] = farm.now()
     assert len(matter["recordings"]) == 1
+    farm.does(matter, "right")
+    # The same for heat of which nobody knows whose it is.
+    farm.happens(1.5)
+    farm.does(farm.now()[0], "right")
+    farm.happens(1)
+    assert len(farm.now()[0]["recordings"]) == 1
 
 
 def test_a_name_that_is_given_brings_events_together(farm, installation):
@@ -222,6 +237,7 @@ def test_what_nobody_knows_is_apart_by_camera_and_by_the_hour(farm):
 def test_what_the_ai_held_back_and_what_passed_asks_nothing(farm, local):
     farm.happens(2, "412", folder="rejected")
     farm.happens(30, "87")
+    farm.happens(30)
     farm.happens(200, "87")
     told = farm.attention()
     assert (told["now"], told["held_back"]) == ([], 1)
@@ -242,14 +258,14 @@ def test_one_event_that_is_recorded_twice_asks_once(farm, installation, local):
     record(root, "copies", "unvalidated", at["timestamp"], **copy, **times)
     [matter] = farm.now()
     assert len(matter["recordings"]) == 1
-    assert farm.does(matter, "done")["now"] == []
+    assert farm.does(matter, "right")["now"] == []
 
 
 def test_what_was_removed_meanwhile_cannot_be_done(farm, local):
     recording = farm.happens(2, "412")
     [matter] = farm.now()
     ok(local.delete(f"/recordings/{recording}"))
-    doing = {"recordings": matter["recordings"], "state": "done"}
+    doing = {"recordings": matter["recordings"], "state": "right"}
     problem(local.put("/attention", json=doing), 404, "recording_gone")
 
 

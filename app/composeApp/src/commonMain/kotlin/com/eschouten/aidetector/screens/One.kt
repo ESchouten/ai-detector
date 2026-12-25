@@ -117,7 +117,7 @@ fun OnePart(id: String, name: String) {
   ) {
     overview.Show {
       val matters = loaded("attention/$id/$name", session.revisions?.recordings) { session.api.attention(id, name) }
-      val matter = matters.value?.firstOrNull { matter -> matter.asks }
+      val matter = matters.value?.firstOrNull { matter -> matter.goesOn }
       // Who is in a recording can have left no other picture.
       val one = it.individuals.find { one -> one.name == name } ?: Individual(name, emptyList(), emptyList(), 0, provided = false, last = null)
       if (one.sightings.isEmpty() && one.last == null && matters.value?.isEmpty() == true) return@Show Empty(Icons.Names, t("This name no longer exists"), t("It was changed or removed."))
@@ -125,16 +125,15 @@ fun OnePart(id: String, name: String) {
       else loaded("facts/$id/$name") { session.api.facts(id, name) }.value
       Column(Modifier.widthIn(max = PageWidth.form).fillMaxWidth(), Arrangement.spacedBy(26.dp)) {
         val seen = seen(id, name)
-        Top(id, one, matters.value.orEmpty().firstOrNull(), seen, overview)
+        Top(id, one, matter, seen, overview)
         Following(id, one, seen)
-        matter?.let { asks ->
-          Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
-            if (asks.state != Matter.State.Going) asks.best?.let { best -> BestTime(best) }
-            val attention = attention()
-            MatterButtons(asks) { said ->
-              attention.value = said
-              matters.reload()
-            }
+        if (matter != null) {
+          val attention = attention()
+          if (matter.state != Matter.State.Going) matter.best?.let { best -> BestTime(best) }
+          // Once a person confirmed it there is nothing more to say, but it still is so.
+          if (matter.state != Matter.State.Done) MatterButtons(matter) { said ->
+            attention.value = said
+            matters.reload()
           }
         }
         Since(matters.value.orEmpty(), known)
@@ -145,8 +144,6 @@ fun OnePart(id: String, name: String) {
     }
   }
 }
-
-private val Matter.asks get() = state == Matter.State.Open || state == Matter.State.Going || state == Matter.State.Later
 
 // ---- where they are ---------------------------------------------------------------------
 
@@ -188,8 +185,8 @@ private fun Top(kind: String, one: Individual, matter: Matter?, seen: Live.Sight
             seen != null -> session.snapshot.cameraName(seen.camera)?.let { t("Now on {camera}.", "camera" to it) }
             else -> one.last?.let { last -> t("Last seen: {when}", "when" to listOfNotNull(ago(last.at), session.snapshot.cameraName(last.camera)).joinToString(", ")) }
           } ?: t("Not seen recently")
-          Text(matter?.takeIf { it.asks }?.called ?: t("Nothing special"), Modifier.semantics { heading() }, style = MaterialTheme.typography.headlineMedium)
-          val since = matter?.takeIf { it.asks }?.let { t("Since {time}.", "time" to if (it.since.date == today()) clock(it.since.time) else moment(it.since)) }
+          Text(matter?.called ?: t("Nothing special"), Modifier.semantics { heading() }, style = MaterialTheme.typography.headlineMedium)
+          val since = matter?.let { t("Since {time}.", "time" to if (it.since.date == today()) clock(it.since.time) else moment(it.since)) }
           Quiet(listOfNotNull(since, where).joinToString(" "))
         }
       }
@@ -234,11 +231,7 @@ private fun Since(matters: List<Matter>, known: Facts?) {
   val begins = known?.moments?.firstOrNull()?.takeIf { known.since != null }
   val points = buildList {
     known?.moments?.forEach { add(Point(it.on, it.name, if (it == begins) Color.White else Fixed.ink)) }
-    matters.filter { it.state != Matter.State.Wrong }.forEach { matter ->
-      add(Point(matter.since.date, matter.called, Fixed.yellow))
-      val act = matter.act
-      if (act != null && matter.state == Matter.State.Done) add(Point(matter.at?.here()?.date ?: matter.last.date, act, Fixed.ink))
-    }
+    matters.filter { it.state != Matter.State.Wrong }.forEach { add(Point(it.since.date, it.called, Fixed.yellow)) }
   }.filter { it.on >= (begins?.on ?: today().minus(DatePeriod(days = LINE))) }.distinctBy { it.on to it.called }.sortedBy { it.on }
   if (points.size < 2) return
   Section(known?.since ?: t("So far")) { TimeLine(points) }

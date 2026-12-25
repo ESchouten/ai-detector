@@ -56,18 +56,14 @@ import com.eschouten.aidetector.api.Floor
 import com.eschouten.aidetector.api.Kind
 import com.eschouten.aidetector.api.LiveIdentity
 import com.eschouten.aidetector.api.Matter
-import com.eschouten.aidetector.api.Recording
 import com.eschouten.aidetector.api.Snapshot
 import com.eschouten.aidetector.api.Task
 import com.eschouten.aidetector.api.TaskChoice
 import com.eschouten.aidetector.app.Listed
-import com.eschouten.aidetector.texts.capital
-import com.eschouten.aidetector.texts.clock
+import com.eschouten.aidetector.texts.brief
 import com.eschouten.aidetector.texts.counted
 import com.eschouten.aidetector.texts.moment
 import com.eschouten.aidetector.texts.t
-import com.eschouten.aidetector.texts.today
-import com.eschouten.aidetector.texts.weekday
 import com.eschouten.aidetector.ui.Card
 import com.eschouten.aidetector.ui.Empty
 import com.eschouten.aidetector.ui.FloorMap
@@ -290,18 +286,16 @@ private fun Strip(view: View, listed: Listed) {
     itemsIndexed(items, { _, it -> it.id }) { index, recording ->
       LaunchedEffect(Unit) { if (index > items.size - 6) listed.more() }
       val who = recording.individuals.orEmpty().mapNotNull { it.label }.joinToString().ifEmpty { null }
-      Thing(at(recording), who ?: names.of(recording), index == chosen, { pages.go(Route.Site(View.Moment(recording.id))) }) {
+      Thing(brief(recording.start), who ?: names.of(recording), index == chosen, { pages.go(Route.Site(View.Moment(recording.id))) }) {
         Picture(recording.picture?.let { file -> session.api.media(recording, file) }, null, it)
       }
     }
   }
 }
 
-/** 13:40, or on another day Wed 13:40 */
-private fun at(recording: Recording): String = recording.start.run { if (date == today()) clock(time) else "${capital(weekday(date))} ${clock(time)}" }
-
+/** One of a row to choose from, by its picture. */
 @Composable
-private fun Thing(title: String, about: String, chosen: Boolean, onClick: () -> Unit, picture: @Composable (Modifier) -> Unit) = Column(
+fun Thing(title: String, about: String, chosen: Boolean, onClick: () -> Unit, picture: @Composable (Modifier) -> Unit) = Column(
   Modifier.width(104.dp).clip(MaterialTheme.shapes.small.copy(bottomStart = CornerSize(0), bottomEnd = CornerSize(0))).clickable(onClick = onClick)
     .semantics { selected = chosen },
   Arrangement.spacedBy(6.dp),

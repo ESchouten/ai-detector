@@ -14,6 +14,8 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.HorizontalDivider
@@ -44,10 +46,12 @@ import com.eschouten.aidetector.api.Naming
 import com.eschouten.aidetector.api.Snapshot
 import com.eschouten.aidetector.api.Stage
 import com.eschouten.aidetector.api.Unnamed
+import com.eschouten.aidetector.texts.brief
 import com.eschouten.aidetector.texts.clock
 import com.eschouten.aidetector.texts.counted
 import com.eschouten.aidetector.texts.day
 import com.eschouten.aidetector.texts.here
+import com.eschouten.aidetector.texts.instant
 import com.eschouten.aidetector.texts.moment
 import com.eschouten.aidetector.texts.t
 import com.eschouten.aidetector.texts.today
@@ -87,10 +91,17 @@ fun TodayPart(onMonitoring: () -> Unit) {
     Head(now, onMonitoring)
     AlarmingNote(onMore = onMonitoring)
     attention.problem?.let { Failed(it, attention::reload) }
-    now.forEach { matter ->
+    val (alone, others) = now.partition { it.alone }
+    alone.forEach { matter ->
       key(matter.recordings.last()) {
         if (!room.phone) HorizontalDivider()
         Task(matter) { attention.value = it }
+      }
+    }
+    others.groupBy { it.kind to it.called }.forEach { (what, matters) ->
+      key(what) {
+        if (!room.phone) HorizontalDivider()
+        Nameless(matters) { attention.value = it }
       }
     }
     if (attention.value != null && now.isEmpty() && room.phone) session.snapshot.cameras.firstOrNull()?.let { Quiet(it.id) }
@@ -138,11 +149,12 @@ private fun Head(matters: List<Matter>, onMonitoring: () -> Unit) = Column(verti
   if (!LocalRoom.current.phone && session.snapshot.shownKinds.isNotEmpty()) SearchButton()
 }
 
-/** 2 cows need attention */
+/** 2 cows need attention. Of several without a name nobody knows how many cows they are. */
 private fun Snapshot.asking(matters: List<Matter>): String {
-  val kind = kind(matters.map { it.kind }.distinct().singleOrNull())
+  val known = matters.size == 1 || matters.all { it.who.isNotEmpty() }
+  val kind = kind(matters.map { it.kind }.distinct().singleOrNull()).takeIf { known }
   val what = "what" to (kind?.run { if (matters.size == 1) one else many }.orEmpty())
-  return if (kind == null) counted(matters.size, "{count} thing needs attention", "{count} things need attention")
+  return if (kind == null) counted(matters.size, "{count} alert needs attention", "{count} alerts need attention")
   else counted(matters.size, "{count} {what} needs attention", "{count} {what} need attention", what)
 }
 
@@ -165,7 +177,11 @@ private fun SearchButton() {
 @Composable
 private fun Task(matter: Matter, onSaid: (Attention) -> Unit) = Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
   val phone = LocalRoom.current.phone
-  val since = t("since {time}", "time" to if (matter.since.date == today()) clock(matter.since.time) else moment(matter.since))
+  val since = listOfNotNull(
+    t("since {time}", "time" to if (matter.since.date == today()) clock(matter.since.time) else moment(matter.since)),
+    // Its picture says that too, when that is large.
+    if (phone) null else LocalSession.current.snapshot.where(matter),
+  ).joinToString(", ")
   if (phone) {
     Shown(matter, Modifier.fillMaxWidth().aspectRatio(if (matter.live) 4f / 3 else 16f / 10).clip(MaterialTheme.shapes.large))
     Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(10.dp), Alignment.CenterVertically) {
@@ -182,7 +198,33 @@ private fun Task(matter: Matter, onSaid: (Attention) -> Unit) = Column(verticalA
     Shown(matter, Modifier.size(112.dp, 84.dp).clip(MaterialTheme.shapes.medium), small = true)
   }
   if (matter.state != Matter.State.Going) matter.best?.let { BestTime(it) }
-  MatterButtons(matter, onSaid = onSaid)
+  MatterButtons(matter, onSaid)
+}
+
+/** Those that can be about anyone, to look through: the picture says the most, so one is large. */
+@Composable
+private fun Nameless(matters: List<Matter>, onSaid: (Attention) -> Unit) = Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
+  val session = LocalSession.current
+  val work = rememberWork()
+  var chosen by remember { mutableStateOf<String?>(null) }
+  val matter = matters.find { it.recordings.last() == chosen } ?: matters.first()
+  Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(10.dp), Alignment.CenterVertically) {
+    Title(matter, Modifier.weight(1f))
+    times(matters.sumOf { it.recordings.size })?.let { Small(it) }
+  }
+  Shown(matter, Modifier.fillMaxWidth().aspectRatio(16f / 10).clip(MaterialTheme.shapes.large))
+  if (matters.size > 1) LazyRow(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+    items(matters, { it.recordings.last() }) { each ->
+      Thing(brief(each.latest.start), session.snapshot.cameraName(each.latest.camera).orEmpty(), each == matter, { chosen = each.recordings.last() }) {
+        Picture(each.latest.picture?.let { file -> session.api.media(each.latest, file) }, null, it)
+      }
+    }
+  }
+  MatterButtons(matter, onSaid)
+  if (matters.size > 1) QuietButton(
+    t("All seen"), { work.start { onSaid(session.api.say(Doing(matters.flatMap { it.recordings }, Doing.What.Seen))) } }, busy = work.busy,
+  )
+  ProblemNote(work.problem)
 }
 
 @Composable
@@ -196,6 +238,12 @@ private fun Title(matter: Matter, modifier: Modifier = Modifier) = FlowRow(
 
 @Composable
 private fun Small(text: String) = Text(text, color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodyMedium)
+
+/** 3 times, when it is more than once. */
+private fun times(count: Int): String? = counted(count, "{count} time", "{count} times").takeIf { count > 1 }
+
+/** On which camera, when that says the most of whom it is about. */
+private fun Snapshot.where(matter: Matter): String? = cameraName(matter.latest.camera).takeIf { matter.who.isEmpty() }
 
 /** It goes on while somebody reads this, so its camera shows that. */
 private val Matter.live get() = go && latest.camera != null
@@ -213,9 +261,9 @@ private fun Shown(matter: Matter, modifier: Modifier, small: Boolean = false) {
     return
   }
   Picture(matter.latest.picture?.let { session.api.media(matter.latest, it) }, null, tapped) {
-    val times = matter.recordings.size
-    val told = listOfNotNull(clock(matter.latest.start.time), counted(times, "{count} time", "{count} times").takeIf { times > 1 })
-    if (!small) OnPicture { Sign(told.joinToString()) }
+    if (!small) OnPicture {
+      Sign(listOfNotNull(brief(matter.latest.start), session.snapshot.where(matter), times(matter.recordings.size)).joinToString())
+    }
   }
 }
 
@@ -328,7 +376,16 @@ private fun Past(matter: Matter, onSaid: (Attention) -> Unit) {
     if (matter.who.isNotEmpty()) FlowRow(Modifier.widthIn(max = 160.dp), Arrangement.spacedBy(Space.xs), Arrangement.spacedBy(Space.xs)) {
       matter.who.forEach { NameTag(it.name, MaterialTheme.typography.titleLarge.fontSize * 0.85f, sure = one != null) }
     }
-    Text(outcome(matter), Modifier.weight(1f), maxLines = 2, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.bodyMedium)
+    Column(Modifier.weight(1f)) {
+      Text(
+        listOfNotNull(outcome(matter), session.snapshot.where(matter)).joinToString(", "), maxLines = 2, overflow = TextOverflow.Ellipsis,
+        style = MaterialTheme.typography.bodyMedium,
+      )
+      // What was confirmed is not over: this is what is left of it to do.
+      matter.best?.takeIf { matter.goesOn && one != null && now() < it.until.instant() }?.let {
+        Text(words(it), color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodySmall)
+      }
+    }
     val at = matter.at?.here() ?: matter.last
     Text(
       if (at.date == today()) clock(at.time) else day(at.date), color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodyMedium.even,

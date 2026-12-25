@@ -18,11 +18,14 @@ Another device needs a code once, which that same page shows, also as a QR code.
 
 What asks for you now, and nothing else. All that was recorded of one cow in a day is one matter here: 412 is in heat, since 05:12, five times. Below it is what [Agrigate](https://github.com/ESchouten/agrigate) knows of her that matters for this, and when it is best done, by a rule of thumb.
 
-- **Inseminated**, or whatever it asks for, says that it is done, and with which bull. While nobody can tell which of two cows it is about, the app asks that first. This is kept in AI Detector; the farm's own system still has to be told.
+- **Correct** and **Not right** say what you make of it, as the buttons under an alert do. A detector that learns from reviews learns from both. What was reviewed on Telegram asks for nobody here any more.
 - **I am going to look** is there for what cannot wait, such as a calving. Everybody sees that you go.
-- **Not right** says that nothing was going on. A detector that learns from reviews learns from this too, as from the buttons under an alert.
 
-**Earlier** has what was done in the last days, and what nobody did anything about within a day. A wrong tap can be undone there for an hour.
+Often nobody knows yet which cow it was. Those are together: one picture large, with its camera and time, and the others small below it to choose from. **All seen** is for whoever looked at them without judging each. A calving stays by itself, with its camera.
+
+The app records nothing in the farm's own system, such as an insemination or a calving.
+
+**Earlier** has what people said about it in the last days, how long the best time still lasts, and which cows nobody did anything about within a day. A wrong tap can be undone there for an hour.
 
 **Who is this?** asks for a name when somebody who matters now has none, or when a name does not fit how a cow looks.
 
@@ -53,7 +56,7 @@ What a camera looks for is set at that camera. The rest is behind the gear on **
 - **Who gets the alerts** connects phones, groups and channels on Telegram, with quiet hours in which messages come without sound. Under an alert are buttons to review it. The **phone alarm** rings loudly, also at night, with the free ntfy app. Whoever knows the name of the alarm can hear it, so keep it to yourself.
 - **Agrigate** knows who is somewhere, so cows get their name as they leave a milking robot or a feeding station. The exit is found automatically, or tap it in the picture. The page also shows whether the systems that Agrigate reads still answer, such as T4C. Once one is gone for five minutes, for example because its password was changed, **Today** says so.
 - **Phones and computers** connects them.
-- **Recognise cows** turns recognising on for cameras that show them well, and has them named by the number on their ear tag.
+- **Recognise cows** turns recognising on for cameras that show them well, and has them named by the number on their ear tag. It says so when the picture of a camera is too small to read that in.
 - **Check by an AI** connects a service that looks at a recording before anybody gets an alert.
 - **Language and appearance** sets the language for every device and the alerts, and light or dark for this one.
 - **Updates and starting up**, only on the computer itself, has new versions and opening at sign-in. **Previews too** also offers previews; turned off, a computer on a preview waits for the next official release.

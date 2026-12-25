@@ -2419,7 +2419,7 @@
       },
       "put": {
         "summary": "Do",
-        "description": "Says what a person does about a matter. That is also what they make of\nits recordings: right once it is done, and else wrong.",
+        "description": "Says what a person does about a matter, or makes of its recordings.",
         "operationId": "do_api_v1_attention_put",
         "requestBody": {
           "content": {
@@ -3360,7 +3360,7 @@
           "until"
         ],
         "title": "Best",
-        "description": "When it is best done, by a rule of thumb."
+        "description": "When it is best to do something about it, by a rule of thumb."
       },
       "Body_restore_api_v1_settings_restore_post": {
         "properties": {
@@ -3577,6 +3577,19 @@
             "default": null,
             "description": "When its latest picture was taken.",
             "title": "Seen"
+          },
+          "picture": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "How large that is, such as `640 \u00d7 360`.",
+            "title": "Picture"
           },
           "offline": {
             "anyOf": [
@@ -4348,8 +4361,9 @@
                 "enum": [
                   "going",
                   "later",
-                  "done",
-                  "wrong"
+                  "right",
+                  "wrong",
+                  "seen"
                 ]
               },
               {
@@ -4357,29 +4371,6 @@
               }
             ],
             "title": "State"
-          },
-          "who": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Who"
-          },
-          "note": {
-            "anyOf": [
-              {
-                "type": "string",
-                "maxLength": 80
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Note"
           }
         },
         "type": "object",
@@ -4668,7 +4659,7 @@
               "done"
             ],
             "title": "State",
-            "description": "Somebody goes to look, wants to be called again, or did what it asked\nfor."
+            "description": "Somebody goes to look, wants to be called again, or has seen it."
           },
           "by": {
             "anyOf": [
@@ -4699,31 +4690,6 @@
             ],
             "title": "Again",
             "description": "When phones ring again for `later`."
-          },
-          "about": {
-            "anyOf": [
-              {
-                "type": "string",
-                "pattern": "^[a-f0-9]{32}$"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "About",
-            "description": "Which one of its individuals it was about, when a person said that."
-          },
-          "note": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Note",
-            "description": "What there is to know of what was done, such as the name of a bull."
           }
         },
         "additionalProperties": false,
@@ -5173,38 +5139,13 @@
             ],
             "title": "State"
           },
+          "goes_on": {
+            "type": "boolean",
+            "title": "Goes On"
+          },
           "go": {
             "type": "boolean",
             "title": "Go"
-          },
-          "act": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Act"
-          },
-          "ask": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Ask"
-          },
-          "notes": {
-            "items": {
-              "type": "string"
-            },
-            "type": "array",
-            "title": "Notes"
           },
           "best": {
             "anyOf": [
@@ -5269,17 +5210,6 @@
               }
             ],
             "title": "Again"
-          },
-          "note": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Note"
           }
         },
         "type": "object",
@@ -5289,10 +5219,8 @@
           "who",
           "unnamed",
           "state",
+          "goes_on",
           "go",
-          "act",
-          "ask",
-          "notes",
           "best",
           "since",
           "last",
@@ -5300,8 +5228,7 @@
           "latest",
           "by",
           "at",
-          "again",
-          "note"
+          "again"
         ],
         "title": "Matter",
         "description": "What asks for a person: events that belong together."

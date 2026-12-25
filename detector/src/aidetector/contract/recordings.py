@@ -59,17 +59,12 @@ class Handling(Shape):
     metadata.json."""
 
     state: Literal["going", "later", "done"]
-    """Somebody goes to look, wants to be called again, or did what it asked
-    for."""
+    """Somebody goes to look, wants to be called again, or has seen it."""
     by: str | None
     """The device that said so, by its ID; None when it is not known."""
     at: AwareDatetime
     again: AwareDatetime | None = None
     """When phones ring again for `later`."""
-    about: SightingId | None = None
-    """Which one of its individuals it was about, when a person said that."""
-    note: str | None = None
-    """What there is to know of what was done, such as the name of a bull."""
 
 
 class EventMetadata(Shape):

@@ -31,6 +31,8 @@ OCCASION = timedelta(hours=1)
 ones can be about another."""
 
 State = Literal["open", "going", "later", "done", "wrong", "past"]
+ASKS = frozenset[State]({"open", "going", "later"})
+"""In these it still asks for a person."""
 
 
 # ---- what is asked ----------------------------------------------------------------------
@@ -49,13 +51,11 @@ class Asked:
     """What there is to know of one, as its alerts tell it."""
     go: bool = False
     """Somebody has to go and look at once."""
-    act: str | None = None
-    """What one is after a person did it: inseminated. None when there is no
-    more to do than to look."""
-    ask: str | None = None
-    """What there is to know of that."""
+    lasts: bool = False
+    """It goes on with one of them, as being in heat does, and is no new thing
+    each time that it is seen."""
     best: tuple[float, float] | None = None
-    """When it is best done, in hours after it began."""
+    """When it is best to do something about it, in hours after it began."""
 
 
 def asked(
@@ -77,8 +77,7 @@ def asked(
             kind=detector.kind,
             facts=detector.facts,
             go=preset in kind.go,
-            act=words.done.get(preset),
-            ask=words.ask.get(preset),
+            lasts=True,
             best=kind.best.get(preset),
         )
 
@@ -108,6 +107,12 @@ class Matter:
     def last(self) -> datetime:
         return self.events[0].end
 
+    def goes_on(self, now: datetime) -> bool:
+        """Whether it still is so, as far as anybody can tell."""
+        if self.state == "done":
+            return self.asked.lasts and now - self.last <= LASTS
+        return self.state in ASKS
+
 
 def matters(
     events: Iterable[Event],
@@ -121,15 +126,15 @@ def matters(
     for event in events:
         # What the AI rejected called nobody, and one event can be recorded in
         # two categories.
-        review, copy = event.metadata.review, event.metadata.event_id
-        if (event.stage == "rejected" and not review) or copy in seen:
+        copy = event.metadata.event_id
+        if (event.stage == "rejected" and not event.metadata.review) or copy in seen:
             continue
         seen.update({copy} - {None})
         asks, state = asked(event), "open"
         if event.stage == "rejected":
             state = "wrong"
-        elif review and not asks.act:
-            # Whoever only had to look has seen these, and not what comes later.
+        elif _was_seen(event) and not (asks.lasts and _names(event, name_of)):
+            # What comes later is something else, or can be about another.
             state = "done"
         piles[asks, state].append(event)
     found = [
@@ -149,21 +154,25 @@ def _matter(
 ) -> Matter:
     handled = [h for event in events if (h := event.metadata.handling)]
     handling = max(handled, key=lambda handling: handling.at, default=None)
-    if state == "open" and handling and handling.state == "done":
-        state = "done"
-    elif state == "open" and now - events[0].end > LASTS:
-        state = "past"
-    elif state == "open" and handling:
-        state = handling.state
+    if state == "open":
+        if any(map(_was_seen, events)):
+            state = "done"
+        elif now - events[0].end > LASTS:
+            state = "past"
+        elif handling:
+            state = handling.state
     return Matter(asks, tuple(names), tuple(events), state, handling)
 
 
+def _was_seen(event: Event) -> bool:
+    """A person knows of it: here, or by what they made of it on Telegram."""
+    review, handling = event.metadata.review, event.metadata.handling
+    return bool(review) or bool(handling and handling.state == "done")
+
+
 def meant(event: Event) -> list[IndividualMetadata]:
-    """Those in it that it can be about: all of them, until a person said
-    which one."""
-    there, handling = event.metadata.individuals or [], event.metadata.handling
-    if handling and handling.about:
-        return [one for one in there if one.sighting == handling.about]
+    """Those in it that it can be about."""
+    there = event.metadata.individuals or []
     return [one for one in there if event.metadata.kind in {None, one.kind}]
 
 

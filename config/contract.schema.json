@@ -764,7 +764,7 @@
       "description": "What a person does about the event, which the server adds to its\nmetadata.json.",
       "properties": {
         "state": {
-          "description": "Somebody goes to look, wants to be called again, or did what it asked\nfor.",
+          "description": "Somebody goes to look, wants to be called again, or has seen it.",
           "enum": [
             "going",
             "later",
@@ -803,33 +803,6 @@
           "default": null,
           "description": "When phones ring again for `later`.",
           "title": "Again"
-        },
-        "about": {
-          "anyOf": [
-            {
-              "pattern": "^[a-f0-9]{32}$",
-              "type": "string"
-            },
-            {
-              "type": "null"
-            }
-          ],
-          "default": null,
-          "description": "Which one of its individuals it was about, when a person said that.",
-          "title": "About"
-        },
-        "note": {
-          "anyOf": [
-            {
-              "type": "string"
-            },
-            {
-              "type": "null"
-            }
-          ],
-          "default": null,
-          "description": "What there is to know of what was done, such as the name of a bull.",
-          "title": "Note"
         }
       },
       "required": [

@@ -50,6 +50,7 @@
   "All recordings": "Tous les enregistrements",
   "All recordings. Make a choice above the list to save fewer.": "Tous les enregistrements. Faites un choix au-dessus de la liste pour en sauvegarder moins.",
   "All results": "Tous les résultats",
+  "All seen": "Tout vu",
   "All settings, also those without a page of their own. The passwords and keys are in it.": "Tous les paramètres, même ceux qui n’ont pas leur propre page. Les mots de passe et les clés y figurent.",
   "An AI can look at every recording first. Nobody gets an alert when nothing is going on.": "Une IA peut d’abord regarder chaque enregistrement. Personne ne reçoit d’alerte si elle voit qu’il ne se passe rien.",
   "An iPhone shows the alarm and plays its sound once, but not while it is on silent.": "Un iPhone affiche l’alarme et joue son signal une fois, mais pas en mode silencieux.",
@@ -148,7 +149,6 @@
   "false alarm": "fausse alerte",
   "Fewer false alarms": "Moins de fausses alertes",
   "Fill in its token": "Saisissez son jeton",
-  "Fill in later": "Indiquer plus tard",
   "Fill in the key": "Saisissez la clé",
   "Find in the log": "Chercher dans le journal",
   "Find it automatically": "Rechercher automatiquement",
@@ -304,7 +304,7 @@
   "Not everything works": "Tout ne fonctionne pas",
   "Not everything works as it should.": "Tout ne fonctionne pas comme il faut.",
   "Not in the list?": "La caméra n’est pas dans la liste ?",
-  "Not right": "Ce n’est pas juste",
+  "Not right": "Incorrect",
   "Not seen recently": "Pas vu récemment",
   "Not used yet": "Pas encore utilisé",
   "Not watched": "Pas surveillée",
@@ -439,7 +439,6 @@
   "Search": "Chercher",
   "Search a name or number": "Chercher un nom ou un numéro",
   "Search again": "Chercher à nouveau",
-  "Seen": "Vu",
   "Seen on {count} days so far. From three days on it is recognised well, also in other light.": [
     "Vu {count} jour jusqu’ici. À partir de trois jours, la reconnaissance est bonne, même sous une autre lumière.",
     "Vu {count} jours jusqu’ici. À partir de trois jours, la reconnaissance est bonne, même sous une autre lumière."
@@ -598,6 +597,7 @@
   "This app shows AI Detector on one computer.": "Cette application montre AI Detector sur un seul ordinateur.",
   "This bot belongs to another service. Make a separate bot for AI Detector.": "Ce bot appartient à un autre service. Créez un bot distinct pour AI Detector.",
   "This camera": "Cette caméra",
+  "This camera gives a picture of {size}, usually too small to read a name or number in. Choose its largest stream.": "Cette caméra donne une image de {size}, généralement trop petite pour y lire un nom ou un numéro. Choisissez son flux le plus grand.",
   "This camera no longer exists.": "Cette caméra n’existe plus.",
   "This camera was already added.": "Cette caméra est déjà ajoutée.",
   "This can only be done on the computer of AI Detector itself.": "Ceci n’est possible que sur l’ordinateur d’AI Detector lui-même.",
@@ -674,7 +674,6 @@
   "When it happens, it is recorded and you get an alert. A camera without a choice only shows live.": "Quand cela arrive, c’est enregistré et vous recevez une alerte. Une caméra sans choix ne montre que le direct.",
   "Where in the picture, and who hears of it": "Où dans l’image, et qui est alerté",
   "Which days": "Quels jours",
-  "Which one?": "De qui s’agit-il ?",
   "Who gets the alerts": "Qui reçoit les alertes",
   "Who gets the alerts?": "Qui reçoit les alertes ?",
   "Who is this really?": "Qui est-ce vraiment ?",
@@ -696,6 +695,10 @@
   "{address}, added as {names}": "{address}, ajoutée sous le nom {names}",
   "{camera} live": "{camera} en direct",
   "{chat} is connected.": "{chat} est connecté.",
+  "{count} alerts need attention": [
+    "{count} alerte demande votre attention",
+    "{count} alertes demandent votre attention"
+  ],
   "{count} cameras": [
     "{count} caméra",
     "{count} caméras"
@@ -727,10 +730,6 @@
     "{count} enregistrements d’avant le {day}"
   ],
   "{count} s": "{count} s",
-  "{count} things need attention": [
-    "{count} chose demande votre attention",
-    "{count} choses demandent votre attention"
-  ],
   "{count} times": [
     "{count} fois",
     "{count} fois"

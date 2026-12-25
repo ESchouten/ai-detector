@@ -46,8 +46,6 @@
             "one": "cow", "a": "a cow", "many": "cows", "place": "The barn",
             "tasks": { "cow-catcher": "Heat", "calving-catcher": "Calving" },
             "now": { "cow-catcher": "In heat", "calving-catcher": "Calving" },
-            "done": { "cow-catcher": "Inseminated", "calving-catcher": "Calved" },
-            "ask": { "cow-catcher": "Which bull?" },
             "texts": {
                 "in_milk": "{daysInMilk:days} in milk", "lactation": "Lactation {lactation}",
                 "not_inseminated": "Not inseminated", "inseminated_ago": "Inseminated {daysSinceInsemination:ago}",
@@ -68,8 +66,6 @@
             "one": "koe", "a": "een koe", "many": "koeien", "place": "De stal",
             "tasks": { "cow-catcher": "Tochtigheid", "calving-catcher": "Afkalven" },
             "now": { "cow-catcher": "Tochtig", "calving-catcher": "Kalft" },
-            "done": { "cow-catcher": "Geïnsemineerd", "calving-catcher": "Gekalfd" },
-            "ask": { "cow-catcher": "Met welke stier?" },
             "texts": {
                 "in_milk": "{daysInMilk:days} in lactatie", "lactation": "Lactatie {lactation}",
                 "not_inseminated": "Niet geïnsemineerd", "inseminated_ago": "Geïnsemineerd {daysSinceInsemination:ago}",
@@ -90,8 +86,6 @@
             "one": "Kuh", "a": "eine Kuh", "many": "Kühe", "place": "Der Stall",
             "tasks": { "cow-catcher": "Brunst", "calving-catcher": "Kalbung" },
             "now": { "cow-catcher": "Brünstig", "calving-catcher": "Kalbt" },
-            "done": { "cow-catcher": "Besamt", "calving-catcher": "Gekalbt" },
-            "ask": { "cow-catcher": "Mit welchem Bullen?" },
             "texts": {
                 "in_milk": "{daysInMilk:days} in Laktation", "lactation": "Laktation {lactation}",
                 "not_inseminated": "Nicht besamt", "inseminated_ago": "Besamt {daysSinceInsemination:ago}",
@@ -112,8 +106,6 @@
             "one": "vache", "a": "une vache", "many": "vaches", "place": "L’étable",
             "tasks": { "cow-catcher": "Chaleurs", "calving-catcher": "Vêlage" },
             "now": { "cow-catcher": "En chaleur", "calving-catcher": "En train de vêler" },
-            "done": { "cow-catcher": "Inséminée", "calving-catcher": "A vêlé" },
-            "ask": { "cow-catcher": "Avec quel taureau ?" },
             "texts": {
                 "in_milk": "{daysInMilk:days} de lactation", "lactation": "Lactation {lactation}",
                 "not_inseminated": "Non inséminée", "inseminated_ago": "Inséminée {daysSinceInsemination:ago}",
@@ -134,8 +126,6 @@
             "one": "vaca", "a": "una vaca", "many": "vacas", "place": "El establo",
             "tasks": { "cow-catcher": "Celo", "calving-catcher": "Parto" },
             "now": { "cow-catcher": "En celo", "calving-catcher": "De parto" },
-            "done": { "cow-catcher": "Inseminada", "calving-catcher": "Ha parido" },
-            "ask": { "cow-catcher": "¿Con qué toro?" },
             "texts": {
                 "in_milk": "{daysInMilk:days} de lactación", "lactation": "Lactación {lactation}",
                 "not_inseminated": "No inseminada", "inseminated_ago": "Inseminada {daysSinceInsemination:ago}",
@@ -156,8 +146,6 @@
             "one": "mucca", "a": "una mucca", "many": "mucche", "place": "La stalla",
             "tasks": { "cow-catcher": "Calore", "calving-catcher": "Parto" },
             "now": { "cow-catcher": "In calore", "calving-catcher": "Sta partorendo" },
-            "done": { "cow-catcher": "Inseminata", "calving-catcher": "Ha partorito" },
-            "ask": { "cow-catcher": "Con quale toro?" },
             "texts": {
                 "in_milk": "{daysInMilk:days} di lattazione", "lactation": "Lattazione {lactation}",
                 "not_inseminated": "Non inseminata", "inseminated_ago": "Inseminata {daysSinceInsemination:ago}",
@@ -178,8 +166,6 @@
             "one": "vaca", "a": "uma vaca", "many": "vacas", "place": "O estábulo",
             "tasks": { "cow-catcher": "Cio", "calving-catcher": "Parto" },
             "now": { "cow-catcher": "No cio", "calving-catcher": "Em trabalho de parto" },
-            "done": { "cow-catcher": "Inseminada", "calving-catcher": "Pariu" },
-            "ask": { "cow-catcher": "Com qual touro?" },
             "texts": {
                 "in_milk": "{daysInMilk:days} em lactação", "lactation": "Lactação {lactation}",
                 "not_inseminated": "Não inseminada", "inseminated_ago": "Inseminada {daysSinceInsemination:ago}",
@@ -200,8 +186,6 @@
             "one": "krowa", "a": "krowę", "many": "krowy", "place": "Obora",
             "tasks": { "cow-catcher": "Ruja", "calving-catcher": "Wycielenie" },
             "now": { "cow-catcher": "W rui", "calving-catcher": "Cieli się" },
-            "done": { "cow-catcher": "Zainseminowana", "calving-catcher": "Wycielona" },
-            "ask": { "cow-catcher": "Jakim buhajem?" },
             "texts": {
                 "in_milk": "{daysInMilk:days} laktacji", "lactation": "Laktacja {lactation}",
                 "not_inseminated": "Nieinseminowana", "inseminated_ago": "Inseminacja: {daysSinceInsemination:ago}",
@@ -222,8 +206,6 @@
             "one": "корова", "a": "корову", "many": "коровы", "place": "Коровник",
             "tasks": { "cow-catcher": "Охота", "calving-catcher": "Отёл" },
             "now": { "cow-catcher": "В охоте", "calving-catcher": "Телится" },
-            "done": { "cow-catcher": "Осеменена", "calving-catcher": "Отелилась" },
-            "ask": { "cow-catcher": "Каким быком?" },
             "texts": {
                 "in_milk": "{daysInMilk:days} лактации", "lactation": "Лактация {lactation}",
                 "not_inseminated": "Не осеменена", "inseminated_ago": "Осеменение: {daysSinceInsemination:ago}",
@@ -244,8 +226,6 @@
             "one": "корова", "a": "корову", "many": "корови", "place": "Корівник",
             "tasks": { "cow-catcher": "Охота", "calving-catcher": "Отелення" },
             "now": { "cow-catcher": "В охоті", "calving-catcher": "Телиться" },
-            "done": { "cow-catcher": "Осіменена", "calving-catcher": "Отелилася" },
-            "ask": { "cow-catcher": "Яким бугаєм?" },
             "texts": {
                 "in_milk": "{daysInMilk:days} лактації", "lactation": "Лактація {lactation}",
                 "not_inseminated": "Не осіменена", "inseminated_ago": "Осіменіння: {daysSinceInsemination:ago}",
@@ -266,8 +246,6 @@
             "one": "inek", "a": "bir inek", "many": "inekler", "place": "Ahır",
             "tasks": { "cow-catcher": "Kızgınlık", "calving-catcher": "Buzağılama" },
             "now": { "cow-catcher": "Kızgınlıkta", "calving-catcher": "Buzağılıyor" },
-            "done": { "cow-catcher": "Tohumlandı", "calving-catcher": "Buzağıladı" },
-            "ask": { "cow-catcher": "Hangi boğayla?" },
             "texts": {
                 "in_milk": "Laktasyonda {daysInMilk:days}", "lactation": "Laktasyon {lactation}",
                 "not_inseminated": "Tohumlanmadı", "inseminated_ago": "Tohumlama: {daysSinceInsemination:ago}",
@@ -288,8 +266,6 @@
             "one": "奶牛", "a": "一头奶牛", "many": "奶牛", "place": "牛舍",
             "tasks": { "cow-catcher": "发情", "calving-catcher": "产犊" },
             "now": { "cow-catcher": "发情中", "calving-catcher": "正在产犊" },
-            "done": { "cow-catcher": "已配种", "calving-catcher": "已产犊" },
-            "ask": { "cow-catcher": "用哪头公牛？" },
             "texts": {
                 "in_milk": "泌乳{daysInMilk:days}", "lactation": "第 {lactation} 胎次",
                 "not_inseminated": "未配种", "inseminated_ago": "{daysSinceInsemination:ago}配种",

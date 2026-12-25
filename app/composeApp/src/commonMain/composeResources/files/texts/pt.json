@@ -50,6 +50,7 @@
   "All recordings": "Todas as gravações",
   "All recordings. Make a choice above the list to save fewer.": "Todas as gravações. Faça uma escolha acima da lista para salvar menos.",
   "All results": "Todos os resultados",
+  "All seen": "Tudo visto",
   "All settings, also those without a page of their own. The passwords and keys are in it.": "Todas as configurações, também as que não têm página própria. As senhas e chaves estão incluídas.",
   "An AI can look at every recording first. Nobody gets an alert when nothing is going on.": "Uma IA pode ver cada gravação primeiro. Ninguém recebe um alerta quando nada acontece.",
   "An iPhone shows the alarm and plays its sound once, but not while it is on silent.": "Um iPhone mostra o alarme e toca o som uma vez, mas não quando está no silencioso.",
@@ -148,7 +149,6 @@
   "false alarm": "alarme falso",
   "Fewer false alarms": "Menos alarmes falsos",
   "Fill in its token": "Informe o token dele",
-  "Fill in later": "Preencher depois",
   "Fill in the key": "Informe a chave",
   "Find in the log": "Procurar no registro",
   "Find it automatically": "Procurar automaticamente",
@@ -304,7 +304,7 @@
   "Not everything works": "Nem tudo funciona",
   "Not everything works as it should.": "Nem tudo funciona como deveria.",
   "Not in the list?": "A câmera não está na lista?",
-  "Not right": "Não está certo",
+  "Not right": "Incorreto",
   "Not seen recently": "Não visto recentemente",
   "Not used yet": "Ainda não usado",
   "Not watched": "Não monitorada",
@@ -439,7 +439,6 @@
   "Search": "Procurar",
   "Search a name or number": "Procurar um nome ou número",
   "Search again": "Procurar novamente",
-  "Seen": "Visto",
   "Seen on {count} days so far. From three days on it is recognised well, also in other light.": [
     "Visto em {count} dia até agora. A partir de três dias, o reconhecimento é bom, também com outra luz.",
     "Visto em {count} dias até agora. A partir de três dias, o reconhecimento é bom, também com outra luz."
@@ -598,6 +597,7 @@
   "This app shows AI Detector on one computer.": "Este aplicativo mostra o AI Detector em um único computador.",
   "This bot belongs to another service. Make a separate bot for AI Detector.": "Este bot pertence a outro serviço. Crie um bot separado para o AI Detector.",
   "This camera": "Esta câmera",
+  "This camera gives a picture of {size}, usually too small to read a name or number in. Choose its largest stream.": "Esta câmera fornece uma imagem de {size}, normalmente pequena demais para ler um nome ou número nela. Escolha a maior transmissão dela.",
   "This camera no longer exists.": "Esta câmera não existe mais.",
   "This camera was already added.": "Esta câmera já foi adicionada.",
   "This can only be done on the computer of AI Detector itself.": "Isto só pode ser feito no próprio computador do AI Detector.",
@@ -674,7 +674,6 @@
   "When it happens, it is recorded and you get an alert. A camera without a choice only shows live.": "Quando acontece, é gravado e você recebe um alerta. Uma câmera sem escolha só mostra ao vivo.",
   "Where in the picture, and who hears of it": "Em que parte da imagem, e quem é avisado",
   "Which days": "Quais dias",
-  "Which one?": "De qual se trata?",
   "Who gets the alerts": "Quem recebe os alertas",
   "Who gets the alerts?": "Quem recebe os alertas?",
   "Who is this really?": "Quem é realmente?",
@@ -696,6 +695,10 @@
   "{address}, added as {names}": "{address}, adicionada como {names}",
   "{camera} live": "{camera} ao vivo",
   "{chat} is connected.": "{chat} está conectado.",
+  "{count} alerts need attention": [
+    "{count} alerta requer atenção",
+    "{count} alertas requerem atenção"
+  ],
   "{count} cameras": [
     "{count} câmera",
     "{count} câmeras"
@@ -727,10 +730,6 @@
     "{count} gravações anteriores a {day}"
   ],
   "{count} s": "{count} s",
-  "{count} things need attention": [
-    "{count} coisa requer atenção",
-    "{count} coisas requerem atenção"
-  ],
   "{count} times": [
     "{count} vez",
     "{count} vezes"

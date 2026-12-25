@@ -7,6 +7,9 @@ import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import com.eschouten.aidetector.Editable
+import com.eschouten.aidetector.LocalPages
+import com.eschouten.aidetector.Route
 import com.eschouten.aidetector.SettingsPage
 import com.eschouten.aidetector.Unsaved
 import com.eschouten.aidetector.api.Kind
@@ -33,6 +36,7 @@ import com.eschouten.aidetector.ui.ProblemNote
 import com.eschouten.aidetector.ui.Quiet
 import com.eschouten.aidetector.ui.Section
 import com.eschouten.aidetector.ui.SideButton
+import com.eschouten.aidetector.ui.Tone
 import com.eschouten.aidetector.ui.rememberWork
 
 @Composable
@@ -134,17 +138,26 @@ private fun RecognitionForm(kind: Kind) {
   }
 }
 
+/** So many pixels wide a picture is at least, for a number in it to be read. */
+private const val READABLE = 1280
+
 /** On which cameras a number is read that somebody wears. It is saved as it is tapped. */
 @Composable
 private fun ReadingChoice(kind: Kind, recognition: Recognition, reading: List<String>) {
   val session = LocalSession.current
+  val pages = LocalPages.current
   val work = rememberWork()
   Group(t("Read their numbers"), t("The number they wear gives them their name. It has to be large in the picture: choose cameras that are close by or very sharp.")) {
     session.snapshot.cameras.filter { it.id in recognition.cameras }.forEach { camera ->
-      CheckLine(camera.name, camera.id in reading, { on ->
-        val cameras = if (on) reading + camera.id else reading - camera.id
-        work.start { session.take(session.api.readOn(kind.id, cameras)) }
-      }, enabled = !work.busy)
+      val on = camera.id in reading
+      CheckLine(camera.name, on, { work.start { session.take(session.api.readOn(kind.id, if (it) reading + camera.id else reading - camera.id)) } }, enabled = !work.busy)
+      val small = session.status.camera(camera.id)?.picture?.takeIf { on && it.substringBefore(' ').toInt() < READABLE }
+      if (small != null) Block {
+        Note(
+          t("This camera gives a picture of {size}, usually too small to read a name or number in. Choose its largest stream.", "size" to small), Tone.Warning,
+          actions = { SideButton(t("Change"), { pages.go(Route.Edit(Editable.Camera, camera.id)) }) },
+        )
+      }
     }
     if (work.problem != null) Block { ProblemNote(work.problem) }
   }

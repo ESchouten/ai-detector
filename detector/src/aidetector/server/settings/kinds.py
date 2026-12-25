@@ -63,10 +63,6 @@ class KindWords(FileModel):
     """What the detector presets that setup offers detect, by preset."""
     now: dict[str, str] = {}
     """What one is when such a preset finds her, by preset: in heat."""
-    done: dict[str, str] = {}
-    """What she is once a person did what that asks for: inseminated."""
-    ask: dict[str, str] = {}
-    """What there is to know of what was done: with which bull."""
     texts: dict[str, str] = {}
     """What there is to tell of one, with fields in it."""
     values: dict[str, dict[str, str]] = {}
@@ -98,8 +94,8 @@ class Kind(FileModel):
     go: frozenset[str] = frozenset()
     """Those for which somebody has to go and look at once, also at night."""
     best: dict[str, tuple[float, float]] = {}
-    """When it is best to do what a preset asks for: from and until so many
-    hours after it began."""
+    """When it is best to do something about what a preset finds: from and until
+    so many hours after it began."""
     tag: str | None = Field(None, pattern=r"^M[\d\s,.+MmZzLlHhVvCcSsQqTtAa-]+$")
     """The shape of what they wear with their name on it, as the path of an SVG
     of 160 by 150, such as an ear tag. The name goes in its lower two thirds."""

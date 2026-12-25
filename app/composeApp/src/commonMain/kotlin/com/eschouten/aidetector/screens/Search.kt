@@ -80,8 +80,8 @@ fun SearchPage() {
   SearchPart(focused = true) { SideButton(t("Close"), pages::back, Modifier.height(76.dp)) }
 }
 
-/** Somebody who can be found. [asks] is what goes on with them now. */
-private class Found(val kind: Kind, val one: Individual, val asks: String?, val now: Boolean)
+/** Somebody who can be found, and [what] goes on with them now. */
+private class Found(val kind: Kind, val one: Individual, val what: String?, val now: Boolean)
 
 @Composable
 fun SearchPart(focused: Boolean = false, action: @Composable () -> Unit = {}) {
@@ -89,7 +89,7 @@ fun SearchPart(focused: Boolean = false, action: @Composable () -> Unit = {}) {
   val pages = LocalPages.current
   var typed by rememberSaveable { mutableStateOf("") }
   val kinds = session.snapshot.shownKinds
-  val matters = attention().value?.now.orEmpty()
+  val matters = attention().value?.run { now + earlier }.orEmpty().filter { it.goesOn }
   val overviews = kinds.map { it to overview(it.id) }
   val everyone = overviews.flatMap { (kind, overview) ->
     val here = overview.value?.cameras.orEmpty().flatMap { it.names }.toSet()
@@ -100,7 +100,7 @@ fun SearchPart(focused: Boolean = false, action: @Composable () -> Unit = {}) {
   val part = typed.trim()
   val shown = everyone.filter { it.one.name.contains(part, ignoreCase = true) }.sortedWith(
     // Who is meant for sure, then who needs something or can be seen, and the numbers by their size.
-    compareByDescending<Found> { it.one.name.equals(part, ignoreCase = true) }.thenByDescending { it.asks != null }.thenByDescending { it.now }
+    compareByDescending<Found> { it.one.name.equals(part, ignoreCase = true) }.thenByDescending { it.what != null }.thenByDescending { it.now }
       .thenBy { it.one.name.toLongOrNull() ?: Long.MAX_VALUE }.thenBy { it.one.name.lowercase() },
   )
   Box(Modifier.fillMaxSize().imePadding(), Alignment.TopCenter) {
@@ -153,7 +153,7 @@ private fun Result(found: Found, onClick: () -> Unit) = Column {
     Column(Modifier.weight(1f)) {
       val last = found.one.last
       Text(session.snapshot.cameraName(last?.camera) ?: t("Not seen recently"), maxLines = 1, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.labelLarge)
-      val state = found.asks ?: if (found.now) t("Now on camera") else last?.let { capital(ago(it.at)) }
+      val state = found.what ?: if (found.now) t("Now on camera") else last?.let { capital(ago(it.at)) }
       if (state != null) Quiet(state)
     }
   }

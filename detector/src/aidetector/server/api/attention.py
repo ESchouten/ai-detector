@@ -3,22 +3,19 @@
 from __future__ import annotations
 
 import asyncio
-import contextlib
-from collections import defaultdict
 from datetime import UTC, datetime, timedelta
-from functools import cached_property
 from typing import Annotated, Literal
 
 from fastapi import APIRouter
 from pydantic import BaseModel, Field
 
-from aidetector.contract.recordings import Handling, IndividualMetadata, LocalTime
+from aidetector.contract.recordings import Handling, LocalTime
 from aidetector.contract.shape import SightingId
 from aidetector.server import matters
 from aidetector.server.api.common import Device, Server
 from aidetector.server.api.snapshot import Edit
 from aidetector.server.installation import Installation
-from aidetector.server.matters import State, meant
+from aidetector.server.matters import ASKS, State, meant
 from aidetector.server.problems import gone
 from aidetector.server.recordings import Event, Recording
 
@@ -29,7 +26,6 @@ EARLIER = 12
 CYCLE = timedelta(days=500)
 """Longer than from one calving to the next."""
 AGAIN = timedelta(minutes=15)
-NOTES = 6
 
 
 class Who(BaseModel):
@@ -55,7 +51,7 @@ class By(BaseModel):
 
 
 class Best(BaseModel):
-    """When it is best done, by a rule of thumb."""
+    """When it is best to do something about it, by a rule of thumb."""
 
     since: LocalTime
     until: LocalTime
@@ -72,15 +68,10 @@ class Matter(BaseModel):
     unnamed: list[Unnamed]
     state: State
     """`past` when nobody said anything about it in time."""
+    goes_on: bool
+    """It still is so, as far as anybody can tell, also after a person saw it."""
     go: bool
     """Somebody has to go and look at once."""
-    act: str | None
-    """What one is after a person did what it asks for: inseminated. None when
-    there is no more to do than to look."""
-    ask: str | None
-    """What there is to know of that: which bull."""
-    notes: list[str]
-    """What people answered to that before."""
     best: Best | None
     since: LocalTime
     last: LocalTime
@@ -88,10 +79,9 @@ class Matter(BaseModel):
     """By their IDs, newest first."""
     latest: Recording
     by: By | None
-    """Who last did something about it, `at` when, with a `note` of it."""
+    """Who last did something about it, and `at` when."""
     at: datetime | None
     again: datetime | None
-    note: str | None
 
 
 class Attention(BaseModel):
@@ -116,6 +106,7 @@ class _Shown:
         self.name_of = server.individuals.name_of()
         self.asking = server.individuals.unnamed()
         self.facts_of = server.facts(language)
+        self.now = datetime.now().astimezone()
 
     def matter(self, found: matters.Matter) -> Matter | None:
         asks, archive, handling = found.asked, self.server.archive, found.handling
@@ -136,10 +127,8 @@ class _Shown:
             ],
             unnamed=self._unnamed(found.events),
             state=found.state,
+            goes_on=found.goes_on(self.now),
             go=asks.go,
-            act=asks.act,
-            ask=asks.ask,
-            notes=self._notes[asks.task][:NOTES] if asks.ask else [],
             best=best or None,
             since=_local(found.since),
             last=_local(found.last),
@@ -148,7 +137,6 @@ class _Shown:
             by=self._by(handling) if handling else None,
             at=handling.at if handling else None,
             again=handling.again if handling else None,
-            note=handling.note if handling else None,
         )
 
     def _unnamed(self, events: tuple[Event, ...]) -> list[Unnamed]:
@@ -168,27 +156,15 @@ class _Shown:
         name = self.devices.get(handling.by or "")
         return By(you=handling.by == self.device, name=name)
 
-    @cached_property
-    def _notes(self) -> defaultdict[str, list[str]]:
-        """What people noted before for each task, the latest first and once."""
-        noted = [
-            (handling.at, asked(event).task, handling.note)
-            for asked in [self.server.asked()]
-            for event in self.server.archive.events(datetime.now(UTC) - CYCLE)
-            if (handling := event.metadata.handling) and handling.note
-        ]
-        found: defaultdict[str, list[str]] = defaultdict(list)
-        for _, task, note in sorted(noted, reverse=True):
-            if note not in found[task]:
-                found[task].append(note)
-        return found
-
 
 def _attention(server: Installation, device: str | None, language: str) -> Attention:
     shown = _Shown(server, device, language)
     now, earlier = [], []
     for found in server.matters(RECENT, language):
-        asks = found.state in {"open", "going", "later"}
+        asks = found.state in ASKS
+        if found.state == "past" and not found.names and not found.asked.go:
+            # Nobody said anything of it, and nobody knows whom it is about.
+            continue
         if (asks or len(earlier) < EARLIER) and (matter := shown.matter(found)):
             (now if asks else earlier).append(matter)
     # What cannot wait comes first.
@@ -227,17 +203,14 @@ async def about(
 class Doing(BaseModel):
     recordings: Annotated[list[str], Field(min_length=1)]
     """Those of the matter, as the app shows it."""
-    state: Literal["going", "later", "done", "wrong"] | None
-    """None takes back what was said."""
-    who: str | None = None
-    """Whom it is about, when a person said so."""
-    note: Annotated[str, Field(max_length=80)] | None = None
+    state: Literal["going", "later", "right", "wrong", "seen"] | None
+    """What a person makes of it is `right` or `wrong`, and `seen` says neither.
+    None takes back what was said."""
 
 
 @router.put("/attention")
 async def do(body: Doing, server: Server, device: Device, edit: Edit) -> Attention:
-    """Says what a person does about a matter. That is also what they make of
-    its recordings: right once it is done, and else wrong."""
+    """Says what a person does about a matter, or makes of its recordings."""
 
     def save() -> Attention:
         _do(server, device, body)
@@ -247,34 +220,24 @@ async def do(body: Doing, server: Server, device: Device, edit: Edit) -> Attenti
 
 
 def _do(server: Installation, device: str | None, body: Doing) -> None:
-    archive, name_of, now = (
-        server.archive,
-        server.individuals.name_of(),
-        datetime.now(UTC),
-    )
-
-    def handling(there: list[IndividualMetadata]) -> Handling | None:
-        if body.state is None or body.state == "wrong":
-            return None
-        meant = (one.sighting for one in there if body.who and one.name == body.who)
-        return Handling(
-            state=body.state,
+    archive, now = server.archive, datetime.now(UTC)
+    handling = None
+    if body.state and body.state != "wrong":
+        handling = Handling(
+            state=body.state if body.state in {"going", "later"} else "done",
             by=device,
             at=now,
             again=now + AGAIN if body.state == "later" else None,
-            about=next(meant, None),
-            note=(body.note or "").strip() or None,
         )
-
-    handled = {}
-    for address in map(archive.address, body.recordings):
-        with contextlib.suppress(FileNotFoundError):
-            there = archive.read(address, name_of).individuals or []
-            handled[address] = handling(there)
-    if not handled:
+    addresses = [
+        address
+        for address in map(archive.address, body.recordings)
+        if archive.path(*address).is_dir()
+    ]
+    if not addresses:
         raise gone("recording_gone")
-    if body.state in {"going", "later"}:
-        archive.handle(handled)
+    handled = dict.fromkeys(addresses, handling)
+    if body.state in {"right", "wrong", None}:
+        archive.handle(handled, None if body.state is None else body.state == "right")
     else:
-        right = None if body.state is None else body.state == "done"
-        archive.handle(handled, right)
+        archive.handle(handled)

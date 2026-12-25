@@ -50,6 +50,7 @@
   "All recordings": "Alle opnamen",
   "All recordings. Make a choice above the list to save fewer.": "Alle opnamen. Maak boven de lijst een keuze om er minder op te slaan.",
   "All results": "Alle resultaten",
+  "All seen": "Alles gezien",
   "All settings, also those without a page of their own. The passwords and keys are in it.": "Alle instellingen, ook die zonder eigen pagina. De wachtwoorden en sleutels staan erin.",
   "An AI can look at every recording first. Nobody gets an alert when nothing is going on.": "AI kan elke opname eerst bekijken. Niemand krijgt een melding als er niets aan de hand is.",
   "An iPhone shows the alarm and plays its sound once, but not while it is on silent.": "Een iPhone toont het alarm en speelt het geluid één keer af, maar niet als de telefoon op stil staat.",
@@ -124,7 +125,7 @@
   "Connecting…": "Verbinden…",
   "Connection": "Verbinding",
   "Copy": "Kopiëren",
-  "Correct": "Juist",
+  "Correct": "Klopt",
   "Dark": "Donker",
   "Days": "Dagen",
   "Detection runs on the processor, which is slower.": "De detectie draait op de processor, wat trager is.",
@@ -148,7 +149,6 @@
   "false alarm": "vals alarm",
   "Fewer false alarms": "Minder valse alarmen",
   "Fill in its token": "Vul het token in",
-  "Fill in later": "Later invullen",
   "Fill in the key": "Vul de sleutel in",
   "Find in the log": "Zoeken in het logboek",
   "Find it automatically": "Automatisch zoeken",
@@ -439,7 +439,6 @@
   "Search": "Zoeken",
   "Search a name or number": "Naam of nummer zoeken",
   "Search again": "Opnieuw zoeken",
-  "Seen": "Gezien",
   "Seen on {count} days so far. From three days on it is recognised well, also in other light.": [
     "Tot nu toe op {count} dag gezien. Vanaf drie dagen is de herkenning goed, ook bij ander licht.",
     "Tot nu toe op {count} dagen gezien. Vanaf drie dagen is de herkenning goed, ook bij ander licht."
@@ -598,6 +597,7 @@
   "This app shows AI Detector on one computer.": "Deze app toont AI Detector op één computer.",
   "This bot belongs to another service. Make a separate bot for AI Detector.": "Deze bot hoort bij een andere dienst. Maak een aparte bot voor AI Detector.",
   "This camera": "Deze camera",
+  "This camera gives a picture of {size}, usually too small to read a name or number in. Choose its largest stream.": "Deze camera geeft een beeld van {size}, meestal te klein om een naam of nummer in te lezen. Kies de grootste stream.",
   "This camera no longer exists.": "Deze camera bestaat niet meer.",
   "This camera was already added.": "Deze camera is al toegevoegd.",
   "This can only be done on the computer of AI Detector itself.": "Dit kan alleen op de computer van AI Detector zelf.",
@@ -674,7 +674,6 @@
   "When it happens, it is recorded and you get an alert. A camera without a choice only shows live.": "Als het gebeurt, wordt het opgenomen en krijg je een melding. Een camera zonder keuze toont alleen livebeeld.",
   "Where in the picture, and who hears of it": "Waar in het beeld, en wie een melding krijgt",
   "Which days": "Welke dagen",
-  "Which one?": "Om welke gaat het?",
   "Who gets the alerts": "Wie de meldingen krijgt",
   "Who gets the alerts?": "Wie krijgt de meldingen?",
   "Who is this really?": "Wie is dit werkelijk?",
@@ -696,6 +695,10 @@
   "{address}, added as {names}": "{address}, toegevoegd als {names}",
   "{camera} live": "{camera} live",
   "{chat} is connected.": "{chat} is gekoppeld.",
+  "{count} alerts need attention": [
+    "{count} melding vraagt aandacht",
+    "{count} meldingen vragen aandacht"
+  ],
   "{count} cameras": [
     "{count} camera",
     "{count} camera’s"
@@ -727,10 +730,6 @@
     "{count} opnamen van vóór {day}"
   ],
   "{count} s": "{count} s",
-  "{count} things need attention": [
-    "{count} ding vraagt aandacht",
-    "{count} dingen vragen aandacht"
-  ],
   "{count} times": [
     "{count} keer",
     "{count} keer"

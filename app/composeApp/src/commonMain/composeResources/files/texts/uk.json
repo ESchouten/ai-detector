@@ -51,6 +51,7 @@
   "All recordings": "Усі записи",
   "All recordings. Make a choice above the list to save fewer.": "Усі записи. Зробіть вибір над списком, щоб зберегти менше.",
   "All results": "Усі результати",
+  "All seen": "Усе переглянуто",
   "All settings, also those without a page of their own. The passwords and keys are in it.": "Усі налаштування, також ті, що не мають своєї сторінки. У них є паролі та ключі.",
   "An AI can look at every recording first. Nobody gets an alert when nothing is going on.": "ШІ може спершу переглядати кожен запис. Ніхто не отримує сповіщення, якщо нічого не відбувається.",
   "An iPhone shows the alarm and plays its sound once, but not while it is on silent.": "iPhone показує тривогу та відтворює звук один раз, але не в беззвучному режимі.",
@@ -151,7 +152,6 @@
   "false alarm": "хибна тривога",
   "Fewer false alarms": "Менше хибних тривог",
   "Fill in its token": "Введіть його токен",
-  "Fill in later": "Указати пізніше",
   "Fill in the key": "Введіть ключ",
   "Find in the log": "Шукати в журналі",
   "Find it automatically": "Шукати автоматично",
@@ -446,7 +446,6 @@
   "Search": "Пошук",
   "Search a name or number": "Шукати ім’я або номер",
   "Search again": "Шукати знову",
-  "Seen": "Переглянуто",
   "Seen on {count} days so far. From three days on it is recognised well, also in other light.": [
     "Поки помічено протягом {count} дня. Від трьох днів розпізнавання працює добре, також за іншого освітлення.",
     "Поки помічено протягом {count} днів. Від трьох днів розпізнавання працює добре, також за іншого освітлення.",
@@ -606,6 +605,7 @@
   "This app shows AI Detector on one computer.": "Цей застосунок показує AI Detector на одному комп’ютері.",
   "This bot belongs to another service. Make a separate bot for AI Detector.": "Цей бот належить іншому сервісу. Створіть окремого бота для AI Detector.",
   "This camera": "Ця камера",
+  "This camera gives a picture of {size}, usually too small to read a name or number in. Choose its largest stream.": "Ця камера дає зображення {size}: зазвичай воно замале, щоб прочитати на ньому ім’я або номер. Виберіть її найбільший потік.",
   "This camera no longer exists.": "Цієї камери більше не існує.",
   "This camera was already added.": "Цю камеру вже додано.",
   "This can only be done on the computer of AI Detector itself.": "Це можна зробити лише на самому комп’ютері AI Detector.",
@@ -682,7 +682,6 @@
   "When it happens, it is recorded and you get an alert. A camera without a choice only shows live.": "Коли це станеться, буде зроблено запис і ви отримаєте сповіщення. Камера без вибору показує лише наживо.",
   "Where in the picture, and who hears of it": "У якій частині зображення та хто отримує сповіщення",
   "Which days": "За які дні",
-  "Which one?": "Про кого йдеться?",
   "Who gets the alerts": "Хто отримує сповіщення",
   "Who gets the alerts?": "Хто отримує сповіщення?",
   "Who is this really?": "Хто це насправді?",
@@ -704,6 +703,11 @@
   "{address}, added as {names}": "{address}, додано як {names}",
   "{camera} live": "{camera}, наживо",
   "{chat} is connected.": "Підключено: {chat}.",
+  "{count} alerts need attention": [
+    "{count} сповіщення потребує уваги",
+    "{count} сповіщення потребують уваги",
+    "{count} сповіщень потребують уваги"
+  ],
   "{count} cameras": [
     "{count} камера",
     "{count} камери",
@@ -742,11 +746,6 @@
     "{count} записів до дати {day}"
   ],
   "{count} s": "{count} с",
-  "{count} things need attention": [
-    "{count} подія потребує уваги",
-    "{count} події потребують уваги",
-    "{count} подій потребують уваги"
-  ],
   "{count} times": [
     "{count} раз",
     "{count} рази",

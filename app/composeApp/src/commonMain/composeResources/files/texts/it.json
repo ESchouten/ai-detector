@@ -50,6 +50,7 @@
   "All recordings": "Tutte le registrazioni",
   "All recordings. Make a choice above the list to save fewer.": "Tutte le registrazioni. Fai una scelta sopra l’elenco per salvarne meno.",
   "All results": "Tutti i risultati",
+  "All seen": "Visti tutti",
   "All settings, also those without a page of their own. The passwords and keys are in it.": "Tutte le impostazioni, anche quelle senza una pagina propria. Contiene le password e le chiavi.",
   "An AI can look at every recording first. Nobody gets an alert when nothing is going on.": "Un’IA può guardare prima ogni registrazione. Nessuno riceve un avviso quando non succede nulla.",
   "An iPhone shows the alarm and plays its sound once, but not while it is on silent.": "Un iPhone mostra l’allarme e ne riproduce il suono una volta, ma non in modalità silenziosa.",
@@ -148,7 +149,6 @@
   "false alarm": "falso allarme",
   "Fewer false alarms": "Meno falsi allarmi",
   "Fill in its token": "Inserisci il suo token",
-  "Fill in later": "Indica più tardi",
   "Fill in the key": "Inserisci la chiave",
   "Find in the log": "Cerca nel log",
   "Find it automatically": "Cerca automaticamente",
@@ -304,7 +304,7 @@
   "Not everything works": "Non funziona tutto",
   "Not everything works as it should.": "Non tutto funziona come dovrebbe.",
   "Not in the list?": "La telecamera non è nell’elenco?",
-  "Not right": "Non è corretto",
+  "Not right": "Non corretto",
   "Not seen recently": "Non visto di recente",
   "Not used yet": "Non ancora usato",
   "Not watched": "Non sorvegliata",
@@ -439,7 +439,6 @@
   "Search": "Cerca",
   "Search a name or number": "Cerca un nome o un numero",
   "Search again": "Cerca di nuovo",
-  "Seen": "Visto",
   "Seen on {count} days so far. From three days on it is recognised well, also in other light.": [
     "Visto finora in {count} giorno. Da tre giorni in poi il riconoscimento è buono, anche con un’altra luce.",
     "Visto finora in {count} giorni. Da tre giorni in poi il riconoscimento è buono, anche con un’altra luce."
@@ -598,6 +597,7 @@
   "This app shows AI Detector on one computer.": "Questa app mostra AI Detector su un solo computer.",
   "This bot belongs to another service. Make a separate bot for AI Detector.": "Questo bot appartiene a un altro servizio. Crea un bot separato per AI Detector.",
   "This camera": "Questa telecamera",
+  "This camera gives a picture of {size}, usually too small to read a name or number in. Choose its largest stream.": "Questa telecamera fornisce un’immagine di {size}, di solito troppo piccola per leggervi un nome o un numero. Scegli il suo stream più grande.",
   "This camera no longer exists.": "Questa telecamera non esiste più.",
   "This camera was already added.": "Questa telecamera è già stata aggiunta.",
   "This can only be done on the computer of AI Detector itself.": "Questo si può fare solo sul computer di AI Detector stesso.",
@@ -674,7 +674,6 @@
   "When it happens, it is recorded and you get an alert. A camera without a choice only shows live.": "Quando succede, viene registrato e ricevi un avviso. Una telecamera senza scelta si vede solo dal vivo.",
   "Where in the picture, and who hears of it": "In quale parte dell’immagine, e chi viene avvisato",
   "Which days": "Quali giorni",
-  "Which one?": "Di chi si tratta?",
   "Who gets the alerts": "Chi riceve gli avvisi",
   "Who gets the alerts?": "Chi riceve gli avvisi?",
   "Who is this really?": "Chi è davvero?",
@@ -696,6 +695,10 @@
   "{address}, added as {names}": "{address}, aggiunta come {names}",
   "{camera} live": "{camera} dal vivo",
   "{chat} is connected.": "{chat} è collegato.",
+  "{count} alerts need attention": [
+    "{count} avviso richiede attenzione",
+    "{count} avvisi richiedono attenzione"
+  ],
   "{count} cameras": [
     "{count} telecamera",
     "{count} telecamere"
@@ -727,10 +730,6 @@
     "{count} registrazioni di prima del {day}"
   ],
   "{count} s": "{count} s",
-  "{count} things need attention": [
-    "{count} cosa richiede attenzione",
-    "{count} cose richiedono attenzione"
-  ],
   "{count} times": [
     "{count} volta",
     "{count} volte"

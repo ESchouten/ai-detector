@@ -52,6 +52,8 @@ data class CameraStatus(
   val id: String,
   val state: State,
   val seen: Instant? = null,
+  /** How large its picture is, such as 640 × 360. */
+  val picture: String? = null,
   /** Why it is offline. */
   val offline: String? = null,
   val behind: Behind? = null,

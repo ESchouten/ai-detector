@@ -47,6 +47,7 @@ import com.eschouten.aidetector.api.Floor
 import com.eschouten.aidetector.api.FoundAgrigate
 import com.eschouten.aidetector.api.FoundCamera
 import com.eschouten.aidetector.api.FoundCameras
+import com.eschouten.aidetector.api.IdentityPreset
 import com.eschouten.aidetector.api.Individual
 import com.eschouten.aidetector.api.Kind
 import com.eschouten.aidetector.api.Last
@@ -224,38 +225,63 @@ class AppTest {
   // ---- what asks for a person -------------------------------------------------------------
 
   private val heatOf412 = Matter(
-    "In heat", "cow", listOf(Who("412", listOf("Inseminated 21 days ago")), Who("87", emptyList())), emptyList(), Matter.State.Open, go = false,
-    act = "Inseminated", ask = "Which bull?", notes = listOf("Kian"), best = null, LocalDateTime(2026, 12, 23, 14, 1), LocalDateTime(2026, 12, 23, 14, 2),
-    listOf("mounts/unvalidated/2", "mounts/unvalidated/1"), recording(2), by = null, at = null, again = null, note = null,
+    "In heat", "cow", listOf(Who("412", listOf("Inseminated 21 days ago"))), emptyList(), Matter.State.Open, goesOn = true, go = false,
+    best = null, LocalDateTime(2026, 12, 23, 14, 1), LocalDateTime(2026, 12, 23, 14, 2),
+    listOf("mounts/unvalidated/2", "mounts/unvalidated/1"), recording(2), by = null, at = null, again = null,
   )
 
+  private fun Matter.done(state: Matter.State) = copy(state = state, by = By(you = true, null), at = Clock.System.now())
+
+  private fun MadeUp.said() = asked.filter { it.call == "PUT attention" }.map { json.decodeFromString<Doing>(it.body) }
+
   @Test
-  fun whatIsDoneAboutSomebodyIsSaidWithAButtonAndCanBeTakenBack() {
+  fun whatSomebodyMakesOfItIsSaidWithAButtonAndCanBeTakenBack() {
     server.watches()
     server.snapshot = server.snapshot.copy(kinds = listOf(cow))
     val open = Attention(listOf(heatOf412), emptyList(), heldBack = 0)
     server.answer("GET attention") { open }
     server.answer("PUT attention") {
-      val doing = json.decodeFromString<Doing>(it.body)
-      if (doing.state == null) open
-      else Attention(emptyList(), listOf(heatOf412.copy(who = listOf(Who("412", emptyList())), state = Matter.State.Done, by = By(you = true, null), at = Clock.System.now(), note = doing.note)), heldBack = 0)
+      if (json.decodeFromString<Doing>(it.body).state == null) open
+      else Attention(emptyList(), listOf(heatOf412.done(Matter.State.Wrong)), heldBack = 0)
     }
-    fun said() = server.asked.filter { it.call == "PUT attention" }.map { json.decodeFromString<Doing>(it.body) }
     shown(wide = false) {
       see("1 cow needs attention")
-      see("412: Inseminated 21 days ago")
-      // Nobody can tell which of the two it was.
-      press("Inseminated")
-      see("Which one?")
-      press("412")
-      see("Which bull?")
-      press("Kian")
-      see("Inseminated, Kian")
+      see("Inseminated 21 days ago")
+      press("Not right")
+      see("In heat, false alarm")
       see("All is quiet")
-      assertEquals(listOf(Doing(heatOf412.recordings, Doing.What.Done, "412", "Kian")), said())
       press("Undo")
       see("1 cow needs attention")
-      assertEquals(Doing(heatOf412.recordings, null), said().last())
+      assertEquals(listOf(Doing(heatOf412.recordings, Doing.What.Wrong), Doing(heatOf412.recordings, null)), server.said())
+    }
+  }
+
+  @Test
+  fun thoseThatNobodyKnowsAreLookedThroughByTheirPictures() {
+    server.watches()
+    server.snapshot = server.snapshot.copy(kinds = listOf(cow))
+    fun nameless(id: Int) = heatOf412.copy(who = emptyList(), recordings = listOf("mounts/unvalidated/$id"), latest = recording(id))
+    var now = listOf(3, 2, 1).map(::nameless)
+    server.answer("GET attention") { Attention(now, emptyList(), heldBack = 0) }
+    server.answer("PUT attention") {
+      val said = json.decodeFromString<Doing>(it.body).recordings
+      now = now.filter { matter -> matter.recordings.first() !in said }
+      Attention(now, emptyList(), heldBack = 0)
+    }
+    shown(wide = false) {
+      see("3 alerts need attention")
+      see("3 times")
+      press("Wed 14:02")
+      see("Wed 14:02, Barn")
+      press("Correct")
+      see("2 alerts need attention")
+      see("Wed 14:03, Barn")
+      press("All seen")
+      see("All is quiet")
+      assertEquals(
+        listOf(Doing(listOf("mounts/unvalidated/2"), Doing.What.Right), Doing(listOf("mounts/unvalidated/3", "mounts/unvalidated/1"), Doing.What.Seen)),
+        server.said(),
+      )
     }
   }
 
@@ -271,7 +297,7 @@ class AppTest {
       // By the clock of the computer, which is a little ahead of the phone's.
       val at = (now + 40.seconds).toLocalDateTime(currentSystemDefault())
       val calving = heatOf412.copy(
-        called = "Is calving", who = listOf(Who("87", emptyList())), go = true, act = null, ask = null, notes = emptyList(), since = at, last = at, latest = recording(2, at = at),
+        called = "Is calving", who = emptyList(), go = true, since = at, last = at, latest = recording(2, at = at),
       )
       server.answer("GET attention") { Attention(listOf(calving), emptyList(), heldBack = 0) }
       server.answer("PUT attention") { Attention(listOf(calving.copy(state = Matter.State.Later, again = now + 15.minutes)), emptyList(), heldBack = 0) }
@@ -282,7 +308,7 @@ class AppTest {
         assertEquals(Doing(calving.recordings, Doing.What.Later), sent("PUT attention"))
         press("Back")
         isGone("Back")
-        see("1 thing needs attention")
+        see("1 alert needs attention")
       }
     } finally {
       TimeZone.setDefault(here)
@@ -379,6 +405,21 @@ class AppTest {
       see("Since calving")
       see("Last calving")
       see("Inseminated")
+    }
+  }
+
+  @Test
+  fun aPictureTooSmallToReadInIsSaidWhereItsCameraIsChosen() {
+    server.watches()
+    val reads = Recognition(PresetChoice("cow"), recognises = true, listOf("barn"), reading = listOf("barn"))
+    server.snapshot = server.snapshot.copy(kinds = listOf(cow.copy(recognition = reads)), identityPresets = listOf(IdentityPreset("cow", "cow", emptyList(), watches = false)))
+    server.status = watching.copy(cameras = listOf(CameraStatus("barn", CameraStatus.State.Watched, picture = "640 × 360")))
+    shown(wide = false) {
+      press("Settings")
+      press("Recognise cows")
+      see("This camera gives a picture of 640 × 360, usually too small")
+      server.tell(StatusTold(watching.copy(cameras = listOf(CameraStatus("barn", CameraStatus.State.Watched, picture = "2560 × 1440")))))
+      waitUntil("no warning", 20_000) { onAllNodes(hasText("This camera gives", substring = true)).fetchSemanticsNodes().isEmpty() }
     }
   }
 

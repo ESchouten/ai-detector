@@ -10,7 +10,10 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -57,7 +60,6 @@ import com.eschouten.aidetector.ui.ProblemNote
 import com.eschouten.aidetector.ui.Quiet
 import com.eschouten.aidetector.ui.QuietButton
 import com.eschouten.aidetector.ui.Show
-import com.eschouten.aidetector.ui.SideButton
 import com.eschouten.aidetector.ui.Space
 import com.eschouten.aidetector.ui.Toggle
 import com.eschouten.aidetector.ui.Tone
@@ -181,11 +183,20 @@ private fun Present(recording: Recording) {
     recording.individuals.forEach { one ->
       val name = one.name
       if (name != null) NameTag(name, size, sure = true) { pages.go(Route.One(kind, name)) }
-      else if (one.names.isEmpty()) SideButton(t("Who is this?"), { naming = one })
+      else if (one.names.isEmpty()) Nameless(session.api.picture(kind, one.sighting)) { naming = one }
       else NameTag(one.names.joinToString(" / "), size, sure = false) { naming = one }
     }
   }
   naming?.let { NamingSheet(kind!!, it) { naming = null } }
+}
+
+/** One of whom only this picture is known: it tells them apart when there are more of them. */
+@Composable
+private fun Nameless(picture: String, onClick: () -> Unit) = Surface(onClick, shape = MaterialTheme.shapes.medium, color = MaterialTheme.colorScheme.secondaryContainer) {
+  Row(Modifier.padding(end = Space.l), Arrangement.spacedBy(Space.m), Alignment.CenterVertically) {
+    Picture(picture, null, Modifier.size(56.dp))
+    Text(t("Who is this?"), style = MaterialTheme.typography.labelLarge)
+  }
 }
 
 /** Says whether the detector was right. The same button again takes it back. */

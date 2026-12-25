@@ -61,6 +61,15 @@ def test_a_camera_is_watched_once_its_pictures_are_processed():
     assert "secret" not in str(run.cameras())
 
 
+def test_how_large_the_picture_of_a_camera_is_stays_known():
+    run = Run()
+    run.tell("ready", "frame")
+    assert run.camera().picture is None
+    run.tell("frame", detail="640 × 360")
+    run.tell("frame", "inference")
+    assert run.camera().picture == "640 × 360"
+
+
 def test_a_recording_that_was_not_saved_shows_at_its_camera_until_one_is():
     run = Run()
     run.tell("ready", "frame", "inference")

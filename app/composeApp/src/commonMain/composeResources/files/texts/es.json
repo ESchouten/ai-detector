@@ -50,6 +50,7 @@
   "All recordings": "Todas las grabaciones",
   "All recordings. Make a choice above the list to save fewer.": "Todas las grabaciones. Elija encima de la lista para guardar menos.",
   "All results": "Todos los resultados",
+  "All seen": "Todo visto",
   "All settings, also those without a page of their own. The passwords and keys are in it.": "Todos los ajustes, también los que no tienen página propia. Incluye las contraseñas y las claves.",
   "An AI can look at every recording first. Nobody gets an alert when nothing is going on.": "Una IA puede mirar antes cada grabación. Nadie recibe un aviso cuando no ocurre nada.",
   "An iPhone shows the alarm and plays its sound once, but not while it is on silent.": "Un iPhone muestra la alarma y reproduce su sonido una vez, pero no si está en silencio.",
@@ -148,7 +149,6 @@
   "false alarm": "falsa alarma",
   "Fewer false alarms": "Menos falsas alarmas",
   "Fill in its token": "Introduzca su token",
-  "Fill in later": "Rellenar más tarde",
   "Fill in the key": "Introduzca la clave",
   "Find in the log": "Buscar en el registro",
   "Find it automatically": "Buscar automáticamente",
@@ -304,7 +304,7 @@
   "Not everything works": "No todo funciona",
   "Not everything works as it should.": "No todo funciona como debería.",
   "Not in the list?": "¿No está la cámara en la lista?",
-  "Not right": "No es correcto",
+  "Not right": "Incorrecto",
   "Not seen recently": "No visto recientemente",
   "Not used yet": "Aún sin usar",
   "Not watched": "Sin vigilar",
@@ -439,7 +439,6 @@
   "Search": "Buscar",
   "Search a name or number": "Buscar un nombre o número",
   "Search again": "Buscar de nuevo",
-  "Seen": "Visto",
   "Seen on {count} days so far. From three days on it is recognised well, also in other light.": [
     "Visto en {count} día hasta ahora. A partir de tres días el reconocimiento es bueno, también con otra luz.",
     "Visto en {count} días hasta ahora. A partir de tres días el reconocimiento es bueno, también con otra luz."
@@ -598,6 +597,7 @@
   "This app shows AI Detector on one computer.": "Esta aplicación muestra AI Detector en un solo ordenador.",
   "This bot belongs to another service. Make a separate bot for AI Detector.": "Este bot pertenece a otro servicio. Cree un bot aparte para AI Detector.",
   "This camera": "Esta cámara",
+  "This camera gives a picture of {size}, usually too small to read a name or number in. Choose its largest stream.": "Esta cámara da una imagen de {size}, normalmente demasiado pequeña para leer en ella un nombre o un número. Elija su transmisión más grande.",
   "This camera no longer exists.": "Esta cámara ya no existe.",
   "This camera was already added.": "Esta cámara ya se añadió.",
   "This can only be done on the computer of AI Detector itself.": "Esto solo se puede hacer en el propio ordenador de AI Detector.",
@@ -674,7 +674,6 @@
   "When it happens, it is recorded and you get an alert. A camera without a choice only shows live.": "Cuando ocurre, se graba y usted recibe un aviso. Una cámara sin elección solo se muestra en directo.",
   "Where in the picture, and who hears of it": "En qué parte de la imagen, y a quién se avisa",
   "Which days": "Qué días",
-  "Which one?": "¿De cuál se trata?",
   "Who gets the alerts": "Quién recibe los avisos",
   "Who gets the alerts?": "¿Quién recibe los avisos?",
   "Who is this really?": "¿Quién es en realidad?",
@@ -696,6 +695,10 @@
   "{address}, added as {names}": "{address}, añadida como {names}",
   "{camera} live": "{camera} en directo",
   "{chat} is connected.": "{chat} está conectado.",
+  "{count} alerts need attention": [
+    "{count} aviso requiere atención",
+    "{count} avisos requieren atención"
+  ],
   "{count} cameras": [
     "{count} cámara",
     "{count} cámaras"
@@ -727,10 +730,6 @@
     "{count} grabaciones anteriores al {day}"
   ],
   "{count} s": "{count} s",
-  "{count} things need attention": [
-    "{count} cosa requiere atención",
-    "{count} cosas requieren atención"
-  ],
   "{count} times": [
     "{count} vez",
     "{count} veces"

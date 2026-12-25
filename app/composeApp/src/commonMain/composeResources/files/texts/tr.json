@@ -49,6 +49,7 @@
   "All recordings": "Tüm kayıtlar",
   "All recordings. Make a choice above the list to save fewer.": "Tüm kayıtlar. Daha azını kaydetmek için listenin üstünde bir seçim yapın.",
   "All results": "Tüm sonuçlar",
+  "All seen": "Hepsi görüldü",
   "All settings, also those without a page of their own. The passwords and keys are in it.": "Kendi sayfası olmayanlar dahil tüm ayarlar. Parolalar ve anahtarlar içindedir.",
   "An AI can look at every recording first. Nobody gets an alert when nothing is going on.": "Yapay zekâ her kaydı önce inceleyebilir. Bir şey olmuyorsa kimse bildirim almaz.",
   "An iPhone shows the alarm and plays its sound once, but not while it is on silent.": "iPhone alarmı gösterir ve sesini bir kez çalar, ancak sessizdeyken çalmaz.",
@@ -145,7 +146,6 @@
   "false alarm": "yanlış alarm",
   "Fewer false alarms": "Daha az yanlış alarm",
   "Fill in its token": "Belirtecini girin",
-  "Fill in later": "Sonra gir",
   "Fill in the key": "Anahtarı girin",
   "Find in the log": "Günlükte ara",
   "Find it automatically": "Otomatik ara",
@@ -432,7 +432,6 @@
   "Search": "Ara",
   "Search a name or number": "Ad veya numara ara",
   "Search again": "Yeniden ara",
-  "Seen": "Görüldü",
   "Seen on {count} days so far. From three days on it is recognised well, also in other light.": [
     "Şimdiye kadar {count} gün görüldü. Üç günden sonra, farklı ışıkta da iyi tanınır."
   ],
@@ -590,6 +589,7 @@
   "This app shows AI Detector on one computer.": "Bu uygulama tek bir bilgisayardaki AI Detector’ı gösterir.",
   "This bot belongs to another service. Make a separate bot for AI Detector.": "Bu bot başka bir hizmete ait. AI Detector için ayrı bir bot oluşturun.",
   "This camera": "Bu kamera",
+  "This camera gives a picture of {size}, usually too small to read a name or number in. Choose its largest stream.": "Bu kameranın görüntüsü {size}; bu genellikle bir ad veya numara okumak için çok küçüktür. En büyük yayınını seçin.",
   "This camera no longer exists.": "Bu kamera artık yok.",
   "This camera was already added.": "Bu kamera zaten eklendi.",
   "This can only be done on the computer of AI Detector itself.": "Bu yalnızca AI Detector bilgisayarının kendisinde yapılabilir.",
@@ -666,7 +666,6 @@
   "When it happens, it is recorded and you get an alert. A camera without a choice only shows live.": "Gerçekleştiğinde kaydedilir ve bildirim alırsınız. Seçimi olmayan bir kamera yalnızca canlı görüntü gösterir.",
   "Where in the picture, and who hears of it": "Görüntünün neresinde ve kime bildirilir",
   "Which days": "Hangi günler",
-  "Which one?": "Hangisi?",
   "Who gets the alerts": "Bildirimleri kim alır",
   "Who gets the alerts?": "Bildirimleri kim alır?",
   "Who is this really?": "Bu gerçekte kim?",
@@ -688,6 +687,9 @@
   "{address}, added as {names}": "{address}, eklendiği ad: {names}",
   "{camera} live": "{camera}, canlı",
   "{chat} is connected.": "Bağlandı: {chat}.",
+  "{count} alerts need attention": [
+    "{count} bildirim ilgi bekliyor"
+  ],
   "{count} cameras": [
     "{count} kamera"
   ],
@@ -712,9 +714,6 @@
     "Bu tarihten önce {count} kayıt: {day}"
   ],
   "{count} s": "{count} sn",
-  "{count} things need attention": [
-    "{count} şey ilgi bekliyor"
-  ],
   "{count} times": [
     "{count} kez"
   ],

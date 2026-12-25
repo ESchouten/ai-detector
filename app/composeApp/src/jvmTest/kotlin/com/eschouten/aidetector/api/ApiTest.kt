@@ -165,7 +165,7 @@ class ApiTest {
 
     attention()
     attention("cow", "412")
-    say(Doing(listOf("cows/approved/1"), Doing.What.Done, "412", "Arend"))
+    say(Doing(listOf("cows/approved/1"), Doing.What.Right))
     say(Doing(listOf("cows/approved/1"), null))
 
     categories()

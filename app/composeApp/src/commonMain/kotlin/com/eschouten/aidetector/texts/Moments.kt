@@ -70,6 +70,9 @@ fun moment(at: LocalDateTime): String = "${day(at.date)} ${clock(at.time)}"
 
 fun moment(at: Instant): String = moment(at.here())
 
+/** 13:40, or on another day Wed 13:40: where there is little room. */
+fun brief(at: LocalDateTime): String = if (at.date == today()) clock(at.time) else capital("${weekday(at.date)} ${clock(at.time)}")
+
 /** How long ago something was, or when, once that says more. */
 fun ago(at: Instant, now: Instant = Clock.System.now()): String {
   val gone = now - at

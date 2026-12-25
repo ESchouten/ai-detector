@@ -51,6 +51,7 @@
   "All recordings": "Wszystkie nagrania",
   "All recordings. Make a choice above the list to save fewer.": "Wszystkie nagrania. Wybierz coś nad listą, aby zapisać mniej.",
   "All results": "Wszystkie wyniki",
+  "All seen": "Wszystko widziane",
   "All settings, also those without a page of their own. The passwords and keys are in it.": "Wszystkie ustawienia, także te bez własnej strony. Są w nich hasła i klucze.",
   "An AI can look at every recording first. Nobody gets an alert when nothing is going on.": "AI może najpierw obejrzeć każde nagranie. Nikt nie dostaje powiadomienia, gdy nic się nie dzieje.",
   "An iPhone shows the alarm and plays its sound once, but not while it is on silent.": "iPhone pokazuje alarm i odtwarza dźwięk raz, ale nie wtedy, gdy jest wyciszony.",
@@ -127,7 +128,7 @@
   "Connecting…": "Łączenie…",
   "Connection": "Połączenie",
   "Copy": "Kopiuj",
-  "Correct": "Poprawne",
+  "Correct": "Zgadza się",
   "Dark": "Ciemny",
   "Days": "Dni",
   "Detection runs on the processor, which is slower.": "Wykrywanie działa na procesorze, co jest wolniejsze.",
@@ -151,7 +152,6 @@
   "false alarm": "fałszywy alarm",
   "Fewer false alarms": "Mniej fałszywych alarmów",
   "Fill in its token": "Podaj jego token",
-  "Fill in later": "Uzupełnij później",
   "Fill in the key": "Podaj klucz",
   "Find in the log": "Szukaj w dzienniku",
   "Find it automatically": "Szukaj automatycznie",
@@ -446,7 +446,6 @@
   "Search": "Szukaj",
   "Search a name or number": "Szukaj imienia lub numeru",
   "Search again": "Szukaj ponownie",
-  "Seen": "Widziane",
   "Seen on {count} days so far. From three days on it is recognised well, also in other light.": [
     "Dotąd zauważono w {count} dniu. Od trzech dni rozpoznawanie jest dobre, także przy innym świetle.",
     "Dotąd zauważono w {count} dniach. Od trzech dni rozpoznawanie jest dobre, także przy innym świetle.",
@@ -606,6 +605,7 @@
   "This app shows AI Detector on one computer.": "Ta aplikacja pokazuje AI Detector na jednym komputerze.",
   "This bot belongs to another service. Make a separate bot for AI Detector.": "Ten bot należy do innej usługi. Utwórz osobnego bota dla AI Detector.",
   "This camera": "Ta kamera",
+  "This camera gives a picture of {size}, usually too small to read a name or number in. Choose its largest stream.": "Ta kamera daje obraz {size}, zwykle za mały, aby odczytać z niego nazwę lub numer. Wybierz jej największy strumień.",
   "This camera no longer exists.": "Ta kamera już nie istnieje.",
   "This camera was already added.": "Ta kamera została już dodana.",
   "This can only be done on the computer of AI Detector itself.": "Można to zrobić tylko na samym komputerze z AI Detector.",
@@ -682,7 +682,6 @@
   "When it happens, it is recorded and you get an alert. A camera without a choice only shows live.": "Gdy się wydarzy, zostanie nagrane i dostaniesz powiadomienie. Kamera bez wyboru pokazuje tylko obraz na żywo.",
   "Where in the picture, and who hears of it": "W której części obrazu i kto dostaje powiadomienia",
   "Which days": "Które dni",
-  "Which one?": "O kogo chodzi?",
   "Who gets the alerts": "Kto dostaje powiadomienia",
   "Who gets the alerts?": "Kto dostaje powiadomienia?",
   "Who is this really?": "Kto to naprawdę jest?",
@@ -704,6 +703,11 @@
   "{address}, added as {names}": "{address}, dodano jako {names}",
   "{camera} live": "{camera} na żywo",
   "{chat} is connected.": "Połączono: {chat}.",
+  "{count} alerts need attention": [
+    "{count} powiadomienie wymaga uwagi",
+    "{count} powiadomienia wymagają uwagi",
+    "{count} powiadomień wymaga uwagi"
+  ],
   "{count} cameras": [
     "{count} kamera",
     "{count} kamery",
@@ -742,11 +746,6 @@
     "{count} nagrań sprzed {day}"
   ],
   "{count} s": "{count} s",
-  "{count} things need attention": [
-    "{count} sprawa wymaga uwagi",
-    "{count} sprawy wymagają uwagi",
-    "{count} spraw wymaga uwagi"
-  ],
   "{count} times": [
     "{count} raz",
     "{count} razy",

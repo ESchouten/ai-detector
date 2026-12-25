@@ -49,6 +49,7 @@
   "All recordings": "所有录像",
   "All recordings. Make a choice above the list to save fewer.": "所有录像。在列表上方进行选择，可以只保存其中一部分。",
   "All results": "所有结果",
+  "All seen": "全部已看过",
   "All settings, also those without a page of their own. The passwords and keys are in it.": "所有设置，包括没有单独页面的设置。其中包含密码和密钥。",
   "An AI can look at every recording first. Nobody gets an alert when nothing is going on.": "AI 可以先查看每段录像。没有情况时，不会有人收到通知。",
   "An iPhone shows the alarm and plays its sound once, but not while it is on silent.": "iPhone 会显示警报并播放一次声音，但静音时不会播放。",
@@ -145,7 +146,6 @@
   "false alarm": "误报",
   "Fewer false alarms": "减少误报",
   "Fill in its token": "填写它的令牌",
-  "Fill in later": "稍后填写",
   "Fill in the key": "填写密钥",
   "Find in the log": "在日志中搜索",
   "Find it automatically": "自动查找",
@@ -432,7 +432,6 @@
   "Search": "搜索",
   "Search a name or number": "搜索名字或编号",
   "Search again": "重新搜索",
-  "Seen": "已看过",
   "Seen on {count} days so far. From three days on it is recognised well, also in other light.": [
     "目前已在 {count} 天中出现。从三天起，识别效果良好，光线不同时也是如此。"
   ],
@@ -590,6 +589,7 @@
   "This app shows AI Detector on one computer.": "此应用显示一台电脑上的 AI Detector。",
   "This bot belongs to another service. Make a separate bot for AI Detector.": "此机器人属于另一个服务。请为 AI Detector 单独创建一个机器人。",
   "This camera": "此摄像头",
+  "This camera gives a picture of {size}, usually too small to read a name or number in. Choose its largest stream.": "此摄像头的画面为 {size}，通常太小，无法从中读取名称或编号。请选择其最大的视频流。",
   "This camera no longer exists.": "此摄像头已不存在。",
   "This camera was already added.": "此摄像头已添加。",
   "This can only be done on the computer of AI Detector itself.": "此操作只能在 AI Detector 的电脑上进行。",
@@ -666,7 +666,6 @@
   "When it happens, it is recorded and you get an alert. A camera without a choice only shows live.": "发生时会录像，你也会收到通知。没有选择的摄像头只显示实时画面。",
   "Where in the picture, and who hears of it": "在画面的哪个部分，以及通知谁",
   "Which days": "哪些日期",
-  "Which one?": "是哪一个？",
   "Who gets the alerts": "谁会收到通知",
   "Who gets the alerts?": "谁会收到通知？",
   "Who is this really?": "这到底是谁？",
@@ -688,6 +687,9 @@
   "{address}, added as {names}": "{address}，已添加为 {names}",
   "{camera} live": "{camera} 实时画面",
   "{chat} is connected.": "{chat} 已连接。",
+  "{count} alerts need attention": [
+    "有 {count} 条通知需要注意"
+  ],
   "{count} cameras": [
     "{count} 个摄像头"
   ],
@@ -712,9 +714,6 @@
     "{day} 之前的 {count} 段录像"
   ],
   "{count} s": "{count} 秒",
-  "{count} things need attention": [
-    "有 {count} 件事需要注意"
-  ],
   "{count} times": [
     "{count} 次"
   ],

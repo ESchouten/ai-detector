@@ -26,14 +26,10 @@ data class Matter(
   val who: List<Who>,
   val unnamed: List<Unnamed>,
   val state: State,
+  /** It still is so, as far as anybody can tell, also after a person saw it. */
+  @SerialName("goes_on") val goesOn: Boolean,
   /** Somebody has to go and look at once. */
   val go: Boolean,
-  /** What one is once a person did what it asks for: inseminated. None when there is only to look. */
-  val act: String?,
-  /** What there is to know of that: which bull. */
-  val ask: String?,
-  /** What people answered to that before. */
-  val notes: List<String>,
   val best: Best?,
   /** By the clock of the computer that recorded it, as the times of a recording. */
   val since: LocalDateTime,
@@ -41,12 +37,17 @@ data class Matter(
   /** By their IDs, newest first. */
   val recordings: List<String>,
   val latest: Recording,
-  /** Who last said something about it, when, and what they noted. */
+  /** Who last said something about it, and when. */
   val by: By?,
   val at: Instant?,
   val again: Instant?,
-  val note: String?,
 ) {
+  /** Those it can be: the first guess of each who has no name yet. */
+  val guesses: List<String> get() = unnamed.mapNotNull { it.resembles.firstOrNull() }.distinct()
+
+  /** It is about one of them, or somebody has to go there: it stands by itself. */
+  val alone: Boolean get() = go || who.isNotEmpty()
+
   @Serializable
   enum class State {
     @SerialName("open") Open,
@@ -74,15 +75,12 @@ data class By(val you: Boolean, val name: String?)
 @Serializable
 data class Best(val since: LocalDateTime, val until: LocalDateTime)
 
-/** What somebody does about a matter. */
+/** What somebody does about a matter, or makes of it. */
 @Serializable
 data class Doing(
   val recordings: List<String>,
   /** Null takes back what was said. */
   val state: What?,
-  /** Whom it is about, when a person says so. */
-  val who: String? = null,
-  val note: String? = null,
 ) {
   @Serializable
   enum class What {
@@ -90,7 +88,10 @@ data class Doing(
 
     /** Not now: it rings again after a while. */
     @SerialName("later") Later,
-    @SerialName("done") Done,
+    @SerialName("right") Right,
     @SerialName("wrong") Wrong,
+
+    /** Without saying whether it is right. */
+    @SerialName("seen") Seen,
   }
 }

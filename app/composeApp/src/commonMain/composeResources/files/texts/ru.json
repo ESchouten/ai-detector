@@ -51,6 +51,7 @@
   "All recordings": "Все записи",
   "All recordings. Make a choice above the list to save fewer.": "Все записи. Сделайте выбор над списком, чтобы сохранить меньше.",
   "All results": "Все результаты",
+  "All seen": "Всё просмотрено",
   "All settings, also those without a page of their own. The passwords and keys are in it.": "Все настройки, в том числе те, у которых нет своей страницы. В них есть пароли и ключи.",
   "An AI can look at every recording first. Nobody gets an alert when nothing is going on.": "ИИ может сначала просматривать каждую запись. Никто не получает уведомление, если ничего не происходит.",
   "An iPhone shows the alarm and plays its sound once, but not while it is on silent.": "iPhone показывает тревогу и воспроизводит звук один раз, но не в беззвучном режиме.",
@@ -151,7 +152,6 @@
   "false alarm": "ложная тревога",
   "Fewer false alarms": "Меньше ложных тревог",
   "Fill in its token": "Введите его токен",
-  "Fill in later": "Указать позже",
   "Fill in the key": "Введите ключ",
   "Find in the log": "Искать в журнале",
   "Find it automatically": "Искать автоматически",
@@ -446,7 +446,6 @@
   "Search": "Поиск",
   "Search a name or number": "Искать имя или номер",
   "Search again": "Искать снова",
-  "Seen": "Просмотрено",
   "Seen on {count} days so far. From three days on it is recognised well, also in other light.": [
     "Пока замечено в течение {count} дня. С трёх дней распознавание работает хорошо, в том числе при другом освещении.",
     "Пока замечено в течение {count} дней. С трёх дней распознавание работает хорошо, в том числе при другом освещении.",
@@ -606,6 +605,7 @@
   "This app shows AI Detector on one computer.": "Это приложение показывает AI Detector на одном компьютере.",
   "This bot belongs to another service. Make a separate bot for AI Detector.": "Этот бот принадлежит другому сервису. Создайте отдельного бота для AI Detector.",
   "This camera": "Эта камера",
+  "This camera gives a picture of {size}, usually too small to read a name or number in. Choose its largest stream.": "Эта камера даёт изображение {size}: обычно оно слишком мало, чтобы прочитать на нём имя или номер. Выберите её самый большой поток.",
   "This camera no longer exists.": "Эта камера больше не существует.",
   "This camera was already added.": "Эта камера уже добавлена.",
   "This can only be done on the computer of AI Detector itself.": "Это можно сделать только на самом компьютере AI Detector.",
@@ -682,7 +682,6 @@
   "When it happens, it is recorded and you get an alert. A camera without a choice only shows live.": "Когда это произойдёт, будет сделана запись и вы получите уведомление. Камера без выбора показывает только эфир.",
   "Where in the picture, and who hears of it": "В какой части изображения и кто получает уведомления",
   "Which days": "За какие дни",
-  "Which one?": "О ком речь?",
   "Who gets the alerts": "Кто получает уведомления",
   "Who gets the alerts?": "Кто получает уведомления?",
   "Who is this really?": "Кто это на самом деле?",
@@ -704,6 +703,11 @@
   "{address}, added as {names}": "{address}, добавлена как {names}",
   "{camera} live": "{camera}, эфир",
   "{chat} is connected.": "Подключено: {chat}.",
+  "{count} alerts need attention": [
+    "{count} уведомление требует внимания",
+    "{count} уведомления требуют внимания",
+    "{count} уведомлений требуют внимания"
+  ],
   "{count} cameras": [
     "{count} камера",
     "{count} камеры",
@@ -742,11 +746,6 @@
     "{count} записей раньше даты {day}"
   ],
   "{count} s": "{count} с",
-  "{count} things need attention": [
-    "{count} событие требует внимания",
-    "{count} события требуют внимания",
-    "{count} событий требуют внимания"
-  ],
   "{count} times": [
     "{count} раз",
     "{count} раза",

@@ -45,6 +45,7 @@ class _Camera:
     back: float = 0.0
     """When its pictures last began to come."""
     picture: datetime | None = None
+    size: str | None = None
     offline: StatusRecord | None = None
 
     def since(self, work: _Work) -> float:
@@ -101,6 +102,7 @@ class Progress:
                     for each in camera.work.values():
                         each.done = None
                 camera.picture, camera.offline = record.at, None
+                camera.size = record.detail or camera.size
             case "offline":
                 camera.offline = record
             case "inference" | "processed" if work and not camera.offline:
@@ -142,7 +144,11 @@ class Progress:
     def _status(self, id: str, camera: _Camera, now: float) -> CameraStatus:
         unsaved = [detector for detector, work in camera.work.items() if work.unsaved]
         found = CameraStatus(
-            id=id, state="connecting", seen=camera.picture, not_recording=unsaved
+            id=id,
+            state="connecting",
+            seen=camera.picture,
+            picture=camera.size,
+            not_recording=unsaved,
         )
         if camera.offline:
             reason = camera.offline.reason or "unreachable"

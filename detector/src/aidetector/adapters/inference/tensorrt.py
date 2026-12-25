@@ -89,7 +89,10 @@ class TensorRTWorkspace:
             or self._buffer.numel() < needed
             or self._device != device
         ):
-            self._buffer = None
+            if self._buffer is not None:
+                self._buffer = None
+                if device.type == "cuda":
+                    torch.cuda.empty_cache()
             self._buffer = torch.empty(needed, dtype=torch.uint8, device=device)
             self._device = device
             self._generation += 1
@@ -134,58 +137,116 @@ def _engine_device_memory_size(engine: Any) -> int:
 
 
 def _bind_device_memory(context: Any, ptr: int, size: int) -> bool:
+    if hasattr(context, "set_device_memory"):
+        try:
+            result = context.set_device_memory(ptr, size)
+        except TypeError:
+            result = context.set_device_memory(ptr)
+        return result is not False
     if hasattr(context, "set_device_memory_v2"):
-        context.set_device_memory_v2(ptr, size)
-        return True
-    if hasattr(context, "device_memory"):
-        context.device_memory = ptr
+        result = context.set_device_memory_v2(ptr, size)
+        return result is not False
+    if hasattr(type(context), "device_memory"):
+        try:
+            context.device_memory = ptr
+        except AttributeError:
+            return False
         return True
     return False
 
 
+def _create_user_managed_context(
+    engine: Any,
+    trt: Any | None = None,
+    fallback: Callable[..., Any] | None = None,
+) -> Any | None:
+    if hasattr(engine, "create_execution_context_without_device_memory"):
+        return engine.create_execution_context_without_device_memory()
+    strategy_enum = getattr(trt, "ExecutionContextAllocationStrategy", None)
+    user_managed = getattr(strategy_enum, "USER_MANAGED", None)
+    if user_managed is not None:
+        if fallback is not None:
+            return fallback(engine, user_managed)
+        return engine.create_execution_context(user_managed)
+    return None
+
+
 def _create_shared_context(
-    engine: Any, device: torch.device, pool: TensorRTWorkspace
+    engine: Any,
+    device: torch.device,
+    pool: TensorRTWorkspace,
+    *,
+    trt: Any | None = None,
+    fallback: Callable[..., Any] | None = None,
 ) -> tuple[Any, int, int]:
     """Create a TensorRT execution context backed by the shared workspace."""
     needed = _engine_device_memory_size(engine)
-    if hasattr(engine, "create_execution_context_without_device_memory"):
-        context = engine.create_execution_context_without_device_memory()
+    context = _create_user_managed_context(engine, trt=trt, fallback=fallback)
+    if context is not None:
         ptr, allocated, generation = pool.reserve(needed, device)
         if _bind_device_memory(context, ptr, allocated):
+            logger.debug(
+                "TensorRT context bound to shared workspace (%.1f MiB needed, %.1f MiB allocated)",
+                needed / (1024 * 1024),
+                allocated / (1024 * 1024),
+            )
             return context, needed, generation
-    return engine.create_execution_context(), 0, -1
+        logger.warning(
+            "TensorRT execution context does not accept shared device memory; "
+            "falling back to private activation scratch"
+        )
+    context = (
+        fallback(engine) if fallback is not None else engine.create_execution_context()
+    )
+    if context is None:
+        raise RuntimeError("TensorRT could not create an execution context")
+    return context, 0, -1
+
+
+_LOADING_LOCK = Lock()
 
 
 @contextmanager
-def shared_tensorrt_loading() -> Generator[None]:
+def shared_tensorrt_loading() -> Generator[dict[int, tuple[int, int]]]:
     """Have Ultralytics' TensorRT backend create execution contexts against the
     shared activation workspace instead of allocating private scratch per engine."""
+    shared_contexts: dict[int, tuple[int, int]] = {}
     try:
         trt: Any = import_module("tensorrt")
     except ImportError:
-        yield
+        yield shared_contexts
         return
     engine_cls = getattr(trt, "ICudaEngine", None)
-    if engine_cls is None or not hasattr(
-        engine_cls, "create_execution_context_without_device_memory"
-    ):
-        yield
-        return
-    original = engine_cls.create_execution_context
-    pool = workspace()
-    device = (
-        torch.device("cuda:0") if torch.cuda.is_available() else torch.device("cpu")
+    has_user_managed = engine_cls is not None and (
+        hasattr(engine_cls, "create_execution_context_without_device_memory")
+        or hasattr(
+            getattr(trt, "ExecutionContextAllocationStrategy", None), "USER_MANAGED"
+        )
     )
+    if engine_cls is None or not has_user_managed:
+        yield shared_contexts
+        return
+    with _LOADING_LOCK:
+        original = engine_cls.create_execution_context
+        pool = workspace()
+        device = (
+            torch.device("cuda:0") if torch.cuda.is_available() else torch.device("cpu")
+        )
 
-    def create(self: Any) -> Any:
-        context, _, _ = _create_shared_context(self, device, pool)
-        return context
+        def create(self: Any, *args: Any, **kwargs: Any) -> Any:
+            if args or kwargs:
+                return original(self, *args, **kwargs)
+            context, needed, generation = _create_shared_context(
+                self, device, pool, trt=trt, fallback=original
+            )
+            shared_contexts[id(context)] = (needed, generation)
+            return context
 
-    engine_cls.create_execution_context = create
-    try:
-        yield
-    finally:
-        engine_cls.create_execution_context = original
+        engine_cls.create_execution_context = create
+        try:
+            yield shared_contexts
+        finally:
+            engine_cls.create_execution_context = original
 
 
 class _CapturedGraph:
@@ -202,7 +263,14 @@ class _TensorRTRunner:
     workspace, transparent chunking above max profile batch, and per-shape CUDA
     graph replay."""
 
-    def __init__(self, backend: Any, pool: TensorRTWorkspace):
+    def __init__(
+        self,
+        backend: Any,
+        pool: TensorRTWorkspace,
+        *,
+        needed_mem: int | None = None,
+        bound_generation: int = -1,
+    ):
         self._backend = backend
         self._pool = pool
         self._engine: Any = backend.model
@@ -213,8 +281,12 @@ class _TensorRTRunner:
         self._input_name = backend.input
         self._output_names = list(backend.output_names)
         self._sorted_outputs = sorted(self._output_names)
-        self._needed_mem = _engine_device_memory_size(self._engine)
-        self._bound_generation = -1
+        self._needed_mem = (
+            _engine_device_memory_size(self._engine)
+            if needed_mem is None
+            else needed_mem
+        )
+        self._bound_generation = bound_generation
         # Fixed-capacity input buffer at the profile maximum so input data_ptr
         # stays stable across CUDA graph replays.
         max_input = backend.bindings[self._input_name]
@@ -378,12 +450,25 @@ class _TensorRTRunner:
         self._engine = None
 
 
-def wrap_tensorrt_backend(backend: Any) -> None:
+def wrap_tensorrt_backend(
+    backend: Any,
+    *,
+    shared_contexts: dict[int, tuple[int, int]] | None = None,
+) -> None:
     """Attach the shared activation workspace, chunked batching and per-shape
     CUDA graph replay to an opened Ultralytics `TensorRTBackend`."""
     if getattr(backend, "context", None) is None or not hasattr(backend, "bindings"):
         return
-    runner = _TensorRTRunner(backend, workspace())
+    needed_mem: int | None = None
+    bound_generation = -1
+    if shared_contexts is not None and id(backend.context) in shared_contexts:
+        needed_mem, bound_generation = shared_contexts[id(backend.context)]
+    runner = _TensorRTRunner(
+        backend,
+        workspace(),
+        needed_mem=needed_mem,
+        bound_generation=bound_generation,
+    )
     backend.forward = runner.forward
     backend._aidetector_release = runner.release
 
@@ -837,7 +922,7 @@ class TensorRTSession:
             raise RuntimeError(f"Could not deserialize TensorRT engine {path.name}")
         self._is_trt10 = not hasattr(self._engine, "num_bindings")
         context, self._needed_mem, self._bound_generation = _create_shared_context(
-            self._engine, self._device, self._pool
+            self._engine, self._device, self._pool, trt=trt
         )
         self._context: Any = context
 
@@ -1049,18 +1134,21 @@ class TensorRTSession:
     ) -> list[NDArray[np.float32]]:
         array = np.ascontiguousarray(input_feed[self._input_name])
         total = array.shape[0]
-        if total <= self._max_batch:
-            tensor = torch.from_numpy(array).to(self._device, dtype=self._input_dtype)
-            return self._execute_tensor(output_names, tensor)
-        chunks = [
-            self._execute_tensor(
-                output_names,
-                torch.from_numpy(array[start : start + self._max_batch]).to(
+        with torch.inference_mode():
+            if total <= self._max_batch:
+                tensor = torch.from_numpy(array).to(
                     self._device, dtype=self._input_dtype
-                ),
-            )
-            for start in range(0, total, self._max_batch)
-        ]
+                )
+                return self._execute_tensor(output_names, tensor)
+            chunks = [
+                self._execute_tensor(
+                    output_names,
+                    torch.from_numpy(array[start : start + self._max_batch]).to(
+                        self._device, dtype=self._input_dtype
+                    ),
+                )
+                for start in range(0, total, self._max_batch)
+            ]
         return [np.concatenate(parts, axis=0) for parts in zip(*chunks, strict=True)]
 
     def run_uint8(
@@ -1071,23 +1159,28 @@ class TensorRTSession:
         std: NDArray[np.float32],
     ) -> list[NDArray[np.float32]]:
         """Upload uint8 BGR crops to GPU and normalise to RGB NCHW on device."""
-        if self._mean_gpu is None:
-            self._mean_gpu = torch.as_tensor(
-                mean, dtype=torch.float32, device=self._device
-            ).view(1, 3, 1, 1)
-            self._std_gpu = torch.as_tensor(
-                std, dtype=torch.float32, device=self._device
-            ).view(1, 3, 1, 1)
-        assert self._std_gpu is not None
-        total = images_bhwc.shape[0]
-        results = []
-        for start in range(0, total, self._max_batch):
-            chunk = np.ascontiguousarray(images_bhwc[start : start + self._max_batch])
-            # Upload uint8 (4x smaller than float32), swap BGR->RGB and normalise on GPU.
-            gpu_u8 = torch.from_numpy(chunk).to(self._device)
-            rgb = gpu_u8.permute(0, 3, 1, 2).flip(1).to(torch.float32).div_(255.0)
-            norm = rgb.sub_(self._mean_gpu).div_(self._std_gpu).to(self._input_dtype)
-            results.append(self._execute_tensor(output_names, norm))
+        with torch.inference_mode():
+            if self._mean_gpu is None:
+                self._mean_gpu = torch.as_tensor(
+                    mean, dtype=torch.float32, device=self._device
+                ).view(1, 3, 1, 1)
+                self._std_gpu = torch.as_tensor(
+                    std, dtype=torch.float32, device=self._device
+                ).view(1, 3, 1, 1)
+            assert self._std_gpu is not None
+            total = images_bhwc.shape[0]
+            results = []
+            for start in range(0, total, self._max_batch):
+                chunk = np.ascontiguousarray(
+                    images_bhwc[start : start + self._max_batch]
+                )
+                # Upload uint8 (4x smaller than float32), swap BGR->RGB and normalise on GPU.
+                gpu_u8 = torch.from_numpy(chunk).to(self._device)
+                rgb = gpu_u8.permute(0, 3, 1, 2).flip(1).to(torch.float32).div_(255.0)
+                norm = (
+                    rgb.sub_(self._mean_gpu).div_(self._std_gpu).to(self._input_dtype)
+                )
+                results.append(self._execute_tensor(output_names, norm))
         if len(results) == 1:
             return results[0]
         return [np.concatenate(parts, axis=0) for parts in zip(*results, strict=True)]

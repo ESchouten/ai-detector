@@ -430,7 +430,9 @@ def test_shared_tensorrt_workspace_reuses_buffer_and_grows_on_demand(monkeypatch
         def __init__(self):
             self.bound = []
 
-        def set_device_memory_v2(self, ptr, size):
+        # TensorRT 10+ Python bindings expose `set_device_memory(ptr, size)`
+        # (dropping the C++ `_v2` suffix) and return None.
+        def set_device_memory(self, ptr, size):
             self.bound.append((ptr, size))
 
     class FakeEngine:
@@ -449,7 +451,7 @@ def test_shared_tensorrt_workspace_reuses_buffer_and_grows_on_demand(monkeypatch
     monkeypatch.setitem(sys.modules, "tensorrt", fake_trt)
     reset_workspace()
     try:
-        with shared_tensorrt_loading():
+        with shared_tensorrt_loading() as shared_contexts:
             first = FakeEngine(4096).create_execution_context()
             second = FakeEngine(2048).create_execution_context()
             third = FakeEngine(16384).create_execution_context()
@@ -458,6 +460,205 @@ def test_shared_tensorrt_workspace_reuses_buffer_and_grows_on_demand(monkeypatch
         assert first.bound[0][1] == 4096
         # Third needs more scratch and grows the shared buffer.
         assert third.bound[0][1] == 16384
+        assert shared_contexts[id(first)][0] == 4096
+        assert shared_contexts[id(second)][0] == 2048
+        assert shared_contexts[id(third)][0] == 16384
+        assert shared_contexts[id(third)][1] > shared_contexts[id(first)][1]
+    finally:
+        reset_workspace()
+
+
+def test_bind_device_memory_supports_all_tensorrt_api_shapes():
+    class Trt10Context:
+        def __init__(self):
+            self.args = None
+
+        def set_device_memory(self, ptr, size):
+            self.args = (ptr, size)
+
+    class TrtLegacyMethodContext:
+        def __init__(self):
+            self.ptr = None
+
+        def set_device_memory(self, ptr):
+            self.ptr = ptr
+
+    class TrtV2Context:
+        def __init__(self):
+            self.args = None
+
+        def set_device_memory_v2(self, ptr, size):
+            self.args = (ptr, size)
+
+    class WriteOnlyPropertyContext:
+        def __init__(self):
+            self.stored = None
+
+        def _set_device_memory(self, ptr):
+            self.stored = ptr
+
+        # Matches pybind11 write-only `IExecutionContext.device_memory`, where
+        # `hasattr(ctx, "device_memory")` is False.
+        device_memory = property(None, _set_device_memory)
+
+    class UnsupportedContext:
+        pass
+
+    trt10 = Trt10Context()
+    assert tensorrt._bind_device_memory(trt10, 111, 4096) is True
+    assert trt10.args == (111, 4096)
+
+    legacy = TrtLegacyMethodContext()
+    assert tensorrt._bind_device_memory(legacy, 222, 4096) is True
+    assert legacy.ptr == 222
+
+    v2 = TrtV2Context()
+    assert tensorrt._bind_device_memory(v2, 333, 4096) is True
+    assert v2.args == (333, 4096)
+
+    write_only = WriteOnlyPropertyContext()
+    assert hasattr(write_only, "device_memory") is False
+    assert tensorrt._bind_device_memory(write_only, 444, 4096) is True
+    assert write_only.stored == 444
+
+    unsupported = UnsupportedContext()
+    assert tensorrt._bind_device_memory(unsupported, 555, 4096) is False
+    assert not hasattr(unsupported, "device_memory")
+
+
+def test_shared_tensorrt_loading_falls_back_without_recursion_and_skips_rebind(
+    monkeypatch, caplog
+):
+    fallback_calls = []
+
+    class PrivateContext:
+        def __init__(self):
+            self.executed = 0
+
+        def set_tensor_address(self, _name, _ptr):
+            pass
+
+        def execute_v2(self, _ptrs):
+            self.executed += 1
+            return True
+
+    class UnsupportedUserManagedContext:
+        pass
+
+    class FakeEngine:
+        device_memory_size_v2 = 4096
+
+        def create_execution_context(self):
+            fallback_calls.append(self)
+            return PrivateContext()
+
+        def create_execution_context_without_device_memory(self):
+            return UnsupportedUserManagedContext()
+
+    fake_trt = SimpleNamespace(ICudaEngine=FakeEngine)
+    monkeypatch.setitem(sys.modules, "tensorrt", fake_trt)
+    reset_workspace()
+    try:
+        with shared_tensorrt_loading() as shared_contexts:
+            engine = FakeEngine()
+            ctx = engine.create_execution_context()
+        assert len(fallback_calls) == 1
+        assert isinstance(ctx, PrivateContext)
+        assert shared_contexts[id(ctx)] == (0, -1)
+        assert "falling back to private activation scratch" in caplog.text
+
+        Binding = namedtuple("Binding", ("name", "dtype", "shape", "data"))
+        bindings = OrderedDict(
+            [
+                (
+                    "images",
+                    Binding(
+                        "images",
+                        np.float32,
+                        (1, 3, 4, 4),
+                        torch.empty((1, 3, 4, 4), dtype=torch.float32),
+                    ),
+                ),
+                (
+                    "output0",
+                    Binding(
+                        "output0",
+                        np.float32,
+                        (1, 2),
+                        torch.empty((1, 2), dtype=torch.float32),
+                    ),
+                ),
+            ]
+        )
+        backend = SimpleNamespace(
+            model=engine,
+            context=ctx,
+            device=torch.device("cpu"),
+            is_trt10=True,
+            dynamic=False,
+            input="images",
+            output_names=["output0"],
+            bindings=bindings,
+            metadata={},
+        )
+        bind_calls = []
+        monkeypatch.setattr(
+            tensorrt,
+            "_bind_device_memory",
+            lambda *args: bind_calls.append(args) or True,
+        )
+        wrap_tensorrt_backend(backend, shared_contexts=shared_contexts)
+        backend.forward(torch.zeros((1, 3, 4, 4), dtype=torch.float32))
+        assert ctx.executed == 1
+        assert bind_calls == []
+    finally:
+        reset_workspace()
+
+
+def test_shared_tensorrt_loading_supports_user_managed_strategy_and_none_error(
+    monkeypatch,
+):
+    strategy = SimpleNamespace(USER_MANAGED="user-managed")
+
+    class FakeContext:
+        def __init__(self):
+            self.bound = None
+
+        def set_device_memory(self, ptr, size):
+            self.bound = (ptr, size)
+
+    class StrategyEngine:
+        device_memory_size_v2 = 8192
+
+        def __init__(self, *, fail=False):
+            self._fail = fail
+            self.calls = []
+
+        def create_execution_context(self, alloc_strategy=None):
+            self.calls.append(alloc_strategy)
+            if self._fail:
+                return None
+            return FakeContext()
+
+    fake_trt = SimpleNamespace(
+        ICudaEngine=StrategyEngine,
+        ExecutionContextAllocationStrategy=strategy,
+    )
+    monkeypatch.setitem(sys.modules, "tensorrt", fake_trt)
+    reset_workspace()
+    try:
+        with shared_tensorrt_loading() as shared_contexts:
+            engine = StrategyEngine()
+            ctx = engine.create_execution_context()
+            assert engine.calls == ["user-managed"]
+            assert ctx.bound is not None and ctx.bound[1] == 8192
+            assert shared_contexts[id(ctx)][0] == 8192
+
+            broken = StrategyEngine(fail=True)
+            with pytest.raises(
+                RuntimeError, match="could not create an execution context"
+            ):
+                broken.create_execution_context()
     finally:
         reset_workspace()
 
@@ -502,7 +703,7 @@ def test_integrated_gpu_caps_engine_batch_and_runner_chunks_larger_batches(
             self.shape = (4, 3, 8, 8)
             self.bound_mem = None
 
-        def set_device_memory_v2(self, ptr, size):
+        def set_device_memory(self, ptr, size):
             self.bound_mem = (ptr, size)
 
         def set_input_shape(self, _name, shape):
@@ -560,7 +761,7 @@ class _FakeTrtContext:
         self.addrs: dict[str, int] = {}
         self.mem: tuple[int, int] | None = None
 
-    def set_device_memory_v2(self, ptr, size):
+    def set_device_memory(self, ptr, size):
         self.mem = (ptr, size)
 
     def set_input_shape(self, _name, shape):
@@ -670,6 +871,8 @@ def test_onnx_embedding_tensorrt_session_runs_uint8_and_chunks_batches(
 
     session._context.execute_v2 = capture_execute
     try:
+        assert session._needed_mem == 2048
+        assert session._context.mem is not None and session._context.mem[1] == 2048
         assert session.get_providers() == ["TensorRT"]
         assert session.get_modelmeta().custom_metadata_map["mean"] == "0.5,0.5,0.5"
         # 3 BGR pictures chunked into max_batch=2 (2 + 1), BGR -> RGB normalised on device.

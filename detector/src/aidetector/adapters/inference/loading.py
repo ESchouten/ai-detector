@@ -169,14 +169,14 @@ def _open(path: Path, task: str, half: bool, report_status: ReportStatus) -> YOL
                     wrap_tensorrt_backend,
                 )
 
-                with shared_tensorrt_loading():
+                with shared_tensorrt_loading() as shared_contexts:
                     model.predictor.setup_model(
                         model=model.model, verbose=logger.isEnabledFor(logging.DEBUG)
                     )
                 if (
                     backend := getattr(model.predictor.model, "backend", None)
                 ) is not None and model.predictor.model.format == "engine":
-                    wrap_tensorrt_backend(backend)
+                    wrap_tensorrt_backend(backend, shared_contexts=shared_contexts)
             else:
                 model.predictor.setup_model(
                     model=model.model, verbose=logger.isEnabledFor(logging.DEBUG)

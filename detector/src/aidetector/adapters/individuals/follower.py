@@ -141,7 +141,8 @@ class Follower:
         """Watch an observation's tracks; cheap enough to call for every one.
         `original` is its picture as the camera gave it, when that was kept."""
         now = observation.date
-        boxes, shown = _tracked(observation, self.labels)
+        need_outline = bool(self._cameras[camera].places)
+        boxes, shown = _tracked(observation, self.labels, need_outline=need_outline)
         with self._lock:
             seen = dict(zip(self._scene.see(camera, now, shown), boxes, strict=True))
             self._leave(camera, now)
@@ -150,8 +151,10 @@ class Follower:
             self._readers.see(camera, observation, seen, original)
             self._write(camera, now, bool(seen))
             self._find_floors()
-        if self._maps is not None:
-            self._maps.look(camera, observation)
+            if self._maps is not None and self._maps.due(camera, now):
+                self._register.worker.submit(
+                    partial(self._maps.look, camera, observation)
+                )
 
     def _leave(self, camera: str, now: datetime) -> None:
         """Save what is left of the tracks that have gone."""
@@ -210,14 +213,14 @@ class Follower:
 
     def _look(self, track: Track, visit: Visit | None, seen: Seen, whole: bool) -> None:
         """See another side of a track."""
-        shown = [masked(seen.picture, seen.outline)]
-        look = usable(self._register.sightings.same(shown))
+        shown_masked = masked(seen.picture, seen.outline, infrared=seen.infrared)
+        look = usable(self._register.sightings.same([shown_masked]))
         if not len(look):
             return
         with self._lock:
             counts = self._scene.look(track, look, seen.infrared, seen.moment, whole)
         if counts and visit is not None:
-            visit.take(seen, look, self._register, self._rules)
+            visit.take(seen, look, self._register, self._rules, shown_masked)
 
     def _find_floors(self) -> None:
         """Look for the next floor of two cameras, one at a time."""
@@ -271,7 +274,10 @@ class Follower:
         vectors = None
         if self._recognising:
             vectors = self._register.sightings.same(
-                [masked(seen.picture, seen.outline) for seen in pictures]
+                [
+                    masked(seen.picture, seen.outline, infrared=seen.infrared)
+                    for seen in pictures
+                ]
             )
         saved = self._save(track, track.first, pictures, vectors)
         vectors = np.empty((0, 0), np.float32) if vectors is None else usable(vectors)
@@ -497,17 +503,22 @@ class Follower:
 
 
 def _tracked(
-    observation: Observation, labels: Collection[str]
+    observation: Observation, labels: Collection[str], *, need_outline: bool = True
 ) -> tuple[list[BoundingBox], list[Shown]]:
     """The boxes of a picture that are followed, and what each shows."""
     height, width = observation_image(observation).shape[:2]
     diagonal = hypot(width, height)
+    inv_w, inv_h = 1.0 / width, 1.0 / height
     boxes, shown = [], []
     for box in observation.boxes:
         if box.track_id is None or box.label is None or box.label not in labels:
             continue
-        [place] = _places(observation, [box])
-        outline = tuple((x / width, y / height) for x, y in box.outline)
+        place = (box.x1 * inv_w, box.y1 * inv_h, box.x2 * inv_w, box.y2 * inv_h)
+        outline = (
+            tuple((x * inv_w, y * inv_h) for x, y in box.outline)
+            if need_outline and box.outline
+            else ()
+        )
         middle = (box.x1 + box.x2) / 2 / diagonal, (box.y1 + box.y2) / 2 / diagonal
         whole = not edges(observation, box)
         boxes.append(box)

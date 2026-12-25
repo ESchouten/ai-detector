@@ -13,8 +13,9 @@ from aidetector.adapters.individuals.readers import (
     Readings,
     TextReader,
     enlarged,
+    prepare_outlines,
     shown_with,
-    wearer,
+    wearer_prepared,
 )
 from aidetector.adapters.individuals.sightings import Sightings
 from aidetector.adapters.individuals.work import Worker
@@ -91,23 +92,35 @@ class Readers:
     ) -> None:
         """Read the words in a picture that hang on one of its saved tracks: a
         word on nobody, or on a track not saved yet, is not read at all."""
-        everyone = list(seen.values())
+        prepared = prepare_outlines(list(seen.values()))
         worn = [
-            (word, wearer(word, everyone, reader.rules.reach))
+            (word, wearer_prepared(word, prepared, reader.rules.reach))
             for word in reader.found(image)
         ]
+        grouped = []
+        all_words = []
         for track, box in seen.items():
+            if track.sighting is None:
+                continue
             words = [word for word, by in worn if by is box]
-            if words and track.sighting is not None:
-                read = [reader.read(image, word) for word in words]
-                self._take(
-                    track,
-                    track.sighting.id,
-                    name,
-                    reader,
-                    now,
-                    shown_with(image, box, read),
-                )
+            if words:
+                grouped.append((track, track.sighting.id, box, len(words)))
+                all_words.extend(words)
+        if not all_words:
+            return
+        readings = reader.read_many(image, all_words)
+        offset = 0
+        for track, sighting_id, box, count in grouped:
+            read = readings[offset : offset + count]
+            offset += count
+            self._take(
+                track,
+                sighting_id,
+                name,
+                reader,
+                now,
+                shown_with(image, box, read),
+            )
 
     def _take(
         self,

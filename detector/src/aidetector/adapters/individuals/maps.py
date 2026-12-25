@@ -12,7 +12,7 @@ import cv2
 import numpy as np
 
 from aidetector.adapters.individuals.crops import is_monochrome
-from aidetector.adapters.media.images import shrink_image
+from aidetector.adapters.media.images import encode_webp, shrink_image
 from aidetector.configuration.individuals import FloorConfig
 from aidetector.contract.individuals import CameraView, FloorMap
 from aidetector.domain.models import Observation, Pixels
@@ -76,16 +76,25 @@ SCALE_MIN = 13
 LIGHT = 110
 CONTRAST = 1.5
 CONTRAST_TILE = 4
+_ERODE_KERNEL = np.ones((9, 9), np.uint8)
+_STRIP_ROWS = 256
 
 
 class EmptyFloor:
     """What a camera sees while nobody is there, from its pictures in colour."""
 
     def __init__(self) -> None:
-        # See-through where it was never free.
-        self.picture: Pixels | None = None
+        # Kept as 3-channel BGR + 1-channel alpha to avoid 4-channel blend copies.
+        self._bgr: Pixels | None = None
+        self._alpha = np.zeros((0, 0), np.uint8)
         self._free = np.zeros((0, 0), np.uint8)
         self._looked = datetime.min
+
+    @property
+    def picture(self) -> Pixels | None:
+        if self._bgr is None:
+            return None
+        return np.dstack([self._bgr, self._alpha])
 
     def look(self, observation: Observation) -> None:
         if (observation.date - self._looked).total_seconds() < LOOKING:
@@ -94,30 +103,61 @@ class EmptyFloor:
         if image is None or is_monochrome(image):
             return
         self._looked = observation.date
-        picture = cv2.cvtColor(shrink_image(image, WIDTH), cv2.COLOR_BGR2BGRA)
-        free = np.ones(picture.shape[:2], np.uint8)
-        scale = picture.shape[1] / image.shape[1]
+        bgr = shrink_image(image, WIDTH)
+        height, width = bgr.shape[:2]
+        free = np.ones((height, width), np.uint8)
+        scale = width / image.shape[1]
         for box in observation.boxes:
-            corners = [
-                (box.x1, box.y1),
-                (box.x2, box.y1),
-                (box.x2, box.y2),
-                (box.x1, box.y2),
-            ]
-            around = np.array(box.outline or corners) * scale
+            if box.outline:
+                around = np.asarray(box.outline, np.float32) * scale
+            else:
+                around = (
+                    np.array(
+                        [
+                            (box.x1, box.y1),
+                            (box.x2, box.y1),
+                            (box.x2, box.y2),
+                            (box.x1, box.y2),
+                        ],
+                        np.float32,
+                    )
+                    * scale
+                )
             cv2.drawContours(free, [around.astype(np.int32)], -1, 0, cv2.FILLED)
-        free = cv2.erode(free, np.ones((9, 9), np.uint8))
-        before = self.picture
-        if before is None or before.shape != picture.shape:
-            before = np.zeros_like(picture)
-            self._free = np.zeros_like(free)
-        self._free = (np.minimum(self._free, FREE) + 1) * free
-        picture[..., 3] = np.where(self._free >= FREE, 255, 0)
-        now = np.where(picture[..., 3:] > 0, picture, before)
-        steps = np.where(before[..., 3:] > 0, STEP, 255).astype(np.uint8)
-        lighter = np.minimum(cv2.subtract(now, before), steps)
-        darker = np.minimum(cv2.subtract(before, now), steps)
-        self.picture = cv2.subtract(cv2.add(before, lighter), darker)
+        free = cv2.erode(free, _ERODE_KERNEL)
+        if self._bgr is None or self._bgr.shape != bgr.shape:
+            self._bgr = np.zeros_like(bgr)
+            self._alpha = np.zeros((height, width), np.uint8)
+            self._free = np.zeros((height, width), np.uint8)
+        # Increment streak where free and zero elsewhere, capped at FREE.
+        np.minimum(self._free, np.uint8(FREE), out=self._free)
+        self._free += 1
+        self._free *= free
+        ready = np.where(self._free >= FREE, np.uint8(255), np.uint8(0))
+        first = cv2.bitwise_and(ready, cv2.bitwise_not(self._alpha))
+        if cv2.countNonZero(first):
+            cv2.copyTo(bgr, first, dst=self._bgr)
+            cv2.bitwise_or(self._alpha, first, dst=self._alpha)
+        update = cv2.bitwise_and(ready, cv2.bitwise_not(first))
+        if cv2.countNonZero(update):
+            lighter = cv2.subtract(bgr, self._bgr)
+            np.minimum(lighter, np.uint8(STEP), out=lighter)
+            darker = cv2.subtract(self._bgr, bgr)
+            np.minimum(darker, np.uint8(STEP), out=darker)
+            cv2.add(self._bgr, lighter, dst=self._bgr, mask=update)
+            cv2.subtract(self._bgr, darker, dst=self._bgr, mask=update)
+
+
+def _compress_map(picture: Pixels | None) -> bytes | None:
+    if picture is None:
+        return None
+    return encode_webp(picture, quality=100)
+
+
+def _decompress_map(data: bytes | None) -> Pixels | None:
+    if data is None:
+        return None
+    return cv2.imdecode(np.frombuffer(data, np.uint8), cv2.IMREAD_UNCHANGED)
 
 
 class Maps:
@@ -131,8 +171,20 @@ class Maps:
     ):
         self._size = rules.size
         self._near_max = rules.near_max
-        self._kept = [one for one in kept if one[0].size == rules.size]
+        # Keep prior map images compressed (~150 KB) instead of 7.8 MB raw BGRA.
+        self._kept: list[tuple[FloorMap, bytes | None]] = [
+            (one[0], _compress_map(one[1])) for one in kept if one[0].size == rules.size
+        ]
         self._empty: dict[str, EmptyFloor] = {}
+        self._scheduled: dict[str, datetime] = {}
+
+    def due(self, source: str, moment: datetime) -> bool:
+        """Whether this camera is due for an empty-floor sample; records `moment`."""
+        last = self._scheduled.get(source, datetime.min)
+        if (moment - last).total_seconds() < LOOKING:
+            return False
+        self._scheduled[source] = moment
+        return True
 
     def look(self, source: str, observation: Observation) -> None:
         self._empty.setdefault(source, EmptyFloor()).look(observation)
@@ -145,6 +197,7 @@ class Maps:
         ]
         for camera in (one, other):
             self._empty.pop(camera, None)
+            self._scheduled.pop(camera, None)
 
     def draw(
         self,
@@ -209,11 +262,11 @@ class Maps:
                 }
                 drawn = _laid(found, here, self._size, known, hung)
                 before = None
-            picture = _picture(drawn, empty, before)
+            picture = _picture(drawn, empty, _decompress_map(before))
             self._kept = [
                 kept for kept in self._kept if names.isdisjoint(kept[0].cameras)
             ]
-            self._kept.append((drawn, picture))
+            self._kept.append((drawn, _compress_map(picture)))
             yield drawn, picture
 
     def _right(
@@ -402,24 +455,36 @@ def _picture(
     and as it was `before` where none does now."""
     scale = min(SCALE, SIDE_MAX / max(drawn.width, drawn.height))
     width, height = round(drawn.width * scale), round(drawn.height * scale)
-    spots = np.stack(np.meshgrid(np.arange(width), np.arange(height)), -1)
-    spots = (spots + 0.5) / scale
-    colour = np.zeros((height, width, 3))
-    total = np.zeros((height, width, 1))
-    for source, view in _views(drawn, empty).items():
-        seen = _from_above(empty[source], view, spots, 0.0)
-        sharp = _sharp(view, spots)
-        weight = np.where(sharp >= SCALE_MIN, sharp, 0)[..., None] ** 8
-        weight = weight * seen[..., 3:]
-        colour += seen[..., :3] * weight
-        total += weight
+    colour = np.zeros((height, width, 3), np.float32)
+    total = np.zeros((height, width, 1), np.float32)
+    xs = (np.arange(width, dtype=np.float32) + 0.5) / scale
+    camera_views = _views(drawn, empty)
+    # Accumulate in horizontal strips in float32 to keep peak RAM ~10x lower.
+    for top in range(0, height, _STRIP_ROWS):
+        bottom = min(height, top + _STRIP_ROWS)
+        ys = (np.arange(top, bottom, dtype=np.float32) + 0.5) / scale
+        spots = np.stack(np.meshgrid(xs, ys), -1).astype(np.float32, copy=False)
+        strip_colour = colour[top:bottom]
+        strip_total = total[top:bottom]
+        for source, view in camera_views.items():
+            seen = _from_above(empty[source], view, spots, 0.0)
+            sharp = _sharp(view, spots).astype(np.float32)
+            weight = np.where(sharp >= SCALE_MIN, sharp, np.float32(0))[..., None] ** 8
+            weight *= seen[..., 3:].astype(np.float32)
+            strip_colour += seen[..., :3].astype(np.float32) * weight
+            strip_total += weight
     known = total[..., 0] > 0
-    colour /= np.maximum(total, 1e-9) * 255
-    half = np.median(colour[known]) if known.any() else 1
-    colour **= min(1, np.log(LIGHT / 255) / np.log(np.clip(half, 0.01, 0.99)))
+    colour /= np.maximum(total, np.float32(1e-9)) * np.float32(255)
+    half = float(np.median(colour[known])) if known.any() else 1.0
+    gamma = np.float32(
+        min(1.0, np.log(LIGHT / 255) / np.log(np.clip(half, 0.01, 0.99)))
+    )
+    colour **= gamma
     inside = cv2.distanceTransform(known.astype(np.uint8), cv2.DIST_L2, 3)
-    solid = np.minimum(inside / (FADING * scale), 1)
-    picture = (np.dstack([colour, solid]) * 255).round().astype(np.uint8)
+    solid = np.minimum(inside / np.float32(FADING * scale), np.float32(1.0))
+    picture = np.empty((height, width, 4), np.uint8)
+    picture[..., :3] = np.rint(colour * np.float32(255)).astype(np.uint8)
+    picture[..., 3] = np.rint(solid * np.float32(255)).astype(np.uint8)
     picture[..., :3] = _clearer(picture[..., :3], CONTRAST_TILE * scale)
     if before is None or before.shape != picture.shape:
         return picture

@@ -28,7 +28,7 @@ from aidetector.adapters.individuals.crops import (
 )
 from aidetector.adapters.individuals.register import Register
 from aidetector.configuration.individuals import PicturesConfig, VisitConfig
-from aidetector.domain.models import BoundingBox, Observation
+from aidetector.domain.models import BoundingBox, Observation, Pixels
 from aidetector.individuals.names import Word
 from aidetector.individuals.scoring import QUERY_PICTURES, Vectors, nearest, usable
 
@@ -47,26 +47,42 @@ class Best:
         self._whole: list[Seen] = []
         self._other: list[Seen] = []
 
+    def _fits(self, kept: list[Seen], room: int, box_area: int) -> bool:
+        return len(kept) < room or box_area > kept[-1].area
+
+    def _bucket(
+        self,
+        observation: Observation,
+        box: BoundingBox,
+        rules: VisitConfig,
+        box_area: int,
+    ) -> tuple[list[Seen], int] | None:
+        whole_room = 2 * QUERY_PICTURES
+        want_other = len(self._whole) < QUERY_PICTURES
+        fits_whole = self._fits(self._whole, whole_room, box_area)
+        fits_other = want_other and self._fits(self._other, QUERY_PICTURES, box_area)
+        if not fits_whole and not fits_other:
+            return None
+        if edges(observation, box):
+            return (self._other, QUERY_PICTURES) if fits_other else None
+        if under(box, observation.boxes, limit=rules.covered_max) <= rules.covered_max:
+            return (self._whole, whole_room) if fits_whole else None
+        return (self._other, QUERY_PICTURES) if fits_other else None
+
     def add(
         self, observation: Observation, box: BoundingBox, rules: VisitConfig
     ) -> None:
         if small(box):
             return
-        whole = (
-            not edges(observation, box)
-            and under(box, observation.boxes) <= rules.covered_max
-        )
-        kept, room = (
-            (self._whole, 2 * QUERY_PICTURES)
-            if whole
-            else (self._other, QUERY_PICTURES)
-        )
-        # Only the best `room` can be chosen, so only those are cut out.
-        if len(kept) == room and area(box) <= kept[-1].area:
+        target = self._bucket(observation, box, rules, area(box))
+        if target is None:
             return
+        kept, room = target
         kept.append(cut(observation, box))
         kept.sort(key=lambda seen: seen.area, reverse=True)
         del kept[room:]
+        if len(self._whole) >= QUERY_PICTURES and self._other:
+            self._other.clear()
 
     @property
     def whole(self) -> bool:
@@ -104,7 +120,12 @@ class Visit:
         self.missed: Counter[str] = Counter()
 
     def take(
-        self, seen: Seen, same: Vectors, register: Register, rules: PicturesConfig
+        self,
+        seen: Seen,
+        same: Vectors,
+        register: Register,
+        rules: PicturesConfig,
+        shown_masked: Pixels | None = None,
     ) -> None:
         """One that is like none before it as the model sees them that says
         whether two show one individual shows another, which the tracker went
@@ -125,7 +146,11 @@ class Visit:
         self._same.append(same)
         look = same
         if register.sightings.model is not None:
-            shown = [masked(seen.picture, seen.outline)]
+            shown = [
+                masked(seen.picture, seen.outline, infrared=seen.infrared)
+                if shown_masked is None
+                else shown_masked
+            ]
             look = usable(register.sightings.alike(shown))
         if len(look) and nearest(self._known, look) < rules.alike_max:
             self._known.append(look)

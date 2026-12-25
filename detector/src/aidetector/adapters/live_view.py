@@ -21,7 +21,7 @@ from aidetector.contract.messages import (
     LivePicture,
 )
 from aidetector.contract.shape import Shape
-from aidetector.domain.models import Individual, Observation, Pixels
+from aidetector.domain.models import BoundingBox, Individual, Observation, Pixels
 
 # A watched camera's pictures, as the application shows them from its own
 # connection to a camera: about eight a second, 960 pixels wide.
@@ -107,9 +107,9 @@ class LiveView:
         # A few pictures may be missed, and one may take a while.
         valid_for = max(15.0, 3 * interval + 5)
 
-        def found(camera: str, observation: Observation) -> LiveFrame:
-            assert observation.image is not None
-            height, width = observation.image.shape[:2]
+        def found(
+            camera: str, width: int, height: int, boxes: tuple[BoundingBox, ...]
+        ) -> LiveFrame:
             return LiveFrame(
                 camera=camera,
                 detector=detector,
@@ -131,7 +131,7 @@ class LiveView:
                             else identities.identity(camera, box.track_id)
                         ),
                     )
-                    for box in observation.boxes
+                    for box in boxes
                 ],
             )
 
@@ -140,6 +140,11 @@ class LiveView:
             now = monotonic()
             if camera in self._frames and now >= self._next.get(key, 0.0):
                 self._next[key] = next_moment(now, PICTURE_INTERVAL)
-                self._send(key, partial(found, camera, observation))
+                assert observation.image is not None
+                height, width = observation.image.shape[:2]
+                # Do not pin the full BGR frame in the pipe queue while waiting to send.
+                self._send(
+                    key, partial(found, camera, width, height, observation.boxes)
+                )
 
         return show

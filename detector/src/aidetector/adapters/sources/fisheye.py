@@ -40,8 +40,9 @@ class FromAbove:
     """The frames of one camera, laid out flat from the first that shows it to be
     a fisheye."""
 
-    def __init__(self, camera: str):
+    def __init__(self, camera: str, width_max: int | None = WIDTH_MAX):
         self.camera = camera
+        self._width_max = WIDTH_MAX if width_max is None else width_max
         self._shape: tuple[int, ...] = ()
         self._places: tuple[Pixels, Pixels] | None = None
         self._looks_at = datetime.min
@@ -54,7 +55,7 @@ class FromAbove:
             self._looks_at = frame.date + LOOKING
             if disc := _disc(frame.image):
                 logger.info("Camera %s is a fisheye: shown from above", self.camera)
-                self._places = _flat(*disc)
+                self._places = _flat(*disc, self._width_max)
         if self._places is None:
             return frame
         return Frame(
@@ -66,7 +67,7 @@ def _disc(image: Pixels) -> tuple[float, float, float] | None:
     """The middle and the radius, in pixels, of the disc on black that a picture
     is, if it is one."""
     step = max(1, min(image.shape[:2]) // ACROSS)
-    light = image[::step, ::step].max(2).astype(int)
+    light = image[::step, ::step].max(2).astype(np.int16)
     size = light.shape[::-1]
     lit = cv2.morphologyEx((light > DARK).astype(np.uint8), cv2.MORPH_OPEN, THIN)
     parts, _ = cv2.findContours(lit, cv2.RETR_EXTERNAL, cv2.CHAIN_APPROX_SIMPLE)
@@ -87,13 +88,15 @@ def _disc(image: Pixels) -> tuple[float, float, float] | None:
     return middle[0] * step, middle[1] * step, radius * step
 
 
-def _flat(x: float, y: float, radius: float) -> tuple[Pixels, Pixels]:
+def _flat(
+    x: float, y: float, radius: float, width_max: int = WIDTH_MAX
+) -> tuple[Pixels, Pixels]:
     """Where in the disc each pixel of the picture from above is, for OpenCV. The
     edge of the disc is a quarter turn from straight down, and what is in
     between lies in proportion."""
     a_radian = radius / (np.pi / 2)
     reach = np.tan(VIEW / 2)
-    width = min(round(reach * a_radian) * 2, WIDTH_MAX)
+    width = min(round(reach * a_radian) * 2, width_max)
     beside = ((np.arange(width) + 0.5) / width * 2 - 1) * reach
     across, down = np.meshgrid(beside, beside)
     out = np.hypot(across, down)

@@ -7,7 +7,9 @@ from aidetector.adapters.individuals.readers import (
     Reading,
     Readings,
     TextReader,
+    prepare_outlines,
     wearer,
+    wearer_prepared,
 )
 from aidetector.configuration.individuals import ReaderConfig
 from aidetector.domain.models import BoundingBox
@@ -233,3 +235,75 @@ def test_a_word_hangs_on_the_nearest_individual_when_the_next_is_far_enough(
     assert wearer(found, [cow, next_to], reach=2) is cow
     assert wearer(found, [cow, same], reach=0) is None
     assert wearer(found, [over, cow], reach=2) is cow
+
+    for boxes, reach in (
+        ([cow, near], 2),
+        ([near, cow], 1),
+        ([cow, next_to], 2),
+        ([cow, same], 0),
+        ([over, cow], 2),
+    ):
+        assert wearer_prepared(found, prepare_outlines(boxes), reach) is wearer(
+            found, boxes, reach
+        )
+
+
+def test_read_many_batches_dynamic_ocr_and_matches_single_reads(tmp_path):
+    from onnx import TensorProto, helper, numpy_helper
+
+    # Build a dynamic-batch OCR ONNX model matching PP-OCRv6's N×3×48×W contract.
+    characters = "0123456789"
+    places = np.zeros((1, 8, len(characters) + 2), np.float32)
+    for pos, digit in enumerate("5359"):
+        places[0, 2 * pos, 1 + characters.index(digit)] = 7.5
+        places[0, 2 * pos + 1, 0] = 7.5
+    graph = helper.make_graph(
+        [
+            helper.make_node("ReduceMin", ["x"], ["dull"], axes=[1], keepdims=False),
+            helper.make_node(
+                "ReduceMax", ["dull"], ["lit"], axes=[1, 2], keepdims=True
+            ),
+            helper.make_node("Mul", ["places", "lit"], ["scores"]),
+            helper.make_node("Softmax", ["scores"], ["read"], axis=2),
+        ],
+        "batch-reader",
+        [
+            helper.make_tensor_value_info(
+                "x", TensorProto.FLOAT, ["batch", 3, 48, "width"]
+            )
+        ],
+        [
+            helper.make_tensor_value_info(
+                "read", TensorProto.FLOAT, ["batch", 8, len(characters) + 2]
+            )
+        ],
+        initializer=[numpy_helper.from_array(places, "places")],
+    )
+    model = helper.make_model(
+        graph, opset_imports=[helper.make_opsetid("", 13)], ir_version=9
+    )
+    helper.set_model_props(model, {"character": "\n".join(characters)})
+    path = tmp_path / "batch_reader.onnx"
+    onnx.save(model, path)
+
+    rules = ReaderConfig(finder="words.pt", reader=str(path), **READER_RULES)
+    reader = TextReader(rules, light_words, str(path))
+    image = picture((20, 30, 80, 50), (200, 150, 280, 170), (20, 160, 100, 180))
+    words = reader.found(image)
+    assert len(words) == 3
+
+    calls = []
+    real_run = reader._text._session.run
+
+    def spy_run(outputs, feed):
+        calls.append(next(iter(feed.values())).shape)
+        return real_run(outputs, feed)
+
+    reader._text._session.run = spy_run
+    batched = reader.read_many(image, words)
+    # All three narrow words fit into one single batched ONNX call.
+    assert len(calls) == 1 and calls[0][0] == 3
+    single = [reader.read(image, w) for w in words]
+    assert [(r.text, r.box) for r in batched] == [(r.text, r.box) for r in single]
+    for rb, rs in zip(batched, single, strict=True):
+        np.testing.assert_allclose(rb.sure, rs.sure, atol=1e-6)

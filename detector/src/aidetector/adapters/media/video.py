@@ -13,6 +13,7 @@ from threading import Event, Timer
 from typing import IO, cast
 
 import cv2
+import numpy as np
 from imageio_ffmpeg import get_ffmpeg_exe
 
 from aidetector.adapters.media import MediaError
@@ -179,7 +180,9 @@ def _encode(
         "-crf",
         str(crf),
         "-preset",
-        "fast",
+        "veryfast",
+        "-threads",
+        "2",
         "-vf",
         f"scale={width}:-2",
         "-pix_fmt",
@@ -233,7 +236,7 @@ def _feed(stdin: IO[bytes], frames: Iterator[Pixels], size: tuple[int, int]) -> 
             for frame in frames:
                 if frame.shape[1::-1] != size:
                     frame = cv2.resize(frame, size)
-                stdin.write(frame.tobytes())
+                stdin.write(memoryview(np.ascontiguousarray(frame)))
     except OSError:
         # FFmpeg stopped reading, and reads to the end unless it fails or is
         # stopped: its exit status tells.

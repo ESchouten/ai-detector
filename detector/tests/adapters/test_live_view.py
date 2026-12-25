@@ -1,4 +1,6 @@
 import base64
+import gc
+import weakref
 from datetime import datetime
 
 import numpy as np
@@ -186,3 +188,17 @@ def test_pictures_of_watched_cameras_are_shown_eight_a_second(view, newest):
     [picture] = newest.take()
     assert (picture["type"], picture["camera"]) == ("picture", "watched")
     assert decode_jpeg(base64.b64decode(picture["jpeg"])).shape == (480, 960, 3)
+
+
+def test_live_view_does_not_retain_observation_images_until_sent(view, newest):
+    view.watch([], ["camera"])
+    show = view.observer("detector-1", 1)
+    obs = observation(7)
+    ref = weakref.ref(obs.image)
+    show("camera", obs)
+    del obs
+    gc.collect()
+    assert ref() is None
+    [frame] = newest.take()
+    assert frame["image"] == {"width": 24, "height": 16}
+    assert frame["boxes"][0]["track_id"] == 7

@@ -9,7 +9,7 @@ All of it is one Gradle module, [`composeApp`](composeApp/), in the package `com
 | Part | What it has |
 | --- | --- |
 | [`api`](composeApp/src/commonMain/kotlin/com/eschouten/aidetector/api/) | The server's API: [`Api`](composeApp/src/commonMain/kotlin/com/eschouten/aidetector/api/Api.kt) has a function for each call, which answers or throws a `Problem`, and the types beside it |
-| [`app`](composeApp/src/commonMain/kotlin/com/eschouten/aidetector/app/) | What the app knows: [`Session`](composeApp/src/commonMain/kotlin/com/eschouten/aidetector/app/Session.kt) the settings and how watching goes, `Live` what the cameras show |
+| [`app`](composeApp/src/commonMain/kotlin/com/eschouten/aidetector/app/) | What the app knows: [`Session`](composeApp/src/commonMain/kotlin/com/eschouten/aidetector/app/Session.kt) the settings and how watching goes, `Live` what the cameras show, and `found` which servers are on the network of a phone |
 | [`texts`](composeApp/src/commonMain/kotlin/com/eschouten/aidetector/texts/) | Languages, and dates and sizes as people write them |
 | [`ui`](composeApp/src/commonMain/kotlin/com/eschouten/aidetector/ui/) | What pages are made of: the theme, buttons, fields, the tag with a name, the live picture, the floor map |
 | [`screens`](composeApp/src/commonMain/kotlin/com/eschouten/aidetector/screens/) | The parts and pages of the app: `Today` with `Matters`, `Site` with `Moment`, and `One` are the three parts, and the others lie over them |
@@ -54,6 +54,12 @@ Sofia Sans is the app's typeface. A browser has none for Chinese, so that comes 
 - [`Updater`](composeApp/src/jvmMain/kotlin/com/eschouten/aidetector/desktop/Updater.kt) finds new versions in the signed list that `release.json` names, checks the package, and has Velopack put it in place. [How updates are trusted](../distribution/README.md#how-updates-are-trusted) has the rest.
 
 It goes on without its window, and where the system shows no icon beside the clock also without that.
+
+## On a phone
+
+A phone has a key where a browser has a cookie, and `PhoneApp` keeps it with the address of the server. That address is in the code to scan, and the server also says it on the network, as the service "AI Detector" (`Platform.nearby`). While the server does not answer, the app looks there for the one that its key fits, because a computer can get another address.
+
+Android scans with the scanner of Google Play services, which runs outside the app, so nobody is asked for the camera. A phone without it fills in the address and the code.
 
 ## Tests
 

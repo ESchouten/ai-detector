@@ -11,6 +11,8 @@
       android:theme="@style/App"
       android:enableOnBackInvokedCallback="true"
       android:usesCleartextTraffic="true">
+    <!-- The scanner is there before somebody uses it. -->
+    <meta-data android:name="com.google.mlkit.vision.DEPENDENCIES" android:value="barcode_ui" />
     <activity
         android:name="com.eschouten.aidetector.android.MainActivity"
         android:exported="true"

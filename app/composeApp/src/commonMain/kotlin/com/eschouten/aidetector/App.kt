@@ -22,6 +22,7 @@ import coil3.compose.LocalPlatformContext
 import com.eschouten.aidetector.api.Api
 import com.eschouten.aidetector.api.Server
 import com.eschouten.aidetector.app.Session
+import com.eschouten.aidetector.app.found
 import com.eschouten.aidetector.screens.ConnectPage
 import com.eschouten.aidetector.screens.DaysPage
 import com.eschouten.aidetector.screens.EditPage
@@ -44,6 +45,7 @@ import com.eschouten.aidetector.ui.Theme
 import com.eschouten.aidetector.ui.Waiting
 import com.eschouten.aidetector.ui.imageLoader
 import com.eschouten.aidetector.ui.look
+import kotlinx.coroutines.flow.firstOrNull
 
 /** The app at an installation. A phone knows [none][server] at first, and asks where one is; it
  *  keeps what it hears through [onServer]. The [code] is one that somebody scanned. */
@@ -90,6 +92,10 @@ private fun AppAt(server: Server, code: String, onServer: ((Server?) -> Unit)?) 
     speak(spoken(platform.languages))
     // Out of sight, the app does not keep the cameras busy.
     lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) { session.run() }
+  }
+  // The computer can have got another address from its network than it had.
+  if (onServer != null && !session.reachable) LaunchedEffect(Unit) {
+    lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) { platform.found(server.key).firstOrNull()?.let(onServer) }
   }
   DisposableEffect(Unit) { onDispose { session.api.close() } }
   val context = LocalPlatformContext.current

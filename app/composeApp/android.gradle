@@ -13,6 +13,8 @@ kotlin {
   sourceSets {
     androidMain.dependencies {
       implementation(libs.android.activity)
+      implementation(libs.android.scanner)
+      implementation(libs.dns.sd)
       implementation(libs.ktor.cio)
     }
   }

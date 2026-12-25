@@ -18,6 +18,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -29,15 +30,18 @@ import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.eschouten.aidetector.LocalElsewhere
 import com.eschouten.aidetector.api.Api
 import com.eschouten.aidetector.api.Problem
 import com.eschouten.aidetector.api.Server
+import com.eschouten.aidetector.app.found
 import com.eschouten.aidetector.resources.Res
 import com.eschouten.aidetector.resources.mark
 import com.eschouten.aidetector.texts.t
 import com.eschouten.aidetector.texts.words
 import com.eschouten.aidetector.ui.Buttons
+import com.eschouten.aidetector.ui.Chips
 import com.eschouten.aidetector.ui.Field
 import com.eschouten.aidetector.ui.Icons
 import com.eschouten.aidetector.ui.LocalPlatform
@@ -53,6 +57,7 @@ import com.eschouten.aidetector.ui.Tone
 import com.eschouten.aidetector.ui.even
 import com.eschouten.aidetector.ui.loaded
 import com.eschouten.aidetector.ui.rememberWork
+import kotlinx.coroutines.flow.runningFold
 import org.jetbrains.compose.resources.painterResource
 
 /** In the middle, below the mark of the app. */
@@ -71,28 +76,61 @@ fun Alone(title: String, text: String, content: @Composable ColumnScope.() -> Un
 
 private const val DIGITS = 6
 
+/** What stands before the code in the address that the computer shows to scan. */
+const val CONNECT = "#connect="
+
 /** Lets this device in with a code that the computer shows. A phone also has to know where that
- *  computer is, which is the address it had when that did no longer let it in. */
+ *  computer is: from scanning that code, because the computer says so on the network, or as the
+ *  address it had when that did no longer let it in. */
 @Composable
 fun ConnectPage(known: String?, code: String, asksWhere: Boolean, onPaired: (Server) -> Unit) {
   val platform = LocalPlatform.current
-  var where by remember { mutableStateOf(known?.takeIf { asksWhere }.orEmpty()) }
+  var where by remember { mutableStateOf(known.orEmpty().bare) }
   var typed by remember { mutableStateOf(code) }
   var name by remember { mutableStateOf(platform.deviceName) }
   val work = rememberWork()
   val ready = typed.length == DIGITS && (!asksWhere || where.isNotBlank())
-  fun connect() = work.start {
-    val address = if (asksWhere) where.trim().trimEnd('/').let { if ("://" in it) it else "http://$it" } else known!!
-    val key = Api(Server(address)).use { it.pair(typed, name.trim()).key }
+  val found by remember {
+    platform.found().runningFold(emptyList<String>()) { others, one -> (others + one.address.bare).distinct() }
+  }.collectAsStateWithLifecycle(emptyList())
+  LaunchedEffect(found) { if (where.isBlank()) where = found.firstOrNull().orEmpty() }
+  suspend fun pair(address: String, code: String) {
+    val key = Api(Server(address)).use { it.pair(code, name.trim()).key }
     onPaired(Server(address, key))
   }
+  fun connect() = work.start { pair(if (asksWhere) where.trim().trimEnd('/').let { if ("://" in it) it else "http://$it" } else known!!, typed) }
+  val scan = platform.scan
+  val scanning = rememberWork()
   Alone(
     t("Connect to AI Detector"),
     if (code.isEmpty()) t("On its computer, open Settings, then Phones and computers. It shows a code there.")
     else t("The code is filled in."),
   ) {
+    if (scan != null) {
+      MainButton(
+        t("Scan the code"),
+        {
+          scanning.start {
+            val read = scan()?.split("/$CONNECT") ?: return@start
+            if (read.size == 2) pair(read.first(), read.last()) else throw Problem("pairing_wrong_code")
+          }
+        },
+        Modifier.fillMaxWidth(), Icons.Devices, scanning.busy,
+      )
+      ProblemNote(scanning.problem)
+      Quiet(t("Or fill it in:"))
+    }
     Column(verticalArrangement = Arrangement.spacedBy(Space.m)) {
-      if (asksWhere) Field(t("Address"), where, { where = it }, example = "aidetector.local", keyboard = KeyboardType.Uri)
+      if (asksWhere) {
+        Field(
+          t("Address"), where, { where = it }, help = if (where in found) t("Found on your network") else null, example = "aidetector.local", keyboard = KeyboardType.Uri,
+        )
+        val others = found - where
+        if (others.isNotEmpty()) {
+          Quiet(t("Also on your network:"))
+          Chips { others.forEach { SideButton(it, { where = it }) } }
+        }
+      }
       Field(
         t("Code of six digits"),
         typed,
@@ -103,9 +141,13 @@ fun ConnectPage(known: String?, code: String, asksWhere: Boolean, onPaired: (Ser
       Field(t("Name of this device"), name, { name = it.take(80) }, help = t("This is how you recognise it among the others."), onDone = { if (ready) connect() })
     }
     ProblemNote(work.problem)
-    MainButton(t("Connect"), ::connect, Modifier.fillMaxWidth(), busy = work.busy, enabled = ready)
+    if (scan == null) MainButton(t("Connect"), ::connect, Modifier.fillMaxWidth(), busy = work.busy, enabled = ready)
+    else SideButton(t("Connect"), ::connect, Modifier.fillMaxWidth(), enabled = ready && !work.busy)
   }
 }
+
+/** The address as people write it. */
+private val String.bare get() = removePrefix("http://")
 
 /** The server does not answer. It is tried again by itself. */
 @Composable

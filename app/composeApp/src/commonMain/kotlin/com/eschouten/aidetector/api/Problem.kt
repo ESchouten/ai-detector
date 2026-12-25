@@ -17,6 +17,9 @@ class Problem(val code: String, val params: Map<String, JsonPrimitive> = emptyMa
     /** A file could not be written where a person wanted it. */
     const val NOT_SAVED = "not_saved"
 
+    /** This device cannot scan a code, or not yet. */
+    const val NOT_SCANNED = "not_scanned"
+
     /** This device may not see anything before it is paired. */
     const val PAIR_FIRST = "pair_first"
 

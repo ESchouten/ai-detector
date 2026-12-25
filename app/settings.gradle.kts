@@ -8,7 +8,7 @@ gradle.extra["hasAndroid"] = hasAndroid
 
 dependencyResolutionManagement {
   repositories {
-    google { content { includeGroupByRegex("androidx\\..*|com\\.android.*|com\\.google\\.android.*|com\\.google\\.testing.*") } }
+    google { content { includeGroupByRegex("androidx\\..*|com\\.android.*|com\\.google\\.(android|firebase|mlkit|testing).*") } }
     // Google's copy of Maven Central, which refuses GitHub's computers less often.
     maven("https://maven-central.storage-download.googleapis.com/maven2/")
     mavenCentral()

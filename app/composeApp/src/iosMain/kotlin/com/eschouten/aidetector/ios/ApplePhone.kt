@@ -3,9 +3,12 @@
 package com.eschouten.aidetector.ios
 
 import androidx.compose.ui.window.ComposeUIViewController
+import com.appstractive.dnssd.DiscoveryEvent
+import com.appstractive.dnssd.discoverServices
 import com.eschouten.aidetector.PhoneApp
 import com.eschouten.aidetector.api.Api
 import com.eschouten.aidetector.api.Problem
+import com.eschouten.aidetector.ui.Nearby
 import com.eschouten.aidetector.ui.Platform
 import io.ktor.utils.io.readRemaining
 import kotlinx.cinterop.BetaInteropApi
@@ -16,6 +19,7 @@ import kotlinx.cinterop.usePinned
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.IO
+import kotlinx.coroutines.flow.mapNotNull
 import kotlinx.coroutines.withContext
 import kotlinx.io.readByteArray
 import platform.Foundation.NSData
@@ -62,6 +66,12 @@ private class ApplePhone(private val shown: () -> UIViewController) : Platform {
 
   override fun copy(text: String) {
     UIPasteboard.generalPasteboard.string = text
+  }
+
+  override val nearby = discoverServices("_http._tcp").mapNotNull { event ->
+    if (event is DiscoveryEvent.Discovered && event.service.name.startsWith("AI Detector")) event.resolve()
+    // The name of the connection can stand behind it: 192.168.1.20%en0
+    (event as? DiscoveryEvent.Resolved)?.service?.run { Nearby(addresses.map { it.substringBefore('%') }, port) }
   }
 
   /** The person says in the usual sheet where the file goes. */

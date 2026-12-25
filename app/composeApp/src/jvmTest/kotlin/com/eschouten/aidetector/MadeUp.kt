@@ -14,6 +14,7 @@ import com.eschouten.aidetector.api.Status
 import com.eschouten.aidetector.api.StatusTold
 import com.eschouten.aidetector.api.Trouble
 import com.eschouten.aidetector.api.json
+import com.eschouten.aidetector.ui.Nearby
 import com.eschouten.aidetector.ui.Platform
 import io.ktor.http.ContentType
 import io.ktor.http.HttpStatusCode
@@ -41,6 +42,7 @@ import java.io.ByteArrayOutputStream
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.CopyOnWriteArrayList
 import javax.imageio.ImageIO
+import kotlinx.coroutines.flow.emptyFlow
 import kotlinx.coroutines.runBlocking
 
 /** What every camera shows. */
@@ -67,7 +69,8 @@ class MadeUp : AutoCloseable {
 
   /** What was found last on each camera, for who comes to look at it. */
   private val found = ConcurrentHashMap<String, LiveFrame>()
-  private var port = 0
+  var port = 0
+    private set
   private var running: EmbeddedServer<*, *>? = null
   val address get() = "http://127.0.0.1:$port"
 
@@ -157,6 +160,8 @@ class Device(private val picked: ByteArray? = null) : Platform {
   private val kept = ConcurrentHashMap<String, String>()
   override val deviceName = "Phone"
   override val languages = listOf("en")
+  override var scan: (suspend () -> String?)? = null
+  override var nearby = emptyFlow<Nearby>()
 
   override fun open(url: String) {
     opened += url

@@ -6,7 +6,7 @@ The app of AI Detector: what asks for you, the cameras and what they recorded, w
 
 - **On the computer that watches**, it is the program you open. Closing its window does not stop it: it stays beside the clock, and goes on watching. **Quit AI Detector** there stops it.
 - **In a browser** on the same network, the same app opens at the address under **Settings → Phones and computers**. On a phone, add it to the home screen to open it like an app.
-- **As an app for Android and iPhone**, which is not in the stores yet.
+- **As an app for Android and iPhone**, which is not in the stores yet. It finds the computer on your network, also when that gets another address later. On Android, **Scan the code** connects it at once.
 
 Another device needs a code once, which that same page shows, also as a QR code. A code is valid for five minutes, for one device. Connected devices are listed there and can be removed. The connection is not encrypted, so use a network you trust.
 
@@ -19,7 +19,6 @@ Another device needs a code once, which that same page shows, also as a QR code.
 What asks for you now, and nothing else. All that was recorded of one cow in a day is one matter here: 412 is in heat, since 05:12, five times. Below it is what [Agrigate](https://github.com/ESchouten/agrigate) knows of her that matters for this, and when it is best done, by a rule of thumb.
 
 - **Correct** and **Not right** say what you make of it, as the buttons under an alert do. A detector that learns from reviews learns from both. What was reviewed on Telegram asks for nobody here any more.
-- **I am going to look** is there for what cannot wait, such as a calving. Everybody sees that you go.
 
 Often nobody knows yet which cow it was. Those are together: one picture large, with its camera and time, and the others small below it to choose from. **All seen** is for whoever looked at them without judging each. A calving stays by itself, with its camera.
 
@@ -29,7 +28,7 @@ The app records nothing in the farm's own system, such as an insemination or a c
 
 **Who is this?** asks for a name when somebody who matters now has none, or when a name does not fit how a cow looks.
 
-At night, a phone that has the app open shows what cannot wait over everything else, dark and with large buttons, until somebody says what they do about it. **Again in 15 min** has the phone alarm ring once more.
+At night, a phone that has the app open shows what cannot wait over everything else, dark and with large buttons. **Seen** closes it on that phone alone, so that others still get to see it. **Again in 15 min** has the phone alarm ring once more.
 
 When nothing is watched, or something is wrong, the first lines say so, with what you can do about it. Tap them for more: **Pause** stops watching, also after a restart, until somebody starts it again. A detector that stops by itself is started again. A camera that gets another address on the network is looked for after two minutes, and watched there when it is found; a fixed address in the router avoids the interruption.
 

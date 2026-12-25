@@ -11,6 +11,7 @@ fun words(problem: Problem): String {
   return when (problem.code) {
     Problem.NO_CONNECTION -> t("AI Detector does not respond. Is its computer on, and on the same network as this device?")
     Problem.NOT_SAVED -> t("The file could not be saved there.")
+    Problem.NOT_SCANNED -> t("This device cannot scan it now. Fill in the address and the code.")
     Problem.PAIR_FIRST -> t("This device may not open AI Detector yet. Connect it with a code first.")
     "this_computer_only" -> t("This can only be done on the computer of AI Detector itself.")
     "pairing_wrong_code" -> t("That is not the code. Check it again.")

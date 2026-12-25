@@ -34,6 +34,7 @@ targets:
         NSAppTransportSecurity:
           NSAllowsLocalNetworking: true
         NSLocalNetworkUsageDescription: To reach AI Detector on your network.
+        NSBonjourServices: [_http._tcp]
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: io.github.eschouten.aidetector

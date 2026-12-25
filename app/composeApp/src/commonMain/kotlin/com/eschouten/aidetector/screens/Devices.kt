@@ -141,7 +141,7 @@ private fun Code(code: PairingCode, left: Duration, onAgain: () -> Unit) = Group
     // A phone may not find a computer by its name, but it does by its number.
     val address = code.addresses.getOrElse(1) { code.addresses.first() }
     FlowRow(horizontalArrangement = Arrangement.spacedBy(Space.xl), verticalArrangement = Arrangement.spacedBy(Space.l)) {
-      ScanCode("$address/#connect=${code.code}", t("Link that opens AI Detector on a phone"))
+      ScanCode("$address/$CONNECT${code.code}", t("Link that opens AI Detector on a phone"))
       Column(Modifier.widthIn(max = 320.dp), Arrangement.spacedBy(Space.s)) {
         Text(t("Scan this with the camera of the phone."), style = MaterialTheme.typography.titleSmall)
         Quiet(t("Or open one of these addresses in a browser, and fill in the code."))

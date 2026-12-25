@@ -92,6 +92,7 @@ import com.eschouten.aidetector.api.Who
 import com.eschouten.aidetector.api.json
 import com.eschouten.aidetector.texts.clock
 import com.eschouten.aidetector.texts.today
+import com.eschouten.aidetector.ui.Nearby
 import java.util.TimeZone
 import kotlin.test.AfterTest
 import kotlin.test.Test
@@ -102,6 +103,7 @@ import kotlin.time.Duration.Companion.days
 import kotlin.time.Duration.Companion.minutes
 import kotlin.time.Duration.Companion.seconds
 import kotlin.time.Instant
+import kotlinx.coroutines.flow.flowOf
 import kotlinx.datetime.DatePeriod
 import kotlinx.datetime.LocalDateTime
 import kotlinx.datetime.TimeZone.Companion.UTC
@@ -185,6 +187,48 @@ class AppTest {
       see("All is quiet")
     }
     assertEquals(server.address to "the-key", device.kept("address") to device.kept("key"))
+    assertEquals("the-key", server.asked.last { it.call == "GET snapshot" }.key)
+  }
+
+  @Test
+  fun aPhoneGetsInWithAScanOfTheCode() {
+    server.watches()
+    server.answer("POST pair") { Paired("the-key") }
+    val scanned = mutableListOf(null, "https://example.com", "${server.address}/#connect=123456")
+    device.scan = { scanned.removeFirst() }
+    shown(wide = false, { PhoneApp(device) }) {
+      press("Scan the code")
+      press("Scan the code")
+      see("That is not the code. Check it again.")
+      press("Scan the code")
+      see("All is quiet")
+      assertEquals(PairingRequest("123456", "Phone"), sent("POST pair"))
+    }
+    assertEquals(server.address to "the-key", device.kept("address") to device.kept("key"))
+  }
+
+  @Test
+  fun aPhoneFindsTheComputersOnItsNetwork() {
+    server.watches()
+    server.answer("POST pair") { Paired("the-key") }
+    device.nearby = flowOf(Nearby(listOf("not-there.invalid", "127.0.0.1"), server.port))
+    shown(wide = false, { PhoneApp(device) }) {
+      see("Found on your network")
+      type("Code of six digits", "123456")
+      press("Connect")
+      see("All is quiet")
+    }
+    assertEquals(server.address, device.kept("address"))
+  }
+
+  @Test
+  fun aComputerWithAnotherAddressIsFoundAgain() {
+    server.watches()
+    device.keep("address", "http://not-there.invalid")
+    device.keep("key", "the-key")
+    device.nearby = flowOf(Nearby(listOf("127.0.0.1"), server.port))
+    shown(wide = false, { PhoneApp(device) }) { see("All is quiet") }
+    assertEquals(server.address, device.kept("address"))
     assertEquals("the-key", server.asked.last { it.call == "GET snapshot" }.key)
   }
 
@@ -302,7 +346,12 @@ class AppTest {
       server.answer("GET attention") { Attention(listOf(calving), emptyList(), heldBack = 0) }
       server.answer("PUT attention") { Attention(listOf(calving.copy(state = Matter.State.Later, again = now + 15.minutes)), emptyList(), heldBack = 0) }
       shown(wide = false) {
-        see("Nobody is on the way yet.")
+        press("Seen")
+        isGone("Again in 15 min")
+        see("1 alert needs attention")
+        assertTrue(server.asked.none { it.call == "PUT attention" })
+      }
+      shown(wide = false) {
         press("Again in 15 min")
         see("It rings again at ${clock((now + 15.minutes).toLocalDateTime(currentSystemDefault()).time)}.")
         assertEquals(Doing(calving.recordings, Doing.What.Later), sent("PUT attention"))

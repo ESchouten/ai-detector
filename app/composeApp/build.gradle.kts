@@ -26,6 +26,7 @@ kotlin {
     optIn.addAll(
       "androidx.compose.foundation.layout.ExperimentalLayoutApi",
       "androidx.compose.material3.ExperimentalMaterial3Api",
+      "kotlinx.coroutines.ExperimentalCoroutinesApi",
       "kotlinx.serialization.ExperimentalSerializationApi",
     )
   }
@@ -66,7 +67,10 @@ kotlin {
       implementation(libs.ktor.js)
       implementation(libs.navigation3.browser)
     }
-    iosMain.dependencies { implementation(libs.ktor.darwin) }
+    iosMain.dependencies {
+      implementation(libs.dns.sd)
+      implementation(libs.ktor.darwin)
+    }
   }
 }
 

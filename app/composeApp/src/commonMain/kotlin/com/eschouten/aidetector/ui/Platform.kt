@@ -2,6 +2,8 @@ package com.eschouten.aidetector.ui
 
 import androidx.compose.runtime.staticCompositionLocalOf
 import com.eschouten.aidetector.api.Api
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.emptyFlow
 
 /** What the app does differently where it runs. */
 interface Platform {
@@ -30,6 +32,13 @@ interface Platform {
   fun kept(name: String): String?
   fun keep(name: String, value: String?)
 
+  /** Reads the code that a computer shows to scan; none when a person thinks better of it. Without
+   *  this, the camera of the device opens what is in the code in a browser. */
+  val scan: (suspend () -> String?)? get() = null
+
+  /** What says on the network that it is an AI Detector, as long as somebody listens. */
+  val nearby: Flow<Nearby> get() = emptyFlow()
+
   /** How this page gets among the apps of a phone; none where it already is, or cannot be. */
   val homeScreen: HomeScreen? get() = null
 
@@ -38,6 +47,10 @@ interface Platform {
 }
 
 val LocalPlatform = staticCompositionLocalOf<Platform> { error("No platform") }
+
+/** Where an AI Detector says that it is. A computer can have an address on more networks, also on some
+ *  that nobody else is on, such as those of Docker. */
+class Nearby(val hosts: List<String>, val port: Int)
 
 enum class HomeScreen { Apple, Android }
 

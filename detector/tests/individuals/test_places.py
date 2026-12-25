@@ -143,6 +143,18 @@ def test_whom_a_place_let_out_is_not_who_comes_out_once_it_has_named_the_next():
     assert walk(place, [{2: COMING}] * 4, start=22) == {2: (24, "412")}
 
 
+def test_one_the_camera_missed_at_a_gate_does_not_shift_the_names_after_it():
+    # Each is let out the moment it is identified, and 73 was not seen. The
+    # exit is marked a little before the gate, so the camera sees each first.
+    passed = [(0, "73"), (30, "412"), (60, "87")]
+    place = ProviderPlace("Robot 1", Robot(named=passed, out=passed), RULES, EXIT)
+    assert walk(place, [{1: COMING}] * 3, start=28) == {1: (30, "412")}
+    assert walk(place, [{2: COMING}] * 3, start=58) == {2: (60, "87")}
+    # One that comes over the exit a little after the gate has its name too.
+    place = ProviderPlace("Robot 1", Robot(named=passed, out=passed), RULES, EXIT)
+    assert walk(place, [{1: COMING}] * 3, start=35) == {1: (37, "412")}
+
+
 def test_a_place_tells_how_many_it_let_out_and_how_many_of_them_got_the_name():
     robot = Robot(out=[(2, "15"), (5, "73")])
     place = ProviderPlace("Robot 1", robot, RULES, EXIT)

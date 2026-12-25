@@ -303,13 +303,61 @@ def _best(pairs: Sequence[Numbers], near_max: float) -> Numbers:
     drawn = np.argsort(random.random((DRAWN, len(pairs))), axis=1)[:, :OF_EACH]
     rows = (np.cumsum(times) - times)[drawn]
     rows += (random.random(drawn.shape) * times[drawn]).astype(int)
-    places = np.concatenate(pairs)[rows]
+    all_places = np.concatenate(pairs)
+    places = all_places[rows]
     floors = _both(places[..., :2], places[..., 3:5])
-    together = [_stay(floor, pairs, near_max).sum() for floor in floors]
+    together = _stay_batch(floors, all_places, times, near_max)
     finer = (
         _finer(floors[one], pairs, near_max) for one in np.argsort(together)[-FINER:]
     )
     return max(finer, key=itemgetter(1))[0]
+
+
+def _stay_batch(
+    floors: Numbers, all_places: Numbers, times: NDArray[np.intp], near_max: float
+) -> NDArray[np.intp]:
+    """Count pairs put together by each of many candidate floors in chunks,
+    avoiding repeating pair concatenation and allocations 2,000 times."""
+    here, there = all_places[:, :3], all_places[:, 3:]
+    pair_idx = np.repeat(np.arange(len(times)), times)
+    required = TOGETHER * times
+    h_hom = np.concatenate([here[:, :2] - 0.5, np.ones((len(here), 1))], 1)
+    t_hom = np.concatenate([there[:, :2] - 0.5, np.ones((len(there), 1))], 1)
+    inv_h_size = 1.0 / here[:, 2]
+    inv_t_size = 1.0 / there[:, 2]
+    ratio_ht = (here[:, 2] / there[:, 2]) ** 2
+    ratio_th = 1.0 / ratio_ht
+    low, high = LARGER_MAX**-2, LARGER_MAX**2
+    counts = np.empty(len(floors), np.intp)
+    chunk = 128
+    n_pairs = len(times)
+    for start in range(0, len(floors), chunk):
+        end = min(len(floors), start + chunk)
+        f0 = floors[start:end, 0]
+        f1 = floors[start:end, 1]
+        # (B, P, 3) projections for forward and backward homographies.
+        p_there = np.einsum("ij,bkj->bik", h_hom, f0)
+        p_here = np.einsum("ij,bkj->bik", t_hom, f1)
+        w0 = p_there[..., 2]
+        w1 = p_here[..., 2]
+        valid = (w0 > 0) & (w1 > 0)
+        safe_w0 = np.where(valid, w0, 1.0)
+        safe_w1 = np.where(valid, w1, 1.0)
+        d0 = p_there[..., :2] / safe_w0[..., None] + 0.5 - there[:, :2]
+        d1 = p_here[..., :2] / safe_w1[..., None] + 0.5 - here[:, :2]
+        dist0 = np.hypot(d0[..., 0], d0[..., 1]) * inv_t_size
+        dist1 = np.hypot(d1[..., 0], d1[..., 1]) * inv_h_size
+        near = valid & (dist0 < near_max) & (dist1 < near_max)
+        det0 = np.linalg.det(f0)[:, None]
+        det1 = np.linalg.det(f1)[:, None]
+        lg0 = (det0 / (safe_w0**3)) * ratio_ht
+        lg1 = (det1 / (safe_w1**3)) * ratio_th
+        near &= (lg0 > low) & (lg0 < high) & (lg1 > low) & (lg1 < high)
+        for offset in range(end - start):
+            counts[start + offset] = int(
+                (np.bincount(pair_idx, near[offset], n_pairs) >= required).sum()
+            )
+    return counts
 
 
 def _finer(

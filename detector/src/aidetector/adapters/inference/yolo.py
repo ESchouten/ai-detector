@@ -17,6 +17,7 @@ from ultralytics.trackers.ultralytics_tracker import UltralyticsTracker
 from ultralytics.utils import YAML
 from ultralytics.utils.checks import check_yaml
 
+from aidetector.adapters.diagnostics import memory_in_use
 from aidetector.adapters.inference.conversion import MAX_DETECTIONS
 from aidetector.adapters.inference.loading import TRACKER, LoadedModel, open_model
 from aidetector.adapters.inference.runtime import Runtime
@@ -324,13 +325,14 @@ class YoloDetector:
         if perf_counter() - self._summarised_at >= SUMMARY_SECONDS:
             logger.info(
                 "%s: %d frame(s) in %d batch(es) over %.0fs; %.1fms/frame on "
-                "average, slowest batch %.1fms",
+                "average, slowest batch %.1fms; %s",
                 "Tracking" if self.tracking else "Inference",
                 self._frames,
                 self._batches,
                 perf_counter() - self._summarised_at,
                 self._busy_ms / self._frames,
                 self._slowest_ms,
+                memory_in_use(),
             )
             self._summarised_at = perf_counter()
             self._batches = self._frames = 0

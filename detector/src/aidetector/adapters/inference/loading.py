@@ -9,6 +9,7 @@ from typing import Any, cast
 
 from ultralytics import YOLO
 
+from aidetector.adapters.diagnostics import memory_in_use
 from aidetector.adapters.inference.conversion import (
     Checkpoint,
     Shape,
@@ -159,10 +160,11 @@ def _open(path: Path, task: str, half: bool, report_status: ReportStatus) -> YOL
 
 def _backend(backend: Any) -> str:
     logger.info(
-        "Inference backend ready: %s; image tensor device=%s; precision=%s",
+        "Inference backend ready: %s; image tensor device=%s; precision=%s; %s",
         backend.format,
         backend.device,
         "FP16" if backend.fp16 else "FP32",
+        memory_in_use(),
     )
     if backend.format == "onnx":
         providers = backend.session.get_providers()

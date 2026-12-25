@@ -323,9 +323,11 @@ def _install_sessions(
         # Camera capture and other detectors need the CPU while this session waits.
         wanted.add_session_config_entry("session.intra_op.allow_spinning", "0")
         wanted.add_session_config_entry("session.inter_op.allow_spinning", "0")
+        # Planning a run's memory as one block keeps that block beside what the first
+        # run took, twice as much, and is no faster. DirectML does not support it.
+        wanted.enable_mem_pattern = False
         if "DmlExecutionProvider" in selection.names:
-            # DirectML does not support memory patterns or parallel execution.
-            wanted.enable_mem_pattern = False
+            # Nor parallel execution.
             wanted.execution_mode = ort.ExecutionMode.ORT_SEQUENTIAL
         if selection.devices:
             for device in selection.devices:

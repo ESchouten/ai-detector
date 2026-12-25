@@ -119,6 +119,25 @@ def diagnostic_logging(config: Config, directory: Path, level: str) -> Generator
         root.setLevel(previous_level)
 
 
+def memory_in_use() -> str:
+    """By the program, the computer and its card, for the log: what it says as
+    each model opens tells what every part of the program takes."""
+    import psutil
+
+    program, computer = psutil.Process(), psutil.virtual_memory()
+    used = {"program": program.memory_info().rss}
+    if sys.platform == "linux":
+        used["in swap"] = program.memory_full_info().swap
+    used["computer"] = computer.total - computer.available
+    torch = sys.modules.get("torch")
+    if torch is not None and torch.cuda.is_initialized():
+        free, total = torch.cuda.mem_get_info()
+        used |= {"card": total - free, "PyTorch": torch.cuda.memory_reserved()}
+    return "memory in MB: " + ", ".join(
+        f"{user} {size / 2**20:.0f}" for user, size in used.items()
+    )
+
+
 def log_environment() -> None:
     logger.info(
         "Runtime: Python %s; %s %s; OS version=%s; architecture=%s; packaged=%s; pid=%d",

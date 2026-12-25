@@ -6,7 +6,7 @@ The automatic TensorRT route has functional checks but has not been benchmarked 
 
 ## Timings in the running application
 
-At the default `INFO` level each detector logs a summary every thirty seconds: frames, batches, average time per frame and the slowest batch. `--log-level DEBUG` adds a line per prediction with total wall time, Ultralytics' preprocessing, inference and postprocessing per image, result mapping (which includes moving boxes to CPU memory) and the input shapes. Wall time includes SDK overhead and need not equal the sum of the stages.
+At the default `INFO` level each detector logs a summary every thirty seconds: frames, batches, average time per frame, the slowest batch and the memory in use, which is also logged as each model opens. `--log-level DEBUG` adds a line per prediction with total wall time, Ultralytics' preprocessing, inference and postprocessing per image, result mapping (which includes moving boxes to CPU memory) and the input shapes. Wall time includes SDK overhead and need not equal the sum of the stages.
 
 Every thirty seconds each camera logs decoded frames per second, average read time and average resize and publication time. Read time includes waiting for the camera or network; it is not CPU decoding time. None of these lines measures how old an image was inside the camera's buffer, or delay in the browser.
 

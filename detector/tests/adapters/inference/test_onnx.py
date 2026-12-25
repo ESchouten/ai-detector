@@ -143,6 +143,7 @@ def test_real_sessions_disable_idle_spinning_and_preserve_caller_options(
         assert (
             options.get_session_config_entry("session.inter_op.allow_spinning") == "0"
         )
+        assert not options.enable_mem_pattern
         if supplied_options:
             assert options.intra_op_num_threads == 2
             assert options.logid == "caller-options"

@@ -125,9 +125,10 @@ for (const success of [true, false]) {
 		const [message] = await once(child, 'message');
 		const instance = new DesktopInstance(directory);
 		assert.equal(await instance.existing(message.port, true), success);
-		assert.notEqual(
-			child.exitCode,
-			null,
+		// Asked of the system: Node may hear of the exit a moment later.
+		assert.throws(
+			() => process.kill(child.pid!, 0),
+			{ code: 'ESRCH' },
 			'Acknowledging quit is not the same as finishing shutdown'
 		);
 		assert.equal(await instance.existing(message.port, true), true);

@@ -67,6 +67,7 @@
         }
     },
     "detector": {
+        "detection": { "interval": 0.1, "frame_retention": 1 },
         "yolo": {
             "model": "yolo26l-seg.pt",
             "task": "segment",

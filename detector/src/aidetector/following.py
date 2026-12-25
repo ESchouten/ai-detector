@@ -38,6 +38,8 @@ logger = logging.getLogger(__name__)
 
 # Opens a reader's finder from its file, its pictures' size and its confidence.
 type OpenFinder = Callable[[str, int, float], AbstractContextManager[Finder]]
+# Opens the model that recognises from its file.
+type OpenRecognising = Callable[[str], EmbeddingModel]
 # The embedding models on the processor, by their file and pictures' size, so
 # that one used in several places is opened once.
 type Embeddings = dict[tuple[str, int | None], EmbeddingModel | None]
@@ -110,6 +112,7 @@ def open_follower(
     models: IdentityModels,
     config: Config,
     data_directory: Path,
+    open_recognising: OpenRecognising,
     open_finder: OpenFinder,
     outside: OutsideSystems | None,
     resources: ExitStack,
@@ -117,7 +120,7 @@ def open_follower(
     """Who follows the individuals of one kind, on every camera where they are
     followed."""
     rules, floor, path = models.rules, models.rules.floor, models.recognising
-    model = None if path is None else EmbeddingModel(path, model_key(path))
+    model = None if path is None else open_recognising(path)
     register = Register(
         data_directory / "individuals" / kind,
         model,
@@ -190,6 +193,7 @@ def open_following(
     models: Mapping[str, IdentityModels],
     config: Config,
     data_directory: Path,
+    open_recognising: OpenRecognising,
     open_finder: OpenFinder,
     outside: OutsideSystems | None,
     resources: ExitStack,
@@ -198,7 +202,14 @@ def open_following(
     they are followed."""
     kinds = [
         open_follower(
-            kind, one, config, data_directory, open_finder, outside, resources
+            kind,
+            one,
+            config,
+            data_directory,
+            open_recognising,
+            open_finder,
+            outside,
+            resources,
         )
         for kind, one in models.items()
     ]

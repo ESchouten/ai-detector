@@ -107,6 +107,8 @@ COPY --from=web --chown=nonroot:nonroot /app/web/build /app/build
 COPY --from=web --chown=nonroot:nonroot /app/web/package.json /app/web/node-server.mjs /app/
 COPY --from=web --chown=nonroot:nonroot /app/web/node_modules /app/node_modules
 
+# The detector's many threads otherwise each keep memory of their own that they no longer use.
+ENV MALLOC_ARENA_MAX=2
 ENV NODE_ENV=production
 ENV HOST=0.0.0.0
 ENV PORT=3000

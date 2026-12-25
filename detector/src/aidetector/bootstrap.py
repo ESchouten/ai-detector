@@ -18,6 +18,7 @@ from aidetector.adapters.exporters.webhook import WebhookExporter, phone_alarm
 from aidetector.adapters.health import Healthcheck
 from aidetector.adapters.individuals.outside import OutsideSystems
 from aidetector.adapters.individuals.readers import Finder
+from aidetector.adapters.inference.half_precision import half_precision
 from aidetector.adapters.inference.model_assets import resolve_model_path
 from aidetector.adapters.inference.onnx import ModelRequirements
 from aidetector.adapters.inference.prepared_models import PreparedModels
@@ -228,6 +229,14 @@ def _event_policy(settings: YoloConfig) -> PolicyOf:
     return policy
 
 
+def _open_recognising(runtime: Runtime, path: str) -> EmbeddingModel:
+    """The model that recognises individuals, in half precision where the models
+    that detect are too. What it sees stays named after the original."""
+    lighter = runtime.half and runtime.checkpoints != "core-ml"
+    file = half_precision(path, runtime.models) if lighter else path
+    return EmbeddingModel(file, model_key(path))
+
+
 def _finder_opener(runtime: Runtime, report_status: ReportStatus) -> OpenFinder:
     """Opens the finder of a reader; only that takes PyTorch."""
 
@@ -425,6 +434,7 @@ def run_application(
             individuals,
             config,
             data_directory,
+            partial(_open_recognising, runtime),
             _finder_opener(runtime, report_status),
             outside,
             resources,

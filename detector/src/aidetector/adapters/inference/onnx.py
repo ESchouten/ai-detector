@@ -23,6 +23,10 @@ from aidetector.configuration.settings import OnnxConfig
 
 logger = logging.getLogger(__name__)
 REGISTRATION_TRACE_DELAY = 150.0
+# Only used when asked for. WebGPU is experimental. TensorRT builds an engine of the
+# whole model in this process again at every start: over a minute for a model that
+# recognises individuals, and more memory than a Jetson has beside its detectors.
+ON_REQUEST = {WEBGPU_PROVIDER, "TensorrtExecutionProvider"}
 
 
 @dataclass(frozen=True)
@@ -123,8 +127,8 @@ def select_providers(
             raise ValueError(f"Configured ONNX provider is unavailable: {requested}")
         available = [requested]
     else:
-        available = [name for name in available if name != WEBGPU_PROVIDER]
-        devices = [device for device in devices if device.ep_name != WEBGPU_PROVIDER]
+        available = [name for name in available if name not in ON_REQUEST]
+        devices = [device for device in devices if device.ep_name not in ON_REQUEST]
     selected = select_devices(devices)
     names = [device.ep_name for device in selected] or available
     if "DmlExecutionProvider" in names:
@@ -364,6 +368,9 @@ def _device_options(
 
 
 def _provider_options(name: str, model: Any, cache: Path, ort: Any) -> dict[str, str]:
+    if name == "CUDAExecutionProvider":
+        # It otherwise doubles what it takes each time it needs more.
+        return {"arena_extend_strategy": "kSameAsRequested"}
     if name != "CoreMLExecutionProvider":
         return {}
     options = {

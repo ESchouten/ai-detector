@@ -158,6 +158,18 @@ test('pairing and reviews consume one batch together, including callbacks after 
 	assert.equal(f.sent('getUpdates').at(-1)?.offset, 5);
 });
 
+test('reviews go on when Telegram numbers its updates from a lower number after a quiet week', async (t) => {
+	const f = await fixture(t);
+	f.replies.getUpdates = () => [callback(900)];
+	await f.inbox.receive('fixture-token');
+	f.replies.getUpdates = () => [callback(17, 'rejected')];
+	await f.inbox.receive('fixture-token');
+	assert.equal((await f.archive.readReview(address))?.validated, false);
+	f.replies.getUpdates = () => [];
+	await f.inbox.receive('fixture-token');
+	assert.equal(f.sent('getUpdates').at(-1)?.offset, 18);
+});
+
 test('a failed archive write reports failure in Telegram and leaves the update available for retry', async (t) => {
 	const f = await fixture(t);
 	f.replies.getUpdates = () => [callback()];

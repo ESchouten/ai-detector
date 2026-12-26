@@ -53,7 +53,7 @@
 		{#if frame.boxes.length}
 			<div
 				class="absolute inset-0"
-				role={onselect ? 'group' : 'img'}
+				role={onselect || onpill ? 'group' : 'img'}
 				aria-label={`${label}: ${frame.boxes.map(detectionBoxLabel).join('; ')}`}
 			>
 				<DetectionBoxes {frame} {width} {height} />

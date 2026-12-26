@@ -54,7 +54,7 @@ export function detectOn(config: Config, preset: DetectorPreset, chosen: string[
 }
 
 function addDetector(
-	{ detectors, recipients, alarm }: Config,
+	{ detectors, recipients, alarm, ai_connections }: Config,
 	preset: DetectorPreset,
 	cameras: string[]
 ): void {
@@ -62,11 +62,13 @@ function addDetector(
 	detector.cameras = watching(cameras);
 	detector.exporters.telegram = Object.keys(recipients).map((recipient) => ({ recipient }));
 	detector.exporters.alarm = !!alarm;
+	const connections = Object.keys(ai_connections);
 	const chosen = choosePreset(fromPreset(preset, preset), {
 		detector,
 		added: true,
 		presets: [preset],
-		names: Object.values(detectors).map(({ name }) => name)
+		names: Object.values(detectors).map(({ name }) => name),
+		suggested: connections.length === 1 ? connections[0] : undefined
 	});
 	detectors[newId('detector', detectors)] = withPresetTelegram(chosen, [preset]);
 }

@@ -452,8 +452,8 @@ msgid "Enter a complete camera stream address starting with rtsp:// or http://."
 msgstr "Введіть повну адресу потоку камери, що починається з rtsp:// або http://."
 
 #: src/lib/server/cameras/connection.ts
-msgid "There is not enough space to save the test recording. Free some space on this computer and try again."
-msgstr "Недостатньо місця для збереження тестового запису. Звільніть місце на цьому комп’ютері й спробуйте ще раз."
+msgid "There is not enough space to save the camera picture. Free some space on this computer and try again."
+msgstr "Недостатньо місця для збереження зображення з камери. Звільніть місце на цьому комп’ютері й спробуйте ще раз."
 
 #: src/lib/server/cameras/connection.ts
 msgid "The camera rejected the login. Check its username and password, then try again."
@@ -472,8 +472,8 @@ msgid "Could not connect to this camera. Check that local camera access is enabl
 msgstr "Не вдалося підключитися до цієї камери. Перевірте, чи ввімкнено локальний доступ до камери, або введіть URL потоку вручну."
 
 #: src/lib/server/cameras/connection.ts
-msgid "The test recording could not be saved. Check that AI Detector’s data folder is writable, or repair the installation."
-msgstr "Не вдалося зберегти тестовий запис. Перевірте, чи папка даних AI Detector доступна для запису, або відновіть установлення."
+msgid "The camera picture could not be saved. Check that AI Detector’s data folder is writable, or repair the installation."
+msgstr "Не вдалося зберегти зображення з камери. Перевірте, чи папка даних AI Detector доступна для запису, або відновіть установлення."
 
 #: src/lib/server/configuration/cameras.ts
 msgid "This camera no longer exists."

@@ -143,6 +143,9 @@ def main(argv: list[str] | None = None) -> int:
     ):
         os.environ.setdefault(variable, "2")
     os.environ.setdefault("OMP_WAIT_POLICY", "PASSIVE")
+    # OpenCV otherwise opens one camera at a time, so that all others wait ten
+    # seconds for one that does not answer. FFmpeg itself needs no such lock.
+    os.environ["OPENCV_FFMPEG_IS_THREAD_SAFE"] = "1"
     # Ultralytics would otherwise install packages that it misses.
     os.environ["ULTRALYTICS_SKIP_REQUIREMENTS_CHECKS"] = "1"
     os.environ["YOLO_AUTOINSTALL"] = "false"

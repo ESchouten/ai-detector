@@ -145,7 +145,7 @@ Validation comes first: the shared schema checks every save, and the detector ch
 
 A settings file that cannot be read is reported by name. The `(admin)` layout's server load reads the settings before any page renders, so every page shows the same error page: the reason, **Recover settings** and the diagnostics download. A page that only failed while rendering would show nothing useful.
 
-Once the file is saved the save has succeeded. If applying it to the running detector then fails, the failure appears in the monitoring status and the request is not rejected, so a client never retries an already created camera. A change that the detector does not use, such as a name (`forDetector` in `store.ts`), skips its check and does not restart it.
+Once the file is saved the save has succeeded, and nobody waits until the detector has taken it over: that can take as long as its preparation, and every page reads the settings. If applying it to the running detector then fails, the failure appears in the monitoring status and the request is not rejected, so a client never retries an already created camera. A change that the detector does not use, such as a name (`forDetector` in `store.ts`), skips its check and does not restart it.
 
 ## Development
 

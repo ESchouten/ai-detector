@@ -16,13 +16,11 @@ export class TelegramInbox {
 		signal?: AbortSignal,
 		consume?: (update: TelegramUpdate) => Promise<void>
 	): Promise<void> {
-		let offset = this.offsets.get(token);
-		for (const update of await getTelegramUpdates(token, offset, signal)) {
-			if (offset !== undefined && update.update_id < offset) continue;
+		for (const update of await getTelegramUpdates(token, this.offsets.get(token), signal)) {
 			await this.onUpdate?.(token, update, signal);
 			await consume?.(update);
-			offset = update.update_id + 1;
-			this.offsets.set(token, offset);
+			// After a week without updates Telegram goes on from any number, also a lower one.
+			this.offsets.set(token, update.update_id + 1);
 		}
 	}
 }

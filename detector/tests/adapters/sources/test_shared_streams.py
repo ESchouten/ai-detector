@@ -312,6 +312,21 @@ def _publish_at(source: StreamSource, camera: str, instant: float) -> None:
     source.publish(camera, captured(instant, size=8), instant)
 
 
+def test_a_slow_batch_spreads_the_frames_kept_for_the_next(monkeypatch):
+    now = [0.0]
+    monkeypatch.setattr("aidetector.adapters.sources.streams.monotonic", lambda: now[0])
+    source = StreamSource(("0",), width=1280, retention=4, interval=0)
+    batches = source.batches()
+    source.publish("0", captured(), 0.0)
+    assert pixels(next(batches), "0") == [0]
+    for expected in ([7, 8, 9, 10], [13, 15, 18, 20]):
+        for _ in range(10):
+            now[0] += 0.1
+            index = round(now[0] * 10)
+            source.publish("0", captured(now[0], value=index), now[0])
+        assert pixels(next(batches), "0") == expected
+
+
 def test_cameras_are_sampled_at_the_same_moments_whatever_their_phase():
     source = StreamSource(("0", "1"), width=8, retention=1, interval=0.2)
     sampled: dict[str, list[float]] = {"0": [], "1": []}

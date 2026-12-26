@@ -100,6 +100,8 @@ class StreamSource:
         self._between: dict[str, deque[Frame]] = {}
         self._next_keep = dict.fromkeys(cameras, 0.0)
         self._next_sample = dict.fromkeys(cameras, 0.0)
+        # How many seconds the last batch took.
+        self._busy = 0.0
         self._closed = False
         self._error: Exception | None = None
 
@@ -113,9 +115,10 @@ class StreamSource:
             if self._closed or sampled_at < self._next_keep[camera]:
                 return
             # Frames between samples are kept, evenly spread up to the retention,
-            # so an event video stays smooth when an interval is set.
+            # so an event video stays smooth when an interval is set or a batch
+            # takes long. More than that would be converted for nothing.
             self._next_keep[camera] = next_moment(
-                sampled_at, self.interval / self.retention
+                sampled_at, max(self.interval, self._busy) / self.retention
             )
         # Shrunk outside the lock: the detector's other cameras do not wait for it.
         kept = frame.at_width(self.width)
@@ -142,7 +145,10 @@ class StreamSource:
     def batches(self) -> Generator[SourceBatch, None, None]:
         try:
             while (batch := self._next_batch()) is not None:
+                handed = monotonic()
                 yield batch
+                # At most ten seconds: it can also have waited for delivery.
+                self._busy = min(monotonic() - handed, 10.0)
         finally:
             self.close()
 

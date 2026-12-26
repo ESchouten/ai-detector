@@ -1,4 +1,5 @@
 import argparse
+import ctypes
 import json
 import logging
 import os
@@ -146,6 +147,9 @@ def main(argv: list[str] | None = None) -> int:
     # OpenCV otherwise opens one camera at a time, so that all others wait ten
     # seconds for one that does not answer. FFmpeg itself needs no such lock.
     os.environ["OPENCV_FFMPEG_IS_THREAD_SAFE"] = "1"
+    if sys.platform == "win32":
+        # Its FFmpeg there reads the variables of another C library than Python's.
+        ctypes.cdll.msvcrt._putenv(b"OPENCV_FFMPEG_IS_THREAD_SAFE=1")
     # Ultralytics would otherwise install packages that it misses.
     os.environ["ULTRALYTICS_SKIP_REQUIREMENTS_CHECKS"] = "1"
     os.environ["YOLO_AUTOINSTALL"] = "false"

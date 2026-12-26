@@ -412,9 +412,12 @@ def _stand_in_for_ffmpeg(monkeypatch, script, *arguments):
     get_ffmpeg_exe()
     children = []
     start = subprocess.Popen
+    # Python in a virtual environment on Windows starts a second process, which outlives
+    # the first for a moment and keeps the files of the clip open.
+    python = getattr(sys, "_base_executable", sys.executable)
 
     def start_script(command, **options):
-        process = start([sys.executable, "-c", script, *arguments, *command], **options)
+        process = start([python, "-c", script, *arguments, *command], **options)
         children.append(process)
         return process
 

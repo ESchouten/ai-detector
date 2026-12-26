@@ -121,6 +121,12 @@ def build_destinations(
     detector = config.detectors[name]
     exporters = detector.exporters
     destinations: list[Destination] = []
+    # First, because every second counts and it needs no video.
+    if exporters.alarm and config.alarm is not None:
+        alarm = phone_alarm(config.alarm.topic, detector.name or name)
+        destinations.append(
+            Destination("alarm", WebhookExporter(alarm, media), ExportPolicy())
+        )
     for index, settings in enumerate(exporters.disk):
         destinations.append(
             Destination(
@@ -141,11 +147,6 @@ def build_destinations(
                 TelegramExporter(settings, recipient, media, wording, detector.facts),
                 ExportPolicy(settings.confidence, settings.export_rejected),
             )
-        )
-    if exporters.alarm and config.alarm is not None:
-        alarm = phone_alarm(config.alarm.topic, detector.name or name)
-        destinations.append(
-            Destination("alarm", WebhookExporter(alarm, media), ExportPolicy())
         )
     for index, settings in enumerate(exporters.webhook):
         destinations.append(

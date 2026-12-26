@@ -43,9 +43,11 @@ export class BoundedLog {
 	private timer: ReturnType<typeof setTimeout> | undefined;
 	private pending: Promise<void> = Promise.resolve();
 	private readonly file: string;
+	private readonly every: number;
 
-	constructor(file: string) {
+	constructor(file: string, every = 1000) {
 		this.file = file;
+		this.every = every;
 	}
 
 	async restore(): Promise<void> {
@@ -68,7 +70,7 @@ export class BoundedLog {
 			this.recent = this.recent.slice(this.recent.indexOf('\n') + 1);
 			this.truncated = true;
 		}
-		this.timer ??= setTimeout(() => void this.flush(), 1000);
+		this.timer ??= setTimeout(() => void this.flush(), this.every);
 	}
 
 	async read(): Promise<string> {
@@ -115,10 +117,10 @@ async function readLogTail(file: string): Promise<string> {
 	}
 }
 
-/** The transcript of the current monitoring attempt. */
+/** The transcript of the current monitoring attempt; the detector's own log has every line at once. */
 export class DetectorLog extends BoundedLog {
 	constructor(directory: string) {
-		super(path.join(directory, 'logs', 'application.log'));
+		super(path.join(directory, 'logs', 'application.log'), 60_000);
 	}
 
 	async resume(): Promise<void> {

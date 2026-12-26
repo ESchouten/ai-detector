@@ -16,7 +16,7 @@ from pathlib import Path
 from unittest.mock import patch
 
 from fixtures.keys import PRIVATE_KEY, PUBLIC_KEY
-from package import macos_bundle
+from package import PackageInputs, macos_bundle
 from sign_macos import sign_app
 from update_channels import merge_macos
 from updates import (
@@ -54,13 +54,19 @@ class SparkleTest(unittest.TestCase):
             library = os.urandom(1024 * 1024)
             for version, build in zip((previous, current), builds, strict=True):
                 payload = macos_bundle(
+                    PackageInputs(
+                        detector=launcher,
+                        web=launcher,
+                        output=root,
+                        platform="macos-arm64",
+                        version=version,
+                        mac_launcher=launcher,
+                        sparkle=sdk,
+                        update_feed="https://example.test/updates",
+                        sparkle_public_key=PUBLIC_KEY,
+                        build_version=build,
+                    ),
                     root / version,
-                    launcher,
-                    version,
-                    sdk,
-                    "https://example.test/updates",
-                    PUBLIC_KEY,
-                    build_version=build,
                 )
                 (payload.parent / "Resources/library.bin").write_bytes(library)
                 (payload.parent / "Resources/web.txt").write_text(version)

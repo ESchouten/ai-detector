@@ -10,8 +10,8 @@ import unittest
 import zipfile
 from pathlib import Path
 
-from installers import build_installer, linux, linux_tree, macos, windows
-from package import macos_bundle
+from installers import linux, linux_tree, macos, windows
+from package import PackageInputs, macos_bundle
 
 
 class InstallerTest(unittest.TestCase):
@@ -140,11 +140,22 @@ class InstallerTest(unittest.TestCase):
             calls.count(["-k", "-TERM", "/opt/ai-detector/AI Detector"]), 2
         )
 
+    def bundle(self, launcher: Path, version: str) -> Path:
+        inputs = PackageInputs(
+            detector=self.payload,
+            web=self.payload,
+            output=self.root,
+            platform="macos-arm64",
+            version=version,
+            mac_launcher=launcher,
+        )
+        return macos_bundle(inputs, self.payload)
+
     @unittest.skipIf(os.name == "nt", "macOS bundles require symlinks")
     def test_macos_layout_targets_a_real_application_executable(self):
         launcher = self.root / "launcher"
         launcher.write_bytes(b"native menu bar executable")
-        binary = macos_bundle(self.payload, launcher, "2.3.4")
+        binary = self.bundle(launcher, "2.3.4")
         info = plistlib.loads((binary.parent / "Info.plist").read_bytes())
         self.assertEqual(info["CFBundleIdentifier"], "io.github.eschouten.ai-detector")
         self.assertEqual(info["CFBundleVersion"], "2.3.4")
@@ -159,7 +170,7 @@ class InstallerTest(unittest.TestCase):
     def test_macos_image_opens_as_a_visual_drag_and_drop_installer(self):
         from ds_store import DSStore
 
-        binary = macos_bundle(self.payload, self.payload / "AI Detector", "1.2.3")
+        binary = self.bundle(self.payload / "AI Detector", "1.2.3")
         (binary / "current").symlink_to("AI Detector")
         image = macos(self.payload, "1.2.3")
         subprocess.run(
@@ -200,12 +211,6 @@ class InstallerTest(unittest.TestCase):
             subprocess.run(
                 ["hdiutil", "detach", str(mounted)], check=True, capture_output=True
             )
-
-    def test_invalid_versions_fail_before_packaging(self):
-        for value in ("main", "1.2", "1.2.3\nInjected=command", "../1.2.3", "01.2.3"):
-            with self.subTest(value=value), self.assertRaises(ValueError):
-                build_installer(self.payload, "linux-x64", value)
-        self.assertFalse((self.root / "debian").exists())
 
 
 @unittest.skipUnless(

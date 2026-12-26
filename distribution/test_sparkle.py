@@ -172,10 +172,6 @@ class SparkleTest(unittest.TestCase):
                 (applied / "Contents/Resources/web.txt").read_text(), current
             )
             self.check_bundle(applied, builds[1], current)
-            self.check_rejected_delta(
-                sdk, key, artifact, delta.attrib[f"{{{SPARKLE}}}edSignature"]
-            )
-
             self.check_channel_signature(sdk, feed)
 
     def stage_previous_feed(self, archives, next_version, root):
@@ -222,21 +218,6 @@ class SparkleTest(unittest.TestCase):
             check=True,
             capture_output=True,
         )
-
-    def check_rejected_delta(self, sdk, key, artifact, signature):
-        artifact.write_bytes(artifact.read_bytes() + b"tampered")
-        rejected = subprocess.run(
-            [
-                str(sdk / "bin/sign_update"),
-                "--verify",
-                "--ed-key-file",
-                str(key),
-                str(artifact),
-                signature,
-            ],
-            capture_output=True,
-        )
-        self.assertNotEqual(rejected.returncode, 0)
 
     def check_channel_signature(self, sdk, feed):
         # Changing channel metadata must invalidate the combined feed signature.

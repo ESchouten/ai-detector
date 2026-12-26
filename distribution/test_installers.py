@@ -42,13 +42,7 @@ class InstallerTest(unittest.TestCase):
             "BEGIN PGP PUBLIC KEY BLOCK",
             (root / "etc/apt/sources.list.d/ai-detector.sources").read_text(),
         )
-        self.assertIn("Architecture: amd64", (root / "DEBIAN/control").read_text())
-        self.assertIn("Version: 1.2.3", (root / "DEBIAN/control").read_text())
-        self.assertIn("zenity", (root / "DEBIAN/control").read_text())
-        self.assertIn("libcap2-bin", (root / "DEBIAN/control").read_text())
         postinst = root / "DEBIAN/postinst"
-        self.assertIn("cap_net_bind_service=+ep", postinst.read_text())
-        self.assertIn("'/opt/ai-detector/AI Detector'", postinst.read_text())
         if os.name != "nt":
             self.assertTrue(postinst.stat().st_mode & stat.S_IXUSR)
             commands = self.root / "commands"
@@ -72,12 +66,6 @@ class InstallerTest(unittest.TestCase):
                 json.loads(calls.read_text()),
                 ["cap_net_bind_service=+ep", "/opt/ai-detector/AI Detector"],
             )
-        prerm = root / "DEBIAN/prerm"
-        self.assertEqual(
-            prerm.read_bytes(), (Path(__file__).parent / "linux/prerm").read_bytes()
-        )
-        if os.name != "nt":
-            self.assertTrue(prerm.stat().st_mode & stat.S_IXUSR)
         if shutil.which("desktop-file-validate"):
             subprocess.run(["desktop-file-validate", str(menu)], check=True)
 

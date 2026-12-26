@@ -50,6 +50,8 @@ export class ManagedDetector {
 	private child: ChildProcessWithoutNullStreams | null = null;
 	private stoppingChild = false;
 	private finished: Promise<number | null> = Promise.resolve(0);
+	/** What is installed while the detector runs. */
+	private installing: Promise<void> | undefined;
 	private readonly enqueue = serialQueue();
 	private startup = new AbortController();
 	private restartDelay = INITIAL_RESTART_DELAY_MS;
@@ -68,7 +70,8 @@ export class ManagedDetector {
 		this.log = new DetectorLog(options.dataDirectory);
 		this.notes = path.join(options.dataDirectory, 'app.json');
 		this.preparation = new DetectorPreparation(options, this.log, (message) => {
-			this.state.message = message;
+			// What is installed while the detector runs is only told in the log.
+			if (this.state.phase === 'checking') this.state.message = message;
 		});
 		this.state = {
 			phase: 'stopped',
@@ -185,6 +188,7 @@ export class ManagedDetector {
 			await setMonitoringEnabled(this.notes, true);
 			signal.throwIfAborted();
 			this.launch(config, command, signal);
+			this.install(command, signal);
 		} catch (error) {
 			if (signal.aborted) {
 				this.state.phase = 'stopped';
@@ -194,6 +198,21 @@ export class ManagedDetector {
 				if (this.enabled) this.scheduleRestart(signal);
 			}
 		}
+	}
+
+	/** One at a time: a restart for other settings leaves it running, a pause ends it. */
+	private install({ later }: DetectorCommand, signal: AbortSignal): void {
+		if (!later || this.installing) return;
+		this.installing = later()
+			.then((faster) => {
+				if (!faster) return;
+				void this.enqueue(() =>
+					this.restartChild(signal, /* @wc-ignore */ 'Faster detection is installed')
+				).catch((error) => this.fail(error));
+			})
+			// It rejects only when a pause ends it.
+			.catch(() => {})
+			.finally(() => (this.installing = undefined));
 	}
 
 	private async settings(): Promise<Config> {
@@ -364,6 +383,7 @@ export class ManagedDetector {
 			} finally {
 				try {
 					await this.stopChild();
+					await this.installing;
 				} finally {
 					await this.log.flush();
 				}

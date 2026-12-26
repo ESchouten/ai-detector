@@ -42,6 +42,9 @@ class InstallerTest(unittest.TestCase):
             "BEGIN PGP PUBLIC KEY BLOCK",
             (root / "etc/apt/sources.list.d/ai-detector.sources").read_text(),
         )
+        preview = self.root / "preview" / "application"
+        shutil.copytree(self.payload, preview)
+        self.assertFalse((linux_tree(preview, "0.0.12") / "etc/apt").exists())
         postinst = root / "DEBIAN/postinst"
         if os.name != "nt":
             self.assertTrue(postinst.stat().st_mode & stat.S_IXUSR)
@@ -156,7 +159,7 @@ class InstallerTest(unittest.TestCase):
             "sys.exit(0 if state.exists() else 1)\n"
         )
         fuser.chmod(0o755)
-        for action in ("remove", "upgrade"):
+        for action in ("remove", "upgrade", "failed-upgrade"):
             with self.subTest(action=action):
                 state.touch()
                 subprocess.run(
@@ -173,7 +176,7 @@ class InstallerTest(unittest.TestCase):
                 self.assertFalse(state.exists())
         calls = [json.loads(line) for line in log.read_text().splitlines()]
         self.assertEqual(
-            calls.count(["-k", "-TERM", "/opt/ai-detector/AI Detector"]), 2
+            calls.count(["-k", "-TERM", "/opt/ai-detector/AI Detector"]), 3
         )
 
     def bundle(self, launcher: Path, version: str) -> Path:

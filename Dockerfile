@@ -99,19 +99,17 @@ ARG REF_NAME=main
 RUN printf 'TYPE = "cuda"\nREF_NAME = "%s"\n' "$REF_NAME" > src/aidetector/version.py \
     && uv pip install --system --break-system-packages --no-deps . \
     # On a Jetson the detector also builds TensorRT engines, before monitoring starts.
-    && if [ "$TARGETARCH" = "arm64" ]; then \
-        printf '#!/bin/sh\nexec aidetector --prefer-tensorrt "$@"\n' > /app/aidetector && chmod +x /app/aidetector; \
-    else \
-        ln -s "$(command -v aidetector)" /app/aidetector; \
-    fi
+    && if [ "$TARGETARCH" = "arm64" ]; then options='--prefer-tensorrt '; fi \
+    # Its many threads otherwise each keep memory of their own that they no longer use. Set
+    # here, as the C library takes this from a program that may listen on port 80, like Node.
+    && printf '#!/bin/sh\nexec env MALLOC_ARENA_MAX=2 aidetector %s"$@"\n' "${options:-}" > /app/aidetector \
+    && chmod +x /app/aidetector
 
 # The web application, which starts the detector and keeps it running.
 COPY --from=web --chown=nonroot:nonroot /app/web/build /app/build
 COPY --from=web --chown=nonroot:nonroot /app/web/package.json /app/web/node-server.mjs /app/
 COPY --from=web --chown=nonroot:nonroot /app/web/node_modules /app/node_modules
 
-# The detector's many threads otherwise each keep memory of their own that they no longer use.
-ENV MALLOC_ARENA_MAX=2
 # Cap PyTorch allocator fragmentation on 8 GB Jetsons.
 ENV PYTORCH_CUDA_ALLOC_CONF=max_split_size_mb:64
 ENV NODE_ENV=production

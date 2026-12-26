@@ -357,7 +357,7 @@ def parse_arguments(argv: list[str] | None = None):
     web.add_argument(
         "--channel",
         choices=["stable", "preview"],
-        default="stable",
+        default="preview",
         help="A preview keeps the presets it was built with",
     )
     parser = argparse.ArgumentParser(description=__doc__)

@@ -40,7 +40,6 @@ from aidetector.application.ports import (
     PublishObservation,
     ReportStatus,
     StatusEvent,
-    ignore_observation,
     ignore_status,
 )
 from aidetector.configuration.detectors import DetectorConfig, YoloConfig
@@ -166,8 +165,6 @@ def _publisher(
 ) -> PublishObservation:
     """Live pictures for viewers, and every track for recognising individuals."""
     show = view.observer(detector, interval, following) if view is not None else None
-    if following is None and show is None:
-        return ignore_observation
 
     def publish(camera: str, observation: Observation, original: Pixels | None) -> None:
         if following is not None:
@@ -178,31 +175,35 @@ def _publisher(
     return publish
 
 
+def _without_dino(error: Exception) -> None:
+    logger.warning(
+        "DINO could not start (%s: %s). Continuing with the configured detection rules.",
+        type(error).__name__,
+        error,
+    )
+
+
 def _resolve_dino_paths(
     config: Config,
     config_directory: Path,
     model_cache: Path,
     report_status: ReportStatus,
-) -> dict[tuple[str, int], str | None]:
-    """Resolve local check model files before opening or preparing engines."""
-    resolved: dict[tuple[str, int], str | None] = {}
-    for settings in config.detectors.values():
-        if settings.dino is None:
-            continue
-        key = (settings.dino.model, settings.dino.size)
-        if key in resolved:
-            continue
+) -> dict[tuple[str, int], str]:
+    """Resolve local check model files before opening or preparing engines. One
+    that is not there is left out."""
+    wanted = dict.fromkeys(
+        (settings.dino.model, settings.dino.size)
+        for settings in config.detectors.values()
+        if settings.dino is not None
+    )
+    resolved: dict[tuple[str, int], str] = {}
+    for model, size in wanted:
         try:
-            resolved[key] = resolve_model_path(
-                settings.dino.model, config_directory, model_cache, report_status
+            resolved[model, size] = resolve_model_path(
+                model, config_directory, model_cache, report_status
             )
         except (OSError, ValueError, RuntimeError) as error:
-            logger.warning(
-                "DINO could not start (%s: %s). Continuing with the configured detection rules.",
-                type(error).__name__,
-                error,
-            )
-            resolved[key] = None
+            _without_dino(error)
     return resolved
 
 
@@ -232,28 +233,32 @@ def _open_embedding(
     return EmbeddingModel(path, key, size, processor=True)
 
 
-def _open_likeness(
+def _open_shared(
     runtime: Runtime,
     embeddings: Embeddings,
     resources: ExitStack,
     report_status: ReportStatus,
+    max_batch: int,
     path: str,
     size: int | None,
 ) -> EmbeddingModel:
-    """Shared likeness model (deduplicated by resolved file and size)."""
-    cache_key = (path, size)
-    cached = embeddings.get(cache_key)
-    if cached is not None:
-        return cached
-    model = _open_embedding(
-        runtime, resources, report_status, path, size, 1, accelerator=False
-    )
-    embeddings[cache_key] = model
+    """Open a model once for all that use it, by its resolved file and size."""
+    model = embeddings.get((path, size))
+    if model is None:
+        model = embeddings[path, size] = _open_embedding(
+            runtime,
+            resources,
+            report_status,
+            path,
+            size,
+            max_batch,
+            accelerator=False,
+        )
     return model
 
 
 def _open_dino_models(
-    dino_paths: Mapping[tuple[str, int], str | None],
+    dino_paths: Mapping[tuple[str, int], str],
     runtime: Runtime,
     embeddings: Embeddings,
     resources: ExitStack,
@@ -263,27 +268,12 @@ def _open_dino_models(
     does not open."""
     opened: Embeddings = {}
     for (spec, size), path in dino_paths.items():
-        if path is None:
-            opened[spec, size] = None
-            continue
-        cache_key = (path, size)
-        if cache_key in embeddings:
-            opened[spec, size] = embeddings[cache_key]
-            continue
         try:
-            model = _open_embedding(
-                runtime, resources, report_status, path, size, 4, accelerator=False
+            opened[spec, size] = _open_shared(
+                runtime, embeddings, resources, report_status, 4, path, size
             )
-            embeddings[cache_key] = model
-            opened[spec, size] = model
         except (OSError, ValueError, RuntimeError) as error:
-            logger.warning(
-                "DINO could not start (%s: %s). Continuing with the configured detection rules.",
-                type(error).__name__,
-                error,
-            )
-            embeddings[cache_key] = None
-            opened[spec, size] = None
+            _without_dino(error)
     return opened
 
 
@@ -310,29 +300,9 @@ def _event_policy(settings: YoloConfig) -> PolicyOf:
     return policy
 
 
-def _open_recognising(
-    runtime: Runtime,
-    resources: ExitStack,
-    report_status: ReportStatus,
-    path: str,
-) -> EmbeddingModel:
-    """The model that recognises individuals: on TensorRT when prepared, else
-    in half precision on ONNX Runtime where the models that detect are too.
-    What it sees stays named after the original."""
-    return _open_embedding(
-        runtime,
-        resources,
-        report_status,
-        path,
-        None,
-        QUERY_PICTURES,
-        accelerator=True,
-    )
-
-
 def _onnx_engine_targets(
     individuals: Mapping[str, IdentityModels],
-    dino_paths: Mapping[tuple[str, int], str | None],
+    dino_paths: Mapping[tuple[str, int], str],
 ) -> list[tuple[str, int | None, int]]:
     targets: dict[tuple[str, int | None], int] = {}
     for one in individuals.values():
@@ -344,8 +314,7 @@ def _onnx_engine_targets(
             targets.get((one.likeness_path, one.likeness_size), 0), 1
         )
     for (_, size), path in dino_paths.items():
-        if path is not None:
-            targets[path, size] = max(targets.get((path, size), 0), 4)
+        targets[path, size] = max(targets.get((path, size), 0), 4)
     return [(path, size, batch) for (path, size), batch in targets.items()]
 
 
@@ -353,7 +322,7 @@ def _prepare_engines(
     config: Config,
     yolo: Mapping[str, YoloConfig],
     individuals: Mapping[str, IdentityModels],
-    dino_paths: Mapping[tuple[str, int], str | None],
+    dino_paths: Mapping[tuple[str, int], str],
     runtime: Runtime,
     report_status: ReportStatus,
 ) -> set[str]:
@@ -407,7 +376,7 @@ def _verification(
     if settings.dino is not None:
         dino = DinoValidator(
             settings.dino,
-            embeddings[settings.dino.model, settings.dino.size],
+            embeddings.get((settings.dino.model, settings.dino.size)),
             data_directory / "detections",
             settings.exporters.disk,
             labels,
@@ -605,8 +574,18 @@ def run_application(
             individuals,
             config,
             data_directory,
-            partial(_open_recognising, runtime, resources, report_status),
-            partial(_open_likeness, runtime, embeddings, resources, report_status),
+            # What the model sees stays named after its original file, also in
+            # half precision.
+            partial(
+                _open_embedding,
+                runtime,
+                resources,
+                report_status,
+                size=None,
+                max_batch=QUERY_PICTURES,
+                accelerator=True,
+            ),
+            partial(_open_shared, runtime, embeddings, resources, report_status, 1),
             _finder_opener(runtime, report_status),
             outside,
             resources,

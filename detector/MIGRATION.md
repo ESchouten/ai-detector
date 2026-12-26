@@ -53,7 +53,7 @@ A camera's ID is what its recordings are kept under. Those of version 1.0 carry 
 
 ## Calving Catcher and the raised tail
 
-Calving Catcher now looks for a raised tail too, once **Raised tail** is switched on in the detector's settings, so the separate preset for it is gone. A detector made from that preset goes on with the settings it has, but gets no newer model: switch **Raised tail** on in Calving Catcher and remove it.
+Calving Catcher now looks for a raised tail too, once **Raised tail** is switched on in the detector's settings, so the separate preset for it is gone. A detector made from that preset goes on with the settings it has, but gets no newer model. To replace it, add a second Calving Catcher with only **Raised tail** on. In one detector with the signs of a birth, a raised tail rings the same phone alarm.
 
 ## AI services
 

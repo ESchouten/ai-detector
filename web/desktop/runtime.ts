@@ -22,7 +22,7 @@ export async function startDesktop(initialize: () => Promise<Handler>): Promise<
 		: [...new Set([instance.savedPort() ?? 80, ...DASHBOARD_PORTS])];
 	const host = process.env.HOST || '0.0.0.0';
 	if (process.argv.includes('--quit'))
-		process.exit((await instance.existing(ports[0], true)) ? 0 : 1);
+		process.exit((await instance.existing(undefined, true)) ? 0 : 1);
 	let handler: Handler | undefined;
 	let closeHost: (() => void) | undefined;
 	let closeDiscovery: (() => Promise<void>) | undefined;

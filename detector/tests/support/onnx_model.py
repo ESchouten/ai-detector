@@ -10,6 +10,15 @@ MASKS = 32
 PROTOTYPES = 16
 
 
+def _save(graph, path, metadata):
+    model = helper.make_model(
+        graph, opset_imports=[helper.make_opsetid("", 13)], ir_version=9
+    )
+    helper.set_model_props(model, metadata)
+    onnx.checker.check_model(model)
+    onnx.save(model, path)
+
+
 def write_detection_model(path, box=(10, 10, 40, 50), segment=False, *, detail=None):
     """A real, tiny ONNX graph with Ultralytics' exported detection contract.
 
@@ -64,11 +73,9 @@ def write_detection_model(path, box=(10, 10, 40, 50), segment=False, *, detail=N
         outputs,
         initializer=initializers,
     )
-    model = helper.make_model(
-        graph, opset_imports=[helper.make_opsetid("", 13)], ir_version=9
-    )
-    helper.set_model_props(
-        model,
+    _save(
+        graph,
+        path,
         {
             "task": "segment" if segment else "detect",
             "stride": "32",
@@ -79,8 +86,6 @@ def write_detection_model(path, box=(10, 10, 40, 50), segment=False, *, detail=N
             "args": "{'dynamic': True}",
         },
     )
-    onnx.checker.check_model(model)
-    onnx.save(model, path)
 
 
 def write_embedding_model(path, size=32, metadata=None):
@@ -119,13 +124,7 @@ def write_embedding_model(path, size=32, metadata=None):
         if size is None
         else [],
     )
-    model = helper.make_model(
-        graph, opset_imports=[helper.make_opsetid("", 13)], ir_version=9
-    )
-    if metadata:
-        helper.set_model_props(model, metadata)
-    onnx.checker.check_model(model)
-    onnx.save(model, path)
+    _save(graph, path, metadata or {})
 
 
 def write_event_model(
@@ -160,16 +159,12 @@ def write_event_model(
             numpy_helper.from_array(np.array(scale, np.float32), "scale"),
         ],
     )
-    model = helper.make_model(
-        graph, opset_imports=[helper.make_opsetid("", 13)], ir_version=9
-    )
-    helper.set_model_props(
-        model,
+    _save(
+        graph,
+        path,
         {"names": json.dumps(names), "mean": "0,0,0", "std": "1,1,1"}
         | {key: str(value) for key, value in metadata.items()},
     )
-    onnx.checker.check_model(model)
-    onnx.save(model, path)
 
 
 def light_words(image):
@@ -212,11 +207,6 @@ def write_reader_model(directory, number="5359", characters="ab0123456789"):
             numpy_helper.from_array(np.array([0], np.int64), "first"),
         ],
     )
-    model = helper.make_model(
-        graph, opset_imports=[helper.make_opsetid("", 13)], ir_version=9
-    )
-    helper.set_model_props(model, {"character": "\n".join(characters)})
-    onnx.checker.check_model(model)
     path = directory / "reader.onnx"
-    onnx.save(model, path)
+    _save(graph, path, {"character": "\n".join(characters)})
     return str(path)

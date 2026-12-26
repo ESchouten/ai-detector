@@ -2,9 +2,4 @@
 
 from threading import Event
 
-
-def stalled() -> None:
-    pass
-
-
 Event().wait()

@@ -131,6 +131,11 @@ def build_detector(args) -> Path:
         )
     artifact = "aidetector.app" if args.platform == "macos-arm64" else "aidetector"
     destination = ROOT / "detector/dist" / artifact
+    if args.platform == "linux-x64":
+        # PyTorch's package for Linux also holds the programs that test it.
+        torch = destination / "_internal/torch"
+        for program in [*torch.glob("test/*"), *torch.glob("bin/*[Tt]est*")]:
+            program.unlink()
     if args.platform == "windows-x64":
         stage_nvidia_runtime(ROOT, destination / "nvidia-runtime", args.ref)
     return destination

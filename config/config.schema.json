@@ -948,6 +948,36 @@
       "title": "IdentityPresetConfig",
       "type": "object"
     },
+    "IndividualCooldownConfig": {
+      "additionalProperties": false,
+      "description": "How long nobody is alerted again of a step of an individual whose name is\nknown. Its recordings go on.",
+      "properties": {
+        "seconds": {
+          "default": 86400,
+          "exclusiveMinimum": 0,
+          "title": "Seconds",
+          "type": "number"
+        },
+        "steps": {
+          "description": "The classes that say the same of an individual, step by step, such as a water bag and the legs of a calf. A class in no step alerts as it does for one that has no name.",
+          "items": {
+            "items": {
+              "minLength": 1,
+              "pattern": "\\S",
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "title": "Steps",
+          "type": "array"
+        }
+      },
+      "required": [
+        "steps"
+      ],
+      "title": "IndividualCooldownConfig",
+      "type": "object"
+    },
     "IndividualsConfig": {
       "additionalProperties": false,
       "description": "Follow individuals of tracked classes and say who each is, in every detector.",
@@ -2023,6 +2053,17 @@
           ],
           "default": 0,
           "title": "Cooldown"
+        },
+        "individual_cooldown": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/IndividualCooldownConfig"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
         },
         "include_trailing_time": {
           "default": 1,

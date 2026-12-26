@@ -1,6 +1,7 @@
 from __future__ import annotations
 
-from collections.abc import Callable, Mapping
+from collections import Counter
+from collections.abc import Callable, Collection, Mapping, Sequence
 from dataclasses import dataclass, replace
 from datetime import datetime
 
@@ -11,8 +12,10 @@ from aidetector.domain.models import (
     DinoSample,
     EventResult,
     Observation,
+    Place,
     ValidationResult,
     ValidationStatus,
+    whose,
 )
 
 ConfidenceThreshold = float | dict[str, float]
@@ -181,3 +184,95 @@ class Cooldown:
         # Decide against the old cooldowns before updating any class in this event.
         for name, observation in best.items():
             self._last_accepted[event.camera, name] = observation.date
+
+
+type News = tuple[str, str, int]
+"""An individual's kind and name, and which of the steps it is in."""
+
+
+class Told:
+    """What a destination was told of the individuals that have a name, so that
+    it hears of each step of each one once in so many seconds. `steps` are the
+    classes that say the same, such as a water bag and the legs of a calf.
+
+    What was not surely told before is news: a sign of somebody without a name,
+    of nobody or of one of several, and a class in no step.
+    """
+
+    def __init__(
+        self, seconds: float, steps: Sequence[Collection[str]], policy: PolicyOf
+    ):
+        self.seconds = seconds
+        self.policy = policy
+        self._steps = {name: step for step, names in enumerate(steps) for name in names}
+        self._last: dict[News, datetime] = {}
+
+    def knows(self, result: EventResult) -> bool:
+        """Whether an event only repeats what was told: its news is in fewer
+        pictures than an event needs."""
+
+        def repeats(date: datetime, sign: set[News]) -> bool:
+            return bool(sign) and all(self._lately(news, date) for news in sign)
+
+        labels = {
+            name for seen in result.event.observations for name in seen.confidence
+        }
+        if not labels:
+            return False
+        return sum(
+            not signs or not all(repeats(date, sign) for sign in signs)
+            for date, signs in self._pictures(result)
+        ) < min(self.policy(name).min_frames for name in labels)
+
+    def tell(self, result: EventResult) -> None:
+        """Take note of an event that was delivered: of what at least half of its
+        pictures showed of one individual."""
+        pictures = self._pictures(result)
+        shown = Counter(
+            news
+            for _, signs in pictures
+            for news in {news for sign in signs if len(sign) == 1 for news in sign}
+        )
+        end = result.event.end
+        for news, times in shown.items():
+            if 2 * times >= len(pictures) and not self._lately(news, end):
+                self._last[news] = end
+
+    def _lately(self, news: News, date: datetime) -> bool:
+        last = self._last.get(news)
+        return last is not None and 0 <= (date - last).total_seconds() < self.seconds
+
+    def _pictures(self, result: EventResult) -> list[tuple[datetime, list[set[News]]]]:
+        """When each scored picture was taken, and what each box in it says of
+        whom."""
+        # One that the tracker gave another number is still the same.
+        seen: dict[tuple[str, str | None, int], list[tuple[datetime, Place]]] = {}
+        for one in result.individuals:
+            who = one.kind, one.name, 0 if one.name else one.track_id
+            seen.setdefault(who, []).extend(one.places)
+        image = result.event.best.image
+
+        def signs(picture: Observation) -> list[set[News]]:
+            if image is None:
+                return []
+            # Where each was at the nearest moment that it was seen: a tracker
+            # loses one that lies down now and then.
+            places = {
+                who: min(where, key=lambda place: abs(place[0] - picture.date))[1]
+                for who, where in seen.items()
+                if where
+            }
+            return [
+                {
+                    (kind, name, self._steps[box.label])
+                    for kind, name, _ in whose(box.within(image), places)
+                    if name is not None and box.label in self._steps
+                }
+                for box in picture.boxes
+            ]
+
+        return [
+            (picture.date, signs(picture))
+            for picture in result.event.observations
+            if picture.confidence
+        ]

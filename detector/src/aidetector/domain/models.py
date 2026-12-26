@@ -44,6 +44,11 @@ class BoundingBox:
             max(box.y2 for box in boxes),
         )
 
+    def within(self, image: Pixels) -> Place:
+        """Where it is in its picture, or in another of the same size."""
+        height, width = image.shape[:2]
+        return self.x1 / width, self.y1 / height, self.x2 / width, self.y2 / height
+
 
 Point = tuple[float, float]
 
@@ -78,6 +83,39 @@ def place_at(places: Sequence[tuple[datetime, Place]], date: datetime) -> Place 
         start[2] + (end[2] - start[2]) * share,
         start[3] + (end[3] - start[3]) * share,
     )
+
+
+# How much of a box lies inside another one that it is in, and how large at most
+# something is that is on an individual, such as the legs of a calf on the cow
+# that they come out of: on ten signs of six calvings up to 0.17 of her box.
+INSIDE = 0.5
+SMALL = 1 / 3
+
+
+def whose[One](box: Place, places: Mapping[One, Place]) -> list[One]:
+    """Those that a box of an event is about, by where everyone is: who is
+    inside it, and whom it is on when it is small. Something small that lies on
+    more than one is nobody's: it does not say which."""
+
+    def size(place: Place) -> float:
+        return (place[2] - place[0]) * (place[3] - place[1])
+
+    def shared(place: Place) -> float:
+        width = min(place[2], box[2]) - max(place[0], box[0])
+        height = min(place[3], box[3]) - max(place[1], box[1])
+        return max(width, 0.0) * max(height, 0.0)
+
+    inside = [
+        one
+        for one, place in places.items()
+        if 0 < size(place) and shared(place) >= INSIDE * size(place)
+    ]
+    under = [
+        one
+        for one, place in places.items()
+        if 0 < size(box) <= SMALL * size(place) and shared(place) >= INSIDE * size(box)
+    ]
+    return inside + (under if len(under) == 1 else [])
 
 
 def inside(area: Area, x: float, y: float) -> bool:

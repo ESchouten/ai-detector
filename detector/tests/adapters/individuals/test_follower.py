@@ -276,6 +276,20 @@ def test_an_event_names_the_tracks_in_its_boxes(tmp_path):
     assert follower.identity("street", 1) is None
 
 
+def test_an_event_of_a_small_sign_names_the_cow_that_it_is_on(tmp_path):
+    follower = follower_of(register_of(tmp_path))
+    watch(follower, 6, [*EVERYONE, (5, "412", (60, 30, 130, 100))])
+
+    def named(*box):
+        individuals = follower.identify(mounting(range(2, 5), box))
+        return [individual.track_id for individual in individuals]
+
+    # At the end of the second cow, on the first and the fifth, and beside them.
+    assert named(140, 90, 150, 104) == [2]
+    assert named(65, 80, 75, 95) == []
+    assert named(5, 180, 15, 195) == []
+
+
 def test_a_long_event_names_a_track_that_was_inside_for_a_part_of_it(tmp_path):
     follower = follower_of(register_of(tmp_path))
     # The tracker follows the first cow under a new number after 4 seconds; the

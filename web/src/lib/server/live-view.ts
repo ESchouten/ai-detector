@@ -76,6 +76,9 @@ export class LiveView {
 	}
 }
 
+/** Why a connection of its own to a camera ends when the detector takes the camera. */
+export const TAKEN = 'taken';
+
 /** How long a camera's first and next picture are waited for, as its own connection does. */
 const FIRST_PICTURE_MS = 20_000;
 const NEXT_PICTURE_MS = 8000;
@@ -140,7 +143,7 @@ export function createLiveStream(
 		for (const { id, source } of pictures) {
 			const own = connections.get(id);
 			if (view.gives(id)) {
-				own?.abort();
+				own?.abort(TAKEN);
 				connections.delete(id);
 				expect(id, FIRST_PICTURE_MS);
 			} else if (!own) {

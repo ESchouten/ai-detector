@@ -29,6 +29,11 @@
 	// Reviews and deletions made in the viewer show at once; the next refresh confirms them.
 	let reviewed = $state<Record<string, Detection>>({});
 	let removed = $state<string[]>([]);
+	$effect(() => {
+		void history;
+		reviewed = {};
+		removed = [];
+	});
 	const shown = (detections: Detection[]) =>
 		detections
 			.filter((detection) => !removed.includes(detectionKey(detection)))

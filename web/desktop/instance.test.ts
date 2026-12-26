@@ -124,7 +124,8 @@ for (const success of [true, false]) {
 		});
 		const [message] = await once(child, 'message');
 		const instance = new DesktopInstance(directory);
-		assert.equal(await instance.existing(message.port, true), success);
+		// The menu's Quit does not know the port when app.json cannot be read.
+		assert.equal(await instance.existing(undefined, true), success);
 		// Asked of the system: Node may hear of the exit a moment later.
 		assert.throws(
 			() => process.kill(child.pid!, 0),

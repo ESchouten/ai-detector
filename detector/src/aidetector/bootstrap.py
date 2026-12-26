@@ -2,6 +2,7 @@
 
 import gc
 import logging
+import sys
 from collections.abc import Callable, Mapping
 from concurrent.futures import ThreadPoolExecutor
 from contextlib import AbstractContextManager, ExitStack
@@ -121,6 +122,12 @@ def build_destinations(
     detector = config.detectors[name]
     exporters = detector.exporters
     destinations: list[Destination] = []
+    # First, because every second counts and it needs no video.
+    if exporters.alarm and config.alarm is not None:
+        alarm = phone_alarm(config.alarm.topic, detector.name or name)
+        destinations.append(
+            Destination("alarm", WebhookExporter(alarm, media), ExportPolicy())
+        )
     for index, settings in enumerate(exporters.disk):
         destinations.append(
             Destination(
@@ -141,11 +148,6 @@ def build_destinations(
                 TelegramExporter(settings, recipient, media, wording, detector.facts),
                 ExportPolicy(settings.confidence, settings.export_rejected),
             )
-        )
-    if exporters.alarm and config.alarm is not None:
-        alarm = phone_alarm(config.alarm.topic, detector.name or name)
-        destinations.append(
-            Destination("alarm", WebhookExporter(alarm, media), ExportPolicy())
         )
     for index, settings in enumerate(exporters.webhook):
         destinations.append(
@@ -587,6 +589,11 @@ def run_application(
             )
         )
         embeddings: Embeddings = {}
+        # Before what follows individuals: one model for both takes as many pictures
+        # at a time as the check gives it.
+        dino_models = _open_dino_models(
+            dino_paths, runtime, embeddings, resources, report_status
+        )
         following = open_following(
             individuals,
             config,
@@ -607,9 +614,6 @@ def run_application(
             outside,
             resources,
         )
-        dino_models = _open_dino_models(
-            dino_paths, runtime, embeddings, resources, report_status
-        )
         streams = StreamPool(report_status, view)
         run = _Run(
             config,
@@ -628,11 +632,9 @@ def run_application(
         )
         workers = tuple(_open_worker(run, name) for name in config.detectors)
         gc.collect()
-        if runtime.checkpoints == "torch":
-            import torch
-
-            if torch.cuda.is_available():
-                torch.cuda.empty_cache()
+        torch = sys.modules.get("torch")
+        if torch is not None and torch.cuda.is_available():
+            torch.cuda.empty_cache()
         if view is not None:
             view.give(streams.cameras)
         resources.enter_context(streams.open())

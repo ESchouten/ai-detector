@@ -70,7 +70,7 @@ All options are in [`config.schema.json`](../config/config.schema.json), and the
 | `detectors.<id>.kind` | none | The kind of [individual](#individuals) a detector is about, such as `cow`: its recordings and webhooks say so |
 | `detectors.<id>.facts` | `[]` | What a message on Telegram tells of an individual, and of each that a doubtful one resembles, in this order, such as `inseminated`: IDs of the system that the application is connected to. What that system does not know is left out |
 | `detection.interval` | `0` | Minimum seconds between sampled frames; files use media time and are not paced |
-| `detection.frame_retention` | `15` | Frames kept per live source for each evaluation: the latest is evaluated, earlier ones give context. With an interval, frames between samples are kept evenly spread, so event videos stay smooth |
+| `detection.frame_retention` | `15` | Frames kept per live source for each evaluation: the latest is evaluated, earlier ones give context. With an interval, or when an evaluation takes long, frames in between are kept evenly spread, so event videos stay smooth |
 | `detection.frames_width` | `1280` | Maximum input width; aspect ratio is kept and smaller frames are not upscaled |
 
 - Detectors that watch the **same live camera** share its connection and its decoded frames. Each keeps its own sampling, frame size, tracking and event rules.
@@ -80,7 +80,7 @@ All options are in [`config.schema.json`](../config/config.schema.json), and the
 
 | `yolo` setting | Default | Meaning |
 | --- | --- | --- |
-| `model` | required | Local `.pt`, `.onnx` or `.engine` file, stock Ultralytics weight name, or HTTP(S) model URL |
+| `model` | required | Local `.pt`, `.onnx` or `.engine` file (an engine only where TensorRT is installed: on a Jetson, or on Windows with a recent NVIDIA card), stock Ultralytics weight name, or HTTP(S) model URL |
 | `task` | `"detect"` | `"detect"` or `"segment"`; must match the model |
 | `confidence` | `0` | Minimum score, or a class map such as `{"person": 0.8}`; a map selects only those classes |
 | `imgsz` | `640` | Inference input size |

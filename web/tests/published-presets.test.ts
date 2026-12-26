@@ -1,12 +1,14 @@
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
-import { mkdir, writeFile } from 'node:fs/promises';
+import { mkdir, readdir, readFile, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import { test, type TestContext } from 'node:test';
 import { presetFromFile } from '../src/lib/server/configuration/preset-files.ts';
 import {
 	detectorModels,
+	downloadModels,
 	identityModels,
+	modelFolder,
 	modelsAvailable,
 	publishedPresets,
 	withPublished
@@ -128,4 +130,24 @@ test('cached URL models count as available offline without network probes', asyn
 	const asked = publish(t, {});
 	assert.equal(await modelsAvailable([model], signal(), directory), true);
 	assert.equal(asked.length, 0);
+});
+
+test('new models are downloaded once to where the detector looks, and nothing stays of half of one', async (t) => {
+	const directory = await temporaryDirectory(t, 'detector-new-models-');
+	const model = 'https://models.example.test/herd.onnx';
+	const broken = 'https://models.example.test/broken.onnx';
+	const half = new ReadableStream({
+		start: (body) => body.enqueue(new TextEncoder().encode('half')),
+		pull: (body) => body.error(new TypeError('terminated'))
+	});
+	const asked = publish(t, { [model]: new Response('weights'), [broken]: new Response(half) });
+	const download = (...models: string[]) => downloadModels(models, signal(), directory);
+	const kept = (model: string) => path.join(directory, 'models', modelFolder(model));
+	assert.equal(await download('yolo11n.pt', model), true);
+	assert.equal(await readFile(path.join(kept(model), 'herd.onnx'), 'utf8'), 'weights');
+	assert.equal(await download(model), true);
+	assert.equal(asked.length, 1);
+	assert.equal(await download(model, broken), false);
+	assert.deepEqual(await readdir(kept(broken)), []);
+	assert.equal(await download('https://models.example.test/gone.onnx'), false);
 });

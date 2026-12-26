@@ -168,8 +168,14 @@ class BuildTest(unittest.TestCase):
         (self.root / "detector/.python-version").write_text("3.12.14\n")
         args = build.parse_arguments(["detector"])
         args.platform = "linux-x64"
+        torch = self.root / "detector/dist/aidetector/_internal/torch"
+        for program in ("bin/torch_shm_manager", "bin/test_api", "test/basic"):
+            (torch / program).parent.mkdir(parents=True, exist_ok=True)
+            (torch / program).touch()
         with patch.object(build, "run") as run:
             result = build.build_detector(args)
+        programs = [path.name for path in torch.rglob("*") if path.is_file()]
+        self.assertEqual(programs, ["torch_shm_manager"])
         install, freeze = (call.args for call in run.call_args_list)
         self.assertEqual(install[install.index("--python") + 1], "3.12.14")
         self.assertEqual(install[install.index("--extra") + 1], "default")

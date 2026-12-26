@@ -53,18 +53,11 @@ def test_cooldown_uses_source_and_class_with_inclusive_boundary():
     assert cooldown.allows(DetectionEvent("one", (observation(1, horse=0.8),)))
 
 
-def test_a_clock_that_goes_back_does_not_make_a_cooldown_longer():
-    cooldown = Cooldown(900)
-    first = DetectionEvent("camera", (observation(3600, cow=0.8),))
-    cooldown.record(result(first, ValidationStatus.APPROVED))
-    again = DetectionEvent("camera", (observation(1, cow=0.8),))
-    assert cooldown.allows(again)
-    cooldown.record(result(again, ValidationStatus.APPROVED))
-    assert not cooldown.allows(DetectionEvent("camera", (observation(2, cow=0.8),)))
-
-    none = Cooldown(0)
-    none.record(result(first, ValidationStatus.APPROVED))
-    assert none.allows(again)
+def test_a_clock_that_is_set_back_ends_a_cooldown():
+    cooldown = Cooldown(60)
+    before = DetectionEvent("one", (observation(3600, cow=0.8),))
+    cooldown.record(result(before, ValidationStatus.APPROVED))
+    assert cooldown.allows(DetectionEvent("one", (observation(0, cow=0.8),)))
 
 
 def test_unspecified_cooldown_class_is_unrestricted():

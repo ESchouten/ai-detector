@@ -75,60 +75,61 @@
 									<span>{plural(identity.days, ['# day', '# days'])}</span>
 								</span>
 							</summary>
-							<ul class="flex flex-wrap gap-2 px-4 pb-4">
-								{#each identity.shown as sighting (sighting.id)}
-									<li class="relative size-24 overflow-hidden rounded-lg bg-media">
-										<SightingPicture {sighting} loading="lazy" />
-
-										<button
-											type="button"
-											disabled={saving}
-											aria-label={`Not ${identity.name}: remove the name from this picture`}
-											class="absolute top-1 right-1 flex size-7 items-center justify-center rounded-full bg-black/65 text-white outline-none hover:bg-black/80 focus-visible:ring-[3px] focus-visible:ring-ring/60"
-											onclick={() =>
-												change(() => unnameSightings({ kind, sightings: [sighting.id] }))}
-										>
-											<X class="size-4" aria-hidden="true" />
-										</button>
-									</li>
-								{/each}
-							</ul>
-
+							<!-- With hundreds of names, what is closed takes most of the page. -->
 							{#if open[identity.name]}
+								<ul class="flex flex-wrap gap-2 px-4 pb-4">
+									{#each identity.shown as sighting (sighting.id)}
+										<li class="relative size-24 overflow-hidden rounded-lg bg-media">
+											<SightingPicture {sighting} loading="lazy" />
+
+											<button
+												type="button"
+												disabled={saving}
+												aria-label={`Not ${identity.name}: remove the name from this picture`}
+												class="absolute top-1 right-1 flex size-7 items-center justify-center rounded-full bg-black/65 text-white outline-none hover:bg-black/80 focus-visible:ring-[3px] focus-visible:ring-ring/60"
+												onclick={() =>
+													change(() => unnameSightings({ kind, sightings: [sighting.id] }))}
+											>
+												<X class="size-4" aria-hidden="true" />
+											</button>
+										</li>
+									{/each}
+								</ul>
+
 								<IdentityFacts {kind} name={identity.name} />
-							{/if}
 
-							<div class="flex flex-wrap gap-2 px-4 pb-4">
-								<Button
-									variant="outline"
-									size="sm"
-									href={resolve(
-										`detections?individual=${encodeURIComponent(identity.name)}&kind=${kind}`
-									)}
-								>
-									Recordings
-								</Button>
-
-								{#if !identity.provided}
+								<div class="flex flex-wrap gap-2 px-4 pb-4">
 									<Button
 										variant="outline"
 										size="sm"
-										disabled={saving}
-										onclick={() => (renaming = identity)}
+										href={resolve(
+											`detections?individual=${encodeURIComponent(identity.name)}&kind=${kind}`
+										)}
 									>
-										Rename…
+										Recordings
 									</Button>
-								{/if}
-								<ConfirmRemove
-									trigger="Delete…"
-									title={`Delete ${identity.name}?`}
-									description="Its name and all its pictures are deleted for good. When it is named again, by you or an identity provider, it starts anew."
-									keep="Keep"
-									confirm="Delete"
-									disabled={saving}
-									onConfirm={() => change(() => removeIdentity({ kind, name: identity.name }))}
-								/>
-							</div>
+
+									{#if !identity.provided}
+										<Button
+											variant="outline"
+											size="sm"
+											disabled={saving}
+											onclick={() => (renaming = identity)}
+										>
+											Rename…
+										</Button>
+									{/if}
+									<ConfirmRemove
+										trigger="Delete…"
+										title={`Delete ${identity.name}?`}
+										description="Its name and all its pictures are deleted for good. When it is named again, by you or an identity provider, it starts anew."
+										keep="Keep"
+										confirm="Delete"
+										disabled={saving}
+										onConfirm={() => change(() => removeIdentity({ kind, name: identity.name }))}
+									/>
+								</div>
+							{/if}
 						</details>
 					</li>
 				{/each}

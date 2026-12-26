@@ -55,6 +55,7 @@ test('camera addresses accept separate credentials and never disclose them in er
 		/rejected the login/
 	);
 	assert.match(connectionFailure(new Error('ENOTFOUND camera')).message, /did not respond/);
+	assert.match(connectionFailure('failed: No route to host').message, /did not respond/);
 	assert.match(connectionFailure(new Error('ENOSPC recording')).message, /not enough space/);
 	assert.ok(
 		!connectionFailure(new Error('rtsp://farm:secret@camera unknown failure')).message.includes(
@@ -275,6 +276,8 @@ test(
 		let now = Date.now();
 		const cache = new CameraChecks(path.join(dir, 'checks'), () => now);
 		const result = await cache.check(`${address}/camera`, ffmpeg);
+		// Someone can add dozens of cameras at once.
+		for (let other = 0; other < 16; other++) await cache.check(`${address}/${other}`, ffmpeg);
 		cache.assert(result.checkId, result.source);
 		assert.throws(() => cache.assert(result.checkId, 'rtsp://changed'), /camera address changed/);
 		assert.ok(!result.previewUrl.includes(address));
@@ -408,7 +411,8 @@ test('a camera that never announces itself is found by asking its address', asyn
 	);
 	const other = await server(t, (_req, res) => res.end('<html>A printer</html>'));
 	const port = (address: string) => Number(new URL(address).port);
-	assert.deepEqual(await camerasAt(['127.0.0.1'], [port(other), port(camera), 1]), [
+	const twice = ['127.0.0.1', '127.0.0.1'];
+	assert.deepEqual(await camerasAt(twice, [port(other), port(camera), 1]), [
 		{ address: `http://127.0.0.1:${port(camera)}/onvif/device_service`, name: '127.0.0.1' }
 	]);
 	assert.deepEqual(await camerasAt(['127.0.0.1'], [port(other)]), []);

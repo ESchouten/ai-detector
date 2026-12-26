@@ -452,8 +452,8 @@ msgid "Enter a complete camera stream address starting with rtsp:// or http://."
 msgstr "Saisissez une adresse de flux complète commençant par rtsp:// ou http://."
 
 #: src/lib/server/cameras/connection.ts
-msgid "There is not enough space to save the test recording. Free some space on this computer and try again."
-msgstr "Il n’y a pas assez d’espace pour sauvegarder l’enregistrement de test. Libérez de l’espace sur cet ordinateur et réessayez."
+msgid "There is not enough space to save the camera picture. Free some space on this computer and try again."
+msgstr "Il n’y a pas assez d’espace pour sauvegarder l’image de la caméra. Libérez de l’espace sur cet ordinateur et réessayez."
 
 #: src/lib/server/cameras/connection.ts
 msgid "The camera rejected the login. Check its username and password, then try again."
@@ -472,8 +472,8 @@ msgid "Could not connect to this camera. Check that local camera access is enabl
 msgstr "Connexion à cette caméra impossible. Vérifiez que l’accès local à la caméra est activé, ou saisissez l’URL du flux manuellement."
 
 #: src/lib/server/cameras/connection.ts
-msgid "The test recording could not be saved. Check that AI Detector’s data folder is writable, or repair the installation."
-msgstr "L’enregistrement de test n’a pas pu être sauvegardé. Vérifiez que le dossier de données d’AI Detector est accessible en écriture, ou réparez l’installation."
+msgid "The camera picture could not be saved. Check that AI Detector’s data folder is writable, or repair the installation."
+msgstr "L’image de la caméra n’a pas pu être sauvegardée. Vérifiez que le dossier de données d’AI Detector est accessible en écriture, ou réparez l’installation."
 
 #: src/lib/server/configuration/cameras.ts
 msgid "This camera no longer exists."

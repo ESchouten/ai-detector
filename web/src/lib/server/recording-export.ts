@@ -1,6 +1,7 @@
 import { readdir } from 'node:fs/promises';
 import path from 'node:path';
 import type { RecordingExportFilter } from '../detections.ts';
+import { calendarDay } from '../format.ts';
 import {
 	archivePath,
 	type ArchiveLocation,
@@ -89,7 +90,7 @@ export async function exportRecordings(
 	const locations = await archive.locations(selection, nameOf);
 	if (!locations.length) return new Response('No recordings match these filters.', { status: 404 });
 	return zipDownload(
-		`AI-Detector-recordings-${new Date().toISOString().slice(0, 10)}.zip`,
+		`AI-Detector-recordings-${calendarDay(new Date())}.zip`,
 		recordingFiles(archive.directory, locations, content === 'photos'),
 		request
 	);

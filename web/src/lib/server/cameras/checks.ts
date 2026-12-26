@@ -12,7 +12,6 @@ import { webLog } from '../web-log.ts';
 
 const execute = promisify(execFile);
 const LIFETIME_MS = 15 * 60 * 1000;
-const MAX_CHECKS = 16;
 const PICTURE = 'picture.jpg';
 type Check = { source: string; checkedAt: number; directory: string };
 
@@ -119,7 +118,7 @@ export class CameraChecks {
 		await mkdir(this.directory, { recursive: true, mode: 0o700 });
 		const cutoff = this.now() - LIFETIME_MS;
 		for (const [id, check] of this.checks) {
-			if (check.checkedAt <= cutoff || this.checks.size >= MAX_CHECKS) {
+			if (check.checkedAt <= cutoff) {
 				await rm(check.directory, { recursive: true, force: true });
 				this.checks.delete(id);
 			}

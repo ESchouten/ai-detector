@@ -3,7 +3,6 @@
 import hashlib
 import logging
 import os
-import tempfile
 from contextlib import suppress
 from pathlib import Path, PurePosixPath
 from time import perf_counter
@@ -132,18 +131,19 @@ def resolve_model_path(
         logger.info("Model cache hit: %s (%d bytes)", target, target.stat().st_size)
         return str(target)
     report_status(StatusEvent("preparing", reason="downloading_model"))
-    with tempfile.TemporaryDirectory(dir=cache, prefix="download-") as temporary:
-        pending = Path(temporary) / name
-        started = perf_counter()
-        logger.info(
-            "Model download started: %s; cache=%s", resource_label(value), target
-        )
+    # One name for every attempt, so that what a killed detector left is written over.
+    pending = cache / f"download-{name}"
+    started = perf_counter()
+    logger.info("Model download started: %s; cache=%s", resource_label(value), target)
+    try:
         _download(value, pending)
         pending.replace(target)
-        logger.info(
-            "Model download complete: %s; %d bytes in %.2fs",
-            target,
-            target.stat().st_size,
-            perf_counter() - started,
-        )
+    finally:
+        pending.unlink(missing_ok=True)
+    logger.info(
+        "Model download complete: %s; %d bytes in %.2fs",
+        target,
+        target.stat().st_size,
+        perf_counter() - started,
+    )
     return str(target)

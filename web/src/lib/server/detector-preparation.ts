@@ -34,6 +34,13 @@ export class DetectorPreparation {
 		return this.checkFile('check', config, ['--check-config', '--config'], 30000, signal);
 	}
 
+	/** The settings as saved. That writes no file: a full disk must not keep monitoring off. */
+	async validateSaved(signal: AbortSignal): Promise<void> {
+		const file = path.join(this.options.dataDirectory, 'config.json');
+		const args = ['--check-config', '--config', file];
+		await this.runCheck(this.options.executable, args, 30000, signal);
+	}
+
 	testConnection(connection: AiConnection, signal?: AbortSignal): Promise<void> {
 		return this.checkFile('vlm-check', connection, ['--test-vlm'], 45000, signal);
 	}

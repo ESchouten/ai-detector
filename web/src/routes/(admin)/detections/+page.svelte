@@ -160,6 +160,10 @@
 		}
 	}
 
+	/** Recordings do not move under someone who is watching or has scrolled down. */
+	const canAdd = (overlaps: boolean) =>
+		viewing === null && window.scrollY <= 80 && (overlaps || !entries.length);
+
 	async function refreshRecordings() {
 		if (isLoading || document.visibilityState !== 'visible') return;
 		const version = requestVersion;
@@ -184,13 +188,10 @@
 			const current = new Set(entries.map(detectionKey));
 			const added = result.items.filter((item) => !current.has(detectionKey(item)));
 			refreshError = false;
-			if (!added.length) return;
-			const overlaps = result.items.some((item) => current.has(detectionKey(item)));
-			// Do not move recordings under someone who is watching or has scrolled down.
-			if (viewing !== null || window.scrollY > 80 || (entries.length > 0 && !overlaps)) {
-				hasNewRecordings = true;
-				return;
-			}
+			// The first page is what could not be loaded, and here it is.
+			if (!entries.length) failure = null;
+			hasNewRecordings = added.length > 0 && !canAdd(added.length < result.items.length);
+			if (!added.length || hasNewRecordings) return;
 			entries = mergeDetections(result.items, entries);
 			nextOffset += added.length;
 			hasMore ||= result.hasMore;

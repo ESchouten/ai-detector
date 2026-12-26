@@ -1,5 +1,6 @@
 import { createHash } from 'node:crypto';
-import { stat } from 'node:fs/promises';
+import { existsSync } from 'node:fs';
+import { mkdir, rename, rm, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import * as v from 'valibot';
 import type { DetectorConfig, IdentityPreset } from '../../schema.ts';
@@ -77,11 +78,45 @@ export function modelFolder(model: string): string {
 	return createHash('sha256').update(model).digest('hex').slice(0, 16);
 }
 
+/** Where the detector looks for a model that has an address; nothing for one without. */
+function modelFile(model: string, directory: string): string | undefined {
+	if (!/^https?:\/\//i.test(model)) return undefined;
+	const name = path.posix.basename(new URL(model).pathname);
+	return path.join(directory, 'models', modelFolder(model), name);
+}
+
 /**
- * Whether all these models can be downloaded now (or are already cached under `directory`).
- * Detectors move to a preset only then: a model that cannot be fetched would stop their
- * monitoring. A model named without an address is fetched by the detector's own library and is
- * not checked.
+ * Downloads the models that are not here yet, and says whether all of them are here now. A model
+ * named without an address is fetched by the detector's own library.
+ */
+export async function downloadModels(
+	models: string[],
+	signal: AbortSignal,
+	directory: string
+): Promise<boolean> {
+	for (const model of models) {
+		const file = modelFile(model, directory);
+		if (!file || existsSync(file)) continue;
+		const partial = `${file}.part`;
+		try {
+			const response = await fetch(model, { signal });
+			if (!response.ok || !response.body) return false;
+			await mkdir(path.dirname(file), { recursive: true });
+			await writeFile(partial, response.body);
+			await rename(partial, file);
+		} catch {
+			signal.throwIfAborted();
+			return false;
+		} finally {
+			await rm(partial, { force: true });
+		}
+	}
+	return true;
+}
+
+/**
+ * Whether all these models can be downloaded now (or are already cached under `directory`): one
+ * that cannot be fetched would stop monitoring. A model named without an address is not checked.
  */
 export async function modelsAvailable(
 	models: string[],
@@ -99,14 +134,8 @@ async function downloadable(
 	signal: AbortSignal,
 	directory: string
 ): Promise<boolean> {
-	if (!/^https?:\/\//i.test(model)) return true;
-	try {
-		const name = path.posix.basename(new URL(model).pathname);
-		if ((await stat(path.join(directory, 'models', modelFolder(model), name))).isFile())
-			return true;
-	} catch {
-		// Fall back to the network probe when no local cached file is present.
-	}
+	const file = modelFile(model, directory);
+	if (!file || existsSync(file)) return true;
 	try {
 		const response = await fetch(model, { signal, headers: { Range: 'bytes=0-0' } });
 		await response.body?.cancel();

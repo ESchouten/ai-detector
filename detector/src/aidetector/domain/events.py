@@ -4,6 +4,9 @@ from datetime import datetime
 from aidetector.domain.models import CompressImage, DetectionEvent, Observation
 from aidetector.domain.policy import EventPolicy
 
+# Seconds back that no order of pictures explains.
+CLOCK_SET_BACK = 60
+
 
 @dataclass
 class _Window:
@@ -100,13 +103,16 @@ class EventAssembler:
         window = self._windows.get(camera)
         if window is None:
             return []
-        # The clock goes back an hour when summer time ends. That ends a window too,
-        # or it would stay open and take nothing until the hour has passed again.
-        duration = abs((now - window.first_match).total_seconds())
-        inactivity = abs((now - window.last_match).total_seconds())
-        if duration >= self.policy.max_duration or (
-            self.policy.inactivity_timeout > 0
-            and inactivity >= self.policy.inactivity_timeout
+        duration = (now - window.first_match).total_seconds()
+        inactivity = (now - window.last_match).total_seconds()
+        if (
+            duration >= self.policy.max_duration
+            or (
+                self.policy.inactivity_timeout > 0
+                and inactivity >= self.policy.inactivity_timeout
+            )
+            # The clock was set back, as in autumn.
+            or inactivity < -CLOCK_SET_BACK
         ):
             return self._close(camera)
         return []

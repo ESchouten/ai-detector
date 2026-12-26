@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { test, type TestContext } from 'node:test';
 import type { LiveFrame, Watch } from '../src/lib/generated/contract.ts';
 import { LiveRecords, type LiveRecord } from '../src/lib/live-stream.ts';
-import { createLiveStream, LiveView } from '../src/lib/server/live-view.ts';
+import { createLiveStream, LiveView, TAKEN } from '../src/lib/server/live-view.ts';
 
 const text = (bytes: Uint8Array) => new TextDecoder().decode(bytes);
 const found = (camera: string, label = 'cow', detector = 'detector-1'): LiveFrame => ({
@@ -144,7 +144,7 @@ test('a camera that the detector reads gets no connection of its own, any other 
 	assert.equal(await next(), 'shed: own 1');
 
 	const { picture } = running(view);
-	assert.equal(opened[0].signal.aborted, true);
+	assert.equal(opened[0].signal.reason, TAKEN);
 	assert.equal(opened[1].signal.aborted, false);
 	assert.equal(await next(), 'shed: unknown');
 	picture('shed', 'detector 1');

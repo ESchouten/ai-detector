@@ -3,7 +3,8 @@ set -eu
 # Close exactly the installed web executable before replacing/removing its files.
 # Its normal SIGTERM path drains detection and preserves automatic resume.
 case "$1" in
-    remove|upgrade|deconfigure)
+    # The last is asked of the new version, when the old one refused.
+    remove|upgrade|deconfigure|failed-upgrade)
         executable='/opt/ai-detector/AI Detector'
         if fuser -s "$executable"; then
             # It may finish between the probe and signal; the loop verifies exit.

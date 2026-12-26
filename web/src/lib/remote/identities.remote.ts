@@ -170,8 +170,9 @@ export const getBarnMaps = query(async (): Promise<BarnMap[]> => {
 
 /** How many pictures an export of the named identities holds. */
 export const getIdentityExportCount = query(async () => {
-	const named = await Promise.all((await individuals.all()).map((folder) => folder.named()));
-	return named.flat().reduce((count, sighting) => count + sighting.crops, 0);
+	let count = 0;
+	for await (const { crops } of individuals.named()) count += crops;
+	return count;
 });
 
 /** Disk space and sighting counts in the individuals folder, or null before it exists. */

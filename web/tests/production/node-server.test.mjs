@@ -678,11 +678,11 @@ test(
 );
 
 test(
-	'a published preset brings its new model once that can be downloaded, and a published kind its words',
+	'a published preset brings its new model once that is here, and a published kind its words',
 	{ skip: process.platform === 'win32', timeout: 30000 },
 	async (t) => {
 		const source = 'rtsp://camera.example.test/workshop';
-		let modelPublished = false;
+		let sent = 0;
 		const github = createServer((request, response) => {
 			const origin = `http://${request.headers.host}`;
 			const listing = (...names) =>
@@ -698,8 +698,9 @@ test(
 				'/config/identity': listing()
 			}[request.url];
 			if (answer) return response.end(JSON.stringify(answer));
-			response.statusCode = request.url === '/v2.pt' && modelPublished ? 200 : 404;
-			response.end();
+			if (!sent || request.url !== '/v2.pt') return response.writeHead(404).end();
+			response.writeHead(200, { 'Content-Length': 7 });
+			response.write('weights'.slice(0, sent), () => response.destroy());
 		});
 		github.listen(0, '127.0.0.1');
 		await once(github, 'listening');
@@ -725,15 +726,18 @@ test(
 			return (await readSettings(directory)).detectors['detector-1'].yolo.model;
 		};
 
-		// The preset names a model that is not there yet: the detector keeps what works.
-		const early = await startServer(t, {
-			prepare,
-			env: { AIDETECTOR_PRESETS_URL: `${published}/config` }
-		});
-		assert.equal(await model(early), 'workshop-v1.onnx');
-		assert.match(early.logs(), /The model of preset "Workshop" cannot be downloaded now/);
+		// The preset names a model that is not there yet, or that breaks off halfway: the detector
+		// keeps what works.
+		for (sent of [0, 3]) {
+			const early = await startServer(t, {
+				prepare,
+				env: { AIDETECTOR_PRESETS_URL: `${published}/config` }
+			});
+			assert.equal(await model(early), 'workshop-v1.onnx');
+			assert.match(early.logs(), /The model of preset "Workshop" cannot be downloaded now/);
+		}
 
-		modelPublished = true;
+		sent = 7;
 		const later = await startServer(t, {
 			prepare,
 			env: { AIDETECTOR_PRESETS_URL: `${published}/config` }

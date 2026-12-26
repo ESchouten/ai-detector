@@ -2,6 +2,7 @@ import importlib.util
 import json
 import sys
 from collections import OrderedDict, namedtuple
+from importlib.metadata import PackageNotFoundError
 from pathlib import Path
 from threading import Event
 from types import SimpleNamespace
@@ -200,9 +201,10 @@ def test_an_engine_is_only_for_its_weights_settings_card_and_libraries(
 def test_pytorch_runs_the_checkpoint_where_tensorrt_is_not_installed(
     builder, prepared, monkeypatch
 ):
-    monkeypatch.undo()
-    monkeypatch.setattr(torch.cuda, "get_device_properties", lambda _index: builder.gpu)
-    assert importlib.util.find_spec("tensorrt") is None
+    def missing(name):
+        raise PackageNotFoundError(name)
+
+    monkeypatch.setattr(tensorrt, "version", missing)
     config = YoloConfig(model=str(builder.source))
     assert prepare_engine(config, 1, on_cuda(prepared), pytest.fail) is None
 
@@ -851,6 +853,46 @@ def test_onnx_embedding_tensorrt_session_runs_uint8_and_chunks_batches(
     finally:
         session.close()
         pool.release()
+
+
+def test_batches_that_take_turns_capture_a_cuda_graph_only_once(tmp_path, monkeypatch):
+    monkeypatch.setitem(sys.modules, "tensorrt", _fake_tensorrt_module())
+    engine_file = tmp_path / ENGINE
+    write_engine(engine_file, 224, 224, 4, b"serialized")
+    pool = TensorRTWorkspace()
+    session = TensorRTSession(engine_file, pool)
+    session._can_graph = True
+    session._context.execute_async_v3 = lambda _stream: True
+    captured = []
+    monkeypatch.setattr(torch.cuda, "CUDAGraph", MagicMock())
+    monkeypatch.setattr(torch.cuda, "current_stream", MagicMock())
+    monkeypatch.setattr(torch.cuda, "stream", MagicMock())
+    monkeypatch.setattr(
+        torch.cuda, "graph", lambda graph, **_: captured.append(graph) or MagicMock()
+    )
+    pool.stream = MagicMock()
+    try:
+        for size in (4, 3, 1) * 5:
+            batch = np.zeros((size, 3, 224, 224), np.float32)
+            session.run(None, {"images": batch})
+        assert len(captured) == 2
+    finally:
+        session.close()
+        pool.release()
+
+
+def test_a_damaged_onnx_model_gets_no_engine_and_does_not_stop_the_detector(
+    tmp_path, builder, prepared, caplog
+):
+    model_path = tmp_path / "embed.onnx"
+    model_path.write_bytes(b"cut short")
+    assert (
+        prepare_onnx_engine(
+            str(model_path), 224, 4, on_cuda(prepared, half=True), ignore_status
+        )
+        is None
+    )
+    assert "The file is not an ONNX model" in caplog.text
 
 
 def test_open_onnx_engine_rejects_broken_engine(

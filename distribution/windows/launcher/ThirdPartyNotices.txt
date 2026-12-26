@@ -1,4 +1,4 @@
-Velopack 1.2.158
+Velopack
 https://github.com/velopack/velopack
 
 Copyright © 2021 Caelan Sayler

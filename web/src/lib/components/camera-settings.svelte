@@ -108,8 +108,8 @@
 			checking = false;
 		}
 	}
-	const save = () =>
-		saving.run(async () => {
+	async function save() {
+		await saving.run(async () => {
 			await saveCamera({
 				id: initial.id,
 				name,
@@ -121,6 +121,9 @@
 			toast.success('Camera saved.');
 			await onDone();
 		}, 'The camera could not be saved. Your choices are still here.');
+		// The check may have expired, so the camera can be connected again.
+		if (saving.error) check = undefined;
+	}
 	const remove = () =>
 		saving.run(async () => {
 			await removeCamera(initial.id);

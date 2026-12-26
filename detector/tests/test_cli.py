@@ -528,6 +528,39 @@ def test_cli_identifies_each_detector_when_the_same_destination_fails(tmp_path):
     assert "2 delivery failure(s)" in process.stderr
 
 
+def test_a_camera_that_does_not_answer_keeps_no_other_from_opening(tmp_path):
+    opening = """
+import socket
+from threading import Thread
+
+from aidetector.cli import main
+
+main(["--ffmpeg"])
+import cv2
+
+silent = socket.create_server(("127.0.0.1", 0))
+address = f"rtsp://127.0.0.1:{silent.getsockname()[1]}/stream"
+options = [cv2.CAP_PROP_OPEN_TIMEOUT_MSEC, 10000]
+waiting = Thread(target=cv2.VideoCapture, args=(address, cv2.CAP_FFMPEG, options))
+waiting.start()
+connection, _ = silent.accept()
+cv2.VideoCapture("missing.mp4", cv2.CAP_FFMPEG)
+print("still waiting" if waiting.is_alive() else "waited for")
+connection.close()
+silent.close()
+waiting.join()
+"""
+    result = subprocess.run(
+        [sys.executable, "-c", opening],
+        cwd=tmp_path,
+        env={**os.environ, "PYTHONPATH": str(SOURCE)},
+        capture_output=True,
+        text=True,
+        timeout=30,
+    )
+    assert result.stdout.splitlines()[-1] == "still waiting", result.stderr
+
+
 @pytest.mark.parametrize("control", ["signal", "command", "eof"])
 @pytest.mark.parametrize("delivery,expected_status", [("success", 0), ("failure", 1)])
 def test_a_requested_stop_drains_events_and_preserves_delivery_failures(

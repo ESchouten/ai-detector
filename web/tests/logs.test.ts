@@ -46,6 +46,8 @@ test('search keeps multiline error details and is literal, case insensitive and 
 	assert.equal(searchLog(text, ' MODEL[0] '), error);
 	assert.equal(searchLog(text, 'missing'), '');
 	assert.equal(searchLog(text, ' '), text);
+	const log = '2026-09-28 20:00:00 INFO model a\n2026-09-28 20:00:01 INFO model b\n';
+	assert.equal(searchLog(log, 'model'), log);
 });
 
 test('a log that is not there is empty, and only the end of a long one is read', async (t) => {

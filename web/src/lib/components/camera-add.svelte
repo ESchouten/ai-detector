@@ -57,7 +57,12 @@
 	const failed = $derived(queue.some((camera) => camera.state === 'failed'));
 	/** The chosen cameras that still have to connect. */
 	const missing = $derived(
-		selected.filter((address) => !ready.some((camera) => camera.address === address))
+		selected.filter(
+			(address) =>
+				!queue.some(
+					(camera) => camera.address === address && ['ready', 'saved'].includes(camera.state)
+				)
+		)
 	);
 	const saved = (address: string) =>
 		queue.some((camera) => camera.address === address && camera.state === 'saved');

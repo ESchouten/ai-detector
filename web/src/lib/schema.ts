@@ -65,15 +65,12 @@ export interface PresetInfo {
 	modes?: { id: string; name: string }[];
 }
 
-/** What a preset sets for the alerts on Telegram, whoever they go to. */
-export type TelegramSettings = Omit<Input.TelegramConfig, 'recipient'>;
-
 export interface DetectorPreset {
 	id: string;
 	name: string;
 	detector: DetectorConfig;
 	/** Replaces the defaults in each Telegram alert of a detector that follows the preset. */
-	telegram?: TelegramSettings;
+	telegram?: Omit<Input.TelegramConfig, 'recipient'>;
 }
 
 /** An identity preset to turn on under Identities. */

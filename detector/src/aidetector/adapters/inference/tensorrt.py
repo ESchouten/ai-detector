@@ -45,8 +45,9 @@ PACKAGE = "tensorrt-cu13" if sys.platform == "win32" else "tensorrt"
 # A Jetson's GPU shares the computer's memory, and an engine reserves memory for its
 # largest batch. More cameras than this are split into several batches.
 INTEGRATED_BATCH_MAX = 4
-# Hot input shapes kept as captured CUDA graphs per dynamic engine (e.g. a
-# 7-camera integrated detector chunked into batch 4 and batch 3).
+# Input shapes whose CUDA graph an engine keeps, such as batches of 4 and 3 for seven
+# cameras on a Jetson. Any other shape runs without one: making room for it would
+# capture a graph at every run when more shapes take turns.
 GRAPH_SHAPES_MAX = 2
 
 
@@ -343,7 +344,12 @@ class _TensorRTRunner:
                 stream.synchronize()
                 if not ok:
                     raise RuntimeError("TensorRT inference execution failed")
-                if self._can_graph and shape not in self._graphs and count >= 2:
+                if (
+                    self._can_graph
+                    and count >= 2
+                    and shape not in self._graphs
+                    and len(self._graphs) < GRAPH_SHAPES_MAX
+                ):
                     self._capture(shape, generation, ptrs, stream)
             else:
                 self._input_buf.copy_(im)
@@ -358,8 +364,6 @@ class _TensorRTRunner:
         ptrs: tuple[int, ...],
         stream: Any,
     ) -> None:
-        if len(self._graphs) >= GRAPH_SHAPES_MAX:
-            self._graphs.pop(next(iter(self._graphs)))
         try:
             graph = torch.cuda.CUDAGraph()
             with (
@@ -589,9 +593,13 @@ def _onnx_input_spec(
 ) -> tuple[int, int, int]:
     """The (height, width, max_batch) to build an ONNX embedding engine for."""
     import onnx
+    from google.protobuf.message import DecodeError
 
-    graph = onnx.load(source, load_external_data=False).graph
-    dims = graph.input[0].type.tensor_type.shape.dim
+    try:
+        graph = onnx.load(source, load_external_data=False).graph
+        dims = graph.input[0].type.tensor_type.shape.dim
+    except (DecodeError, IndexError) as error:
+        raise ValueError("The file is not an ONNX model") from error
     if len(dims) != 4:
         raise ValueError("An embedding model needs an N×3×H×W input")
     batch, _, height, width = (dim.dim_value for dim in dims)
@@ -1030,7 +1038,12 @@ class TensorRTSession:
                     stream.synchronize()
                     if not ok:
                         raise RuntimeError("TensorRT embedding inference failed")
-                    if self._can_graph and batch not in self._graphs and count >= 2:
+                    if (
+                        self._can_graph
+                        and count >= 2
+                        and batch not in self._graphs
+                        and len(self._graphs) < GRAPH_SHAPES_MAX
+                    ):
                         self._capture(batch, generation, ptrs, stream)
                 else:
                     inp_buf.copy_(tensor)
@@ -1044,8 +1057,6 @@ class TensorRTSession:
     def _capture(
         self, batch: int, generation: int, ptrs: tuple[int, ...], stream: Any
     ) -> None:
-        if len(self._graphs) >= GRAPH_SHAPES_MAX:
-            self._graphs.pop(next(iter(self._graphs)))
         try:
             graph = torch.cuda.CUDAGraph()
             with (

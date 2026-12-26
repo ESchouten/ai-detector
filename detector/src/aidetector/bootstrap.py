@@ -2,6 +2,7 @@
 
 import gc
 import logging
+import sys
 from collections.abc import Mapping
 from contextlib import AbstractContextManager, ExitStack
 from dataclasses import dataclass, replace
@@ -570,6 +571,11 @@ def run_application(
             )
         )
         embeddings: Embeddings = {}
+        # Before what follows individuals: one model for both takes as many pictures
+        # at a time as the check gives it.
+        dino_models = _open_dino_models(
+            dino_paths, runtime, embeddings, resources, report_status
+        )
         following = open_following(
             individuals,
             config,
@@ -590,9 +596,6 @@ def run_application(
             outside,
             resources,
         )
-        dino_models = _open_dino_models(
-            dino_paths, runtime, embeddings, resources, report_status
-        )
         streams = StreamPool(report_status, view)
         run = _Run(
             config,
@@ -610,11 +613,9 @@ def run_application(
         )
         workers = tuple(_open_worker(run, name) for name in config.detectors)
         gc.collect()
-        if runtime.checkpoints == "torch":
-            import torch
-
-            if torch.cuda.is_available():
-                torch.cuda.empty_cache()
+        torch = sys.modules.get("torch")
+        if torch is not None and torch.cuda.is_available():
+            torch.cuda.empty_cache()
         if view is not None:
             view.give(streams.cameras)
         resources.enter_context(streams.open())

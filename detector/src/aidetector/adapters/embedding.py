@@ -147,7 +147,8 @@ class EmbeddingModel:
             import onnxruntime as ort
 
             options = ort.SessionOptions()
-            if "CoreMLExecutionProvider" in ort.get_available_providers() and (
+            available = ort.get_available_providers()
+            if "CoreMLExecutionProvider" in available and (
                 open_batch := _open_batch(path)
             ):
                 # Core ML cannot plan a model whose batch is left open, such as
@@ -155,7 +156,18 @@ class EmbeddingModel:
                 # picture at a time it runs the whole model.
                 options.add_free_dimension_override_by_name(open_batch, 1)
             try:
-                self._session = ort.InferenceSession(path, sess_options=options)
+                self._session = ort.InferenceSession(
+                    path,
+                    sess_options=options,
+                    # The runtime's scope chooses its own. There is none when every
+                    # model had an engine and this one's does not open; ONNX Runtime
+                    # must not build another inside the detector then.
+                    providers=[
+                        name
+                        for name in available
+                        if name != "TensorrtExecutionProvider"
+                    ],
+                )
             except Exception as error:
                 # ONNX Runtime's own errors share no narrower base.
                 logger.warning(

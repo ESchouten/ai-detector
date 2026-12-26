@@ -116,9 +116,11 @@ class StreamSource:
                 return
             # Frames between samples are kept, evenly spread up to the retention,
             # so an event video stays smooth when an interval is set or a batch
-            # takes long. More than that would be converted for nothing.
+            # takes long. More than that would be converted for nothing. A single
+            # frame is not spread: it has to be the newest when the batch is done.
+            busy = self._busy if self.retention > 1 else 0.0
             self._next_keep[camera] = next_moment(
-                sampled_at, max(self.interval, self._busy) / self.retention
+                sampled_at, max(self.interval, busy) / self.retention
             )
         # Shrunk outside the lock: the detector's other cameras do not wait for it.
         kept = frame.at_width(self.width)

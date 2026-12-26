@@ -327,6 +327,20 @@ def test_a_slow_batch_spreads_the_frames_kept_for_the_next(monkeypatch):
         assert pixels(next(batches), "0") == expected
 
 
+def test_a_slow_batch_does_not_hold_up_the_only_frame_that_is_kept(monkeypatch):
+    now = [0.0]
+    monkeypatch.setattr("aidetector.adapters.sources.streams.monotonic", lambda: now[0])
+    source = StreamSource(("0",), width=8, retention=1, interval=0.1)
+    batches = source.batches()
+    _publish_at(source, "0", 0.0)
+    next(batches)
+    now[0] = 2.0
+    for instant in (2.0, 2.1, 2.2):
+        assert source.wants("0", instant)
+        _publish_at(source, "0", instant)
+        next(batches)
+
+
 def test_cameras_are_sampled_at_the_same_moments_whatever_their_phase():
     source = StreamSource(("0", "1"), width=8, retention=1, interval=0.2)
     sampled: dict[str, list[float]] = {"0": [], "1": []}

@@ -119,6 +119,8 @@
 											Rename…
 										</Button>
 									{/if}
+								</div>
+								<div class="px-4 pb-4">
 									<ConfirmRemove
 										trigger="Delete…"
 										title={`Delete ${identity.name}?`}

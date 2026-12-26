@@ -11,6 +11,45 @@ export function withArea(watched: Watched, camera: string, area: Area): Watched 
 	return { ...watched, [camera]: part };
 }
 
+/**
+ * The classes that start events of a detector, as far as its settings name them: a model has them
+ * all without a confidence per class, and then there is nothing here to choose from.
+ */
+export function detectorClasses({ yolo }: DetectorConfig): string[] {
+	const { confidence, tracking } = yolo ?? {};
+	if (typeof confidence !== 'object') return [];
+	const followed = (name: string) => (typeof tracking === 'object' ? tracking[name] : tracking);
+	return Object.keys(confidence).filter((name) => !followed(name));
+}
+
+/** The detector that looks for all of its classes but these. */
+function without(detector: DetectorConfig, classes: string[]): DetectorConfig {
+	const { classes_off: _, ...looking } = detector;
+	return classes.length ? { ...looking, classes_off: classes } : looking;
+}
+
+const isOff = ({ classes_off }: DetectorConfig, name: string) => !!classes_off?.includes(name);
+
+/** The detector that looks for this one of its classes, or no longer does. */
+export function lookingFor(detector: DetectorConfig, name: string, on: boolean): DetectorConfig {
+	const classes = detectorClasses(detector);
+	return without(
+		detector,
+		classes.filter((other) => (other === name ? !on : isOff(detector, other)))
+	);
+}
+
+/**
+ * The settings of a preset, which look for what the detector that gets them looked for. A class
+ * that is new to that detector begins as the preset has it.
+ */
+export function lookingAs(detector: DetectorConfig, preset: DetectorConfig): DetectorConfig {
+	const known = detectorClasses(detector);
+	const classes = detectorClasses(preset);
+	const off = classes.filter((name) => isOff(known.includes(name) ? detector : preset, name));
+	return off.length < classes.length ? without(preset, off) : preset;
+}
+
 /** A detector before a preset is chosen for it. It records what it sees. */
 export function newDetector(): DetectorConfig {
 	return {
@@ -36,7 +75,8 @@ export interface PresetChange {
 
 /**
  * The detector after choosing a preset or one of its modes. It has the preset's settings and
- * question and, unless a person typed another, its name; its cameras and alerts stay.
+ * question and, unless a person typed another, its name; its cameras, its alerts and the classes
+ * that were switched on or off stay.
  */
 export function choosePreset(
 	preset: DetectorConfig,
@@ -48,7 +88,7 @@ export function choosePreset(
 	};
 	const { exporters } = detector;
 	const chosen: DetectorConfig = {
-		...preset,
+		...lookingAs(detector, preset),
 		name:
 			detector.name && detector.name !== nameOf(detector)
 				? detector.name

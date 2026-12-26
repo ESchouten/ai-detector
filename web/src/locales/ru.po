@@ -1245,6 +1245,7 @@ msgstr "Изменить"
 msgid "Set up"
 msgstr "Настроить"
 
+#: src/lib/components/experimental-settings.svelte
 #: src/lib/components/heartbeat-settings.svelte
 #: src/lib/components/identity-provider.svelte
 #: src/routes/(admin)/identities/setup/+page.svelte
@@ -1649,6 +1650,7 @@ msgstr "Отправить тест снова"
 #: src/lib/navigation.ts
 #: src/routes/(admin)/advanced/+page.svelte
 #: src/routes/(admin)/devices/+page.svelte
+#: src/routes/(admin)/identities/setup/+page.svelte
 #: src/routes/(admin)/logs/+page.svelte
 #: src/routes/(admin)/notifications/+page.svelte
 #: src/routes/(admin)/settings/+page.svelte
@@ -1686,6 +1688,7 @@ msgstr "Не удалось загрузить настройки."
 msgid "Settings saved."
 msgstr "Настройки сохранены."
 
+#: src/lib/components/experimental-settings.svelte
 #: src/lib/components/identity-provider.svelte
 #: src/lib/components/setup-detection.svelte
 #: src/routes/(admin)/advanced/+page.svelte
@@ -1702,6 +1705,7 @@ msgstr "JSON дополнительных настроек"
 msgid "Correct the JSON before saving"
 msgstr "Исправьте JSON перед сохранением"
 
+#: src/lib/components/experimental-settings.svelte
 #: src/routes/(admin)/advanced/+page.svelte
 msgid "Settings need attention"
 msgstr "Настройки требуют внимания"
@@ -3062,7 +3066,6 @@ msgstr "Имя или номер"
 
 #: src/routes/(admin)/detectors/add/+page.svelte
 #: src/routes/(admin)/identities/+page.svelte
-#: src/routes/(admin)/identities/setup/+page.svelte
 #: src/routes/(admin)/storage/+page.svelte
 msgid "Identities"
 msgstr "Особи"
@@ -3619,14 +3622,17 @@ msgstr "Шаблоны особей недоступны"
 msgid "Turn identities off…"
 msgstr "Выключить особей…"
 
+#: src/lib/components/experimental-settings.svelte
 #: src/routes/(admin)/identities/setup/+page.svelte
 msgid "Turn identities off?"
 msgstr "Выключить особей?"
 
+#: src/lib/components/experimental-settings.svelte
 #: src/routes/(admin)/identities/setup/+page.svelte
 msgid "Individuals are no longer followed or named. The names and pictures you have, and the connection to an identity provider, are kept."
 msgstr "Особи больше не отслеживаются и не получают имён. Имеющиеся имена и снимки, а также подключение к источнику имён сохраняются."
 
+#: src/lib/components/experimental-settings.svelte
 #: src/routes/(admin)/identities/setup/+page.svelte
 msgid "Keep identities on"
 msgstr "Оставить включёнными"
@@ -4445,3 +4451,19 @@ msgstr "Agrigate подключается."
 #: src/routes/(admin)/identities/name-readers.svelte
 msgid "This camera gives a picture of {0}, usually too small to read a name or number in. <0>Choose its largest stream</0>."
 msgstr "Эта камера даёт изображение {0}: обычно оно слишком мало, чтобы прочитать на нём имя или номер. <0>Выберите её самый большой поток</0>."
+
+#: src/lib/components/detector-editor.svelte
+msgid "What should it look for?"
+msgstr "На что он должен обращать внимание?"
+
+#: src/lib/components/detector-editor.svelte
+msgid "What you switch off is not recorded and gives no alerts."
+msgstr "То, что вы отключите, не записывается и не вызывает уведомлений."
+
+#: src/lib/components/experimental-settings.svelte
+msgid "Experimental"
+msgstr "Экспериментальные функции"
+
+#: src/lib/components/experimental-settings.svelte
+msgid "Still being tried out: it can make mistakes, and how it works can change."
+msgstr "Пока проходит проверку: возможны ошибки, а принцип работы может измениться."

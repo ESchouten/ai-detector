@@ -365,6 +365,17 @@
           "title": "Cameras",
           "type": "object"
         },
+        "classes_off": {
+          "default": [],
+          "description": "Classes of its model that it does not look for. What a preset has here is only how a detector begins: a person chooses.",
+          "items": {
+            "minLength": 1,
+            "pattern": "\\S",
+            "type": "string"
+          },
+          "title": "Classes Off",
+          "type": "array"
+        },
         "detection": {
           "$ref": "#/$defs/DetectionConfig"
         },
@@ -1535,6 +1546,17 @@
           "title": "Prompt",
           "type": "string"
         },
+        "classes": {
+          "default": [],
+          "description": "Asked only about an event with one of these classes, instead of the questions that name none.",
+          "items": {
+            "minLength": 1,
+            "pattern": "\\S",
+            "type": "string"
+          },
+          "title": "Classes",
+          "type": "array"
+        },
         "strategy": {
           "default": "VIDEO",
           "enum": [
@@ -2031,6 +2053,30 @@
           "default": 3,
           "description": "One value, or a value per class; a class left out has the default. Classes with different values make events of their own.",
           "title": "Frames Min"
+        },
+        "frames_interval": {
+          "anyOf": [
+            {
+              "minimum": 0,
+              "type": "number"
+            },
+            {
+              "minProperties": 1,
+              "patternProperties": {
+                "\\S": {
+                  "minimum": 0,
+                  "type": "number"
+                }
+              },
+              "propertyNames": {
+                "minLength": 1
+              },
+              "type": "object"
+            }
+          ],
+          "default": 0,
+          "description": "Seconds between the pictures that an event is made of, for what goes on for long; with 0, all of them. One value, or a value per class; a class left out has the default. Classes with different values make events of their own.",
+          "title": "Frames Interval"
         },
         "imgsz": {
           "default": 640,

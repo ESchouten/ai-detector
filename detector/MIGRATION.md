@@ -51,6 +51,10 @@ becomes:
 
 A camera's ID is what its recordings are kept under. Those of version 1.0 carry the first 12 characters of the SHA-256 of its address, as in `metadata.json`: use them as the ID to keep the recordings with the camera.
 
+## Calving Catcher and the raised tail
+
+Calving Catcher now looks for a raised tail too, once **Raised tail** is switched on in the detector's settings, so the separate preset for it is gone. A detector made from that preset goes on with the settings it has, but gets no newer model. To replace it, add a second Calving Catcher with only **Raised tail** on. In one detector with the signs of a birth, a raised tail rings the same phone alarm.
+
 ## AI services
 
 An AI model is asked directly instead of through LiteLLM. Google's Gemini and every service that takes chat completions as OpenAI does go on working; the [detector guide](README.md#verification) names them. One that LiteLLM translated for, such as `anthropic/`, `azure/`, `bedrock/` or `vertex_ai/`, does not: use its model through OpenRouter, or give the `url` at which the service takes chat completions.

@@ -193,6 +193,7 @@ def log_detector_configuration(
             }
             for camera, address in addresses.items()
         ],
+        "classes_off": settings.classes_off,
         "capture": settings.detection.model_dump(),
         "yolo": None
         if settings.yolo is None
@@ -207,6 +208,7 @@ def log_detector_configuration(
                     "cooldown",
                     "include_trailing_time",
                     "frames_min",
+                    "frames_interval",
                     "imgsz",
                 }
             ),
@@ -216,7 +218,9 @@ def log_detector_configuration(
         "verification": [
             {
                 "models": connection.model,
-                **question.model_dump(include={"strategy", "timeout", "attempts"}),
+                **question.model_dump(
+                    include={"classes", "strategy", "timeout", "attempts"}
+                ),
             }
             for question, connection in config.questions(settings)
         ],

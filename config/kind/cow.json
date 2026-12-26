@@ -5,17 +5,65 @@
         "calving-catcher-tailup": ["production", "fertility", "inseminated", "expected_calving", "lactation"]
     },
     "words": {
-        "en": { "one": "cow", "many": "cows", "tasks": { "cow-catcher": "Heat", "calving-catcher": "Calving" } },
-        "nl": { "one": "koe", "many": "koeien", "tasks": { "cow-catcher": "Tochtigheid", "calving-catcher": "Afkalven" } },
-        "de": { "one": "Kuh", "many": "Kühe", "tasks": { "cow-catcher": "Brunst", "calving-catcher": "Kalbung" } },
-        "fr": { "one": "vache", "many": "vaches", "tasks": { "cow-catcher": "Chaleurs", "calving-catcher": "Vêlage" } },
-        "es": { "one": "vaca", "many": "vacas", "tasks": { "cow-catcher": "Celo", "calving-catcher": "Parto" } },
-        "it": { "one": "mucca", "many": "mucche", "tasks": { "cow-catcher": "Calore", "calving-catcher": "Parto" } },
-        "pt": { "one": "vaca", "many": "vacas", "tasks": { "cow-catcher": "Cio", "calving-catcher": "Parto" } },
-        "pl": { "one": "krowa", "many": "krowy", "tasks": { "cow-catcher": "Ruja", "calving-catcher": "Wycielenie" } },
-        "ru": { "one": "корова", "many": "коровы", "tasks": { "cow-catcher": "Охота", "calving-catcher": "Отёл" } },
-        "uk": { "one": "корова", "many": "корови", "tasks": { "cow-catcher": "Охота", "calving-catcher": "Отелення" } },
-        "tr": { "one": "inek", "many": "inekler", "tasks": { "cow-catcher": "Kızgınlık", "calving-catcher": "Buzağılama" } },
-        "zh": { "one": "奶牛", "many": "奶牛", "tasks": { "cow-catcher": "发情", "calving-catcher": "产犊" } }
+        "en": {
+            "one": "cow", "many": "cows",
+            "tasks": { "cow-catcher": "Heat", "calving-catcher": "Calving" },
+            "classes": { "tail_up": "Raised tail", "waterbag": "Water bag", "legs": "Legs of the calf", "head": "Head of the calf", "body": "Body of the calf", "calf": "Calf" }
+        },
+        "nl": {
+            "one": "koe", "many": "koeien",
+            "tasks": { "cow-catcher": "Tochtigheid", "calving-catcher": "Afkalven" },
+            "classes": { "tail_up": "Staart omhoog", "waterbag": "Waterblaas", "legs": "Poten van het kalf", "head": "Kop van het kalf", "body": "Lijf van het kalf", "calf": "Kalf" }
+        },
+        "de": {
+            "one": "Kuh", "many": "Kühe",
+            "tasks": { "cow-catcher": "Brunst", "calving-catcher": "Kalbung" },
+            "classes": { "tail_up": "Erhobener Schwanz", "waterbag": "Fruchtblase", "legs": "Beine des Kalbes", "head": "Kopf des Kalbes", "body": "Körper des Kalbes", "calf": "Kalb" }
+        },
+        "fr": {
+            "one": "vache", "many": "vaches",
+            "tasks": { "cow-catcher": "Chaleurs", "calving-catcher": "Vêlage" },
+            "classes": { "tail_up": "Queue levée", "waterbag": "Poche des eaux", "legs": "Pattes du veau", "head": "Tête du veau", "body": "Corps du veau", "calf": "Veau" }
+        },
+        "es": {
+            "one": "vaca", "many": "vacas",
+            "tasks": { "cow-catcher": "Celo", "calving-catcher": "Parto" },
+            "classes": { "tail_up": "Cola levantada", "waterbag": "Bolsa de aguas", "legs": "Patas del ternero", "head": "Cabeza del ternero", "body": "Cuerpo del ternero", "calf": "Ternero" }
+        },
+        "it": {
+            "one": "mucca", "many": "mucche",
+            "tasks": { "cow-catcher": "Calore", "calving-catcher": "Parto" },
+            "classes": { "tail_up": "Coda alzata", "waterbag": "Sacco delle acque", "legs": "Zampe del vitello", "head": "Testa del vitello", "body": "Corpo del vitello", "calf": "Vitello" }
+        },
+        "pt": {
+            "one": "vaca", "many": "vacas",
+            "tasks": { "cow-catcher": "Cio", "calving-catcher": "Parto" },
+            "classes": { "tail_up": "Cauda levantada", "waterbag": "Bolsa d’água", "legs": "Patas do bezerro", "head": "Cabeça do bezerro", "body": "Corpo do bezerro", "calf": "Bezerro" }
+        },
+        "pl": {
+            "one": "krowa", "many": "krowy",
+            "tasks": { "cow-catcher": "Ruja", "calving-catcher": "Wycielenie" },
+            "classes": { "tail_up": "Uniesiony ogon", "waterbag": "Pęcherz płodowy", "legs": "Nogi cielęcia", "head": "Głowa cielęcia", "body": "Tułów cielęcia", "calf": "Cielę" }
+        },
+        "ru": {
+            "one": "корова", "many": "коровы",
+            "tasks": { "cow-catcher": "Охота", "calving-catcher": "Отёл" },
+            "classes": { "tail_up": "Поднятый хвост", "waterbag": "Плодный пузырь", "legs": "Ноги телёнка", "head": "Голова телёнка", "body": "Туловище телёнка", "calf": "Телёнок" }
+        },
+        "uk": {
+            "one": "корова", "many": "корови",
+            "tasks": { "cow-catcher": "Охота", "calving-catcher": "Отелення" },
+            "classes": { "tail_up": "Піднятий хвіст", "waterbag": "Плідний міхур", "legs": "Ноги теляти", "head": "Голова теляти", "body": "Тулуб теляти", "calf": "Теля" }
+        },
+        "tr": {
+            "one": "inek", "many": "inekler",
+            "tasks": { "cow-catcher": "Kızgınlık", "calving-catcher": "Buzağılama" },
+            "classes": { "tail_up": "Kalkmış kuyruk", "waterbag": "Su kesesi", "legs": "Buzağının bacakları", "head": "Buzağının başı", "body": "Buzağının gövdesi", "calf": "Buzağı" }
+        },
+        "zh": {
+            "one": "奶牛", "many": "奶牛",
+            "tasks": { "cow-catcher": "发情", "calving-catcher": "产犊" },
+            "classes": { "tail_up": "抬尾", "waterbag": "羊膜囊", "legs": "犊牛腿", "head": "犊牛头", "body": "犊牛身体", "calf": "犊牛" }
+        }
     }
 }

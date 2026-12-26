@@ -20,7 +20,9 @@ Open **AI Detector**. Setup opens in your browser, in English, Dutch, German, Fr
 
 1. **Cameras.** The cameras found on your network are already ticked; cameras that need a login ask for it. Or paste an RTSP address. Check each picture and give the cameras a name.
 2. **Detection.** Tick for each camera what it should watch for, such as heat or calving. **Detect something else** offers every preset with its settings.
-3. **Start.** Choose who gets the alerts. When cows are recognised, connect [Agrigate](https://github.com/ESchouten/agrigate) here too, which knows who comes out of a milking robot or a gate; one on your network is found automatically. **Start monitoring** opens Cameras once they are really being analysed.
+3. **Start.** Choose who gets the alerts. **Start monitoring** opens Cameras once they are really being analysed.
+
+Recognising cows is experimental and off until you switch it on under **Settings → Experimental**. [Agrigate](https://github.com/ESchouten/agrigate), which knows who comes out of a milking robot or a gate, can then give them their numbers; one on your network is found automatically.
 
 Monitoring keeps running when you close the browser. While it is on, the Windows and Mac applications keep the computer from going to sleep by itself. Closing a laptop's lid still puts it to sleep, and so can a Windows laptop running on its battery; on Linux, switch automatic suspend off yourself. The [application guide](web/README.md) describes everything after setup.
 

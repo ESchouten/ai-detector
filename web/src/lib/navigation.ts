@@ -26,9 +26,9 @@ export interface NavItem {
 
 /**
  * The sidebar and the phone's tabs: what people open every day, and Settings for the rest.
- * `individuals` is what those are called that are followed, such as Cows.
+ * `individuals` is what those are called that are followed, such as Cows, if any are.
  */
-export function mainNavigation(individuals: string): NavItem[] {
+export function mainNavigation(individuals?: string): NavItem[] {
 	return [
 		{
 			title: 'Recordings',
@@ -41,13 +41,9 @@ export function mainNavigation(individuals: string): NavItem[] {
 			href: resolve('detectors'),
 			icon: ScanSearchIcon
 		},
-
-		{
-			title: individuals,
-			href: resolve('identities'),
-			icon: ScanFaceIcon
-		},
-
+		...(individuals
+			? [{ title: individuals, href: resolve('identities'), icon: ScanFaceIcon }]
+			: []),
 		{
 			title: 'Settings',
 			href: resolve('settings'),

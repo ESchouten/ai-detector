@@ -18,10 +18,11 @@ import {
 	type SeenAcross
 } from '#lib/individuals.ts';
 import { followedCameras, withIds } from '#lib/configuration.ts';
+import { readableName } from '#lib/format.ts';
 import { wordsFor } from '#lib/kinds.ts';
 import { configuration } from '#lib/server/configuration/index.ts';
 import { identityDetector, presetFile } from '#lib/server/configuration/followed-presets.ts';
-import { presetChoices, readableName } from '#lib/server/configuration/preset-files.ts';
+import { presetChoices } from '#lib/server/configuration/preset-files.ts';
 import { readIdentities, requireModels } from '#lib/server/configuration/presets.ts';
 import { readerCameras } from '#lib/server/configuration/readers.ts';
 import { providerWatch } from '#lib/server/detector-service.ts';

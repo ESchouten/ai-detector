@@ -37,6 +37,8 @@ class EventPolicy:
     max_duration: float = 60
     inactivity_timeout: float = 5
     trailing_time: float = 1
+    # Seconds between the pictures of an event; 0 for every picture.
+    interval: float = 0
 
 
 type PolicyOf = Callable[[str], EventPolicy]

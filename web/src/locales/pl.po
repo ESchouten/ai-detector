@@ -1245,6 +1245,7 @@ msgstr "Zmień"
 msgid "Set up"
 msgstr "Skonfiguruj"
 
+#: src/lib/components/experimental-settings.svelte
 #: src/lib/components/heartbeat-settings.svelte
 #: src/lib/components/identity-provider.svelte
 #: src/routes/(admin)/identities/setup/+page.svelte
@@ -1649,6 +1650,7 @@ msgstr "Wyślij test ponownie"
 #: src/lib/navigation.ts
 #: src/routes/(admin)/advanced/+page.svelte
 #: src/routes/(admin)/devices/+page.svelte
+#: src/routes/(admin)/identities/setup/+page.svelte
 #: src/routes/(admin)/logs/+page.svelte
 #: src/routes/(admin)/notifications/+page.svelte
 #: src/routes/(admin)/settings/+page.svelte
@@ -1686,6 +1688,7 @@ msgstr "Nie udało się wczytać ustawień."
 msgid "Settings saved."
 msgstr "Ustawienia zapisane."
 
+#: src/lib/components/experimental-settings.svelte
 #: src/lib/components/identity-provider.svelte
 #: src/lib/components/setup-detection.svelte
 #: src/routes/(admin)/advanced/+page.svelte
@@ -1702,6 +1705,7 @@ msgstr "JSON ustawień zaawansowanych"
 msgid "Correct the JSON before saving"
 msgstr "Popraw JSON przed zapisaniem"
 
+#: src/lib/components/experimental-settings.svelte
 #: src/routes/(admin)/advanced/+page.svelte
 msgid "Settings need attention"
 msgstr "Ustawienia wymagają uwagi"
@@ -3062,7 +3066,6 @@ msgstr "Nazwa lub numer"
 
 #: src/routes/(admin)/detectors/add/+page.svelte
 #: src/routes/(admin)/identities/+page.svelte
-#: src/routes/(admin)/identities/setup/+page.svelte
 #: src/routes/(admin)/storage/+page.svelte
 msgid "Identities"
 msgstr "Osobniki"
@@ -3619,14 +3622,17 @@ msgstr "Szablony osobników są niedostępne"
 msgid "Turn identities off…"
 msgstr "Wyłącz osobniki…"
 
+#: src/lib/components/experimental-settings.svelte
 #: src/routes/(admin)/identities/setup/+page.svelte
 msgid "Turn identities off?"
 msgstr "Wyłączyć osobniki?"
 
+#: src/lib/components/experimental-settings.svelte
 #: src/routes/(admin)/identities/setup/+page.svelte
 msgid "Individuals are no longer followed or named. The names and pictures you have, and the connection to an identity provider, are kept."
 msgstr "Osobniki nie będą już śledzone ani nazywane. Posiadane nazwy i zdjęcia oraz połączenie ze źródłem nazw zostaną zachowane."
 
+#: src/lib/components/experimental-settings.svelte
 #: src/routes/(admin)/identities/setup/+page.svelte
 msgid "Keep identities on"
 msgstr "Zostaw włączone"
@@ -4445,3 +4451,19 @@ msgstr "Agrigate się łączy."
 #: src/routes/(admin)/identities/name-readers.svelte
 msgid "This camera gives a picture of {0}, usually too small to read a name or number in. <0>Choose its largest stream</0>."
 msgstr "Ta kamera daje obraz {0}, zwykle za mały, aby odczytać z niego nazwę lub numer. <0>Wybierz jej największy strumień</0>."
+
+#: src/lib/components/detector-editor.svelte
+msgid "What should it look for?"
+msgstr "Na co ma zwracać uwagę?"
+
+#: src/lib/components/detector-editor.svelte
+msgid "What you switch off is not recorded and gives no alerts."
+msgstr "To, co wyłączysz, nie jest nagrywane i nie wysyła powiadomień."
+
+#: src/lib/components/experimental-settings.svelte
+msgid "Experimental"
+msgstr "Funkcje eksperymentalne"
+
+#: src/lib/components/experimental-settings.svelte
+msgid "Still being tried out: it can make mistakes, and how it works can change."
+msgstr "Nadal w fazie testów: może się mylić, a sposób działania może się zmienić."

@@ -10,6 +10,7 @@ import type {
 	IndividualsConfig,
 	Watched
 } from '../../schema.ts';
+import { detectorClasses, lookingAs } from '../../detector-editor.ts';
 import { wordsFor } from '../../kinds.ts';
 import { UserError } from '../../user-error.ts';
 import { knownKinds } from '../kinds.ts';
@@ -225,19 +226,28 @@ export function withPresetTelegram(
 
 /**
  * The detector with the current detection and Telegram settings of the preset it follows, unless
- * a person switched that off for it. Its name, cameras, recipients, other delivery and AI check
- * stay as saved. The same detector when it has these settings already.
+ * a person switched that off for it. Its name, cameras, recipients, other delivery, AI check and
+ * the classes that are off stay as saved; a class that is new to it comes with its own question.
+ * The same detector when it has these settings already.
  */
 function updated(detector: DetectorConfig, presets: DetectorPreset[]): DetectorConfig {
 	const preset = followedPreset(detector, presets);
 	if (!detector.preset || !preset || detector.preset.auto_update === false) return detector;
 	const { name, cameras, vlm, exporters } = detector;
+	const known = detectorClasses(detector);
+	const added = detectorClasses(preset.detector).filter((name) => !known.includes(name));
+	const questions = preset.detector.vlm.filter(({ classes }) =>
+		classes?.some((name) => added.includes(name))
+	);
 	const next = withPresetTelegram(
 		{
-			...preset.detector,
+			...lookingAs(detector, preset.detector),
 			name,
 			cameras,
-			vlm,
+			vlm: [
+				...vlm,
+				...questions.map((question) => ({ ...question, connection: vlm[0]?.connection }))
+			],
 			exporters,
 			preset: { ...detector.preset, version: presetVersion(preset.detector) }
 		},

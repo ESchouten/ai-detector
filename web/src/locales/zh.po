@@ -1245,6 +1245,7 @@ msgstr "更改"
 msgid "Set up"
 msgstr "设置"
 
+#: src/lib/components/experimental-settings.svelte
 #: src/lib/components/heartbeat-settings.svelte
 #: src/lib/components/identity-provider.svelte
 #: src/routes/(admin)/identities/setup/+page.svelte
@@ -1649,6 +1650,7 @@ msgstr "重新发送测试"
 #: src/lib/navigation.ts
 #: src/routes/(admin)/advanced/+page.svelte
 #: src/routes/(admin)/devices/+page.svelte
+#: src/routes/(admin)/identities/setup/+page.svelte
 #: src/routes/(admin)/logs/+page.svelte
 #: src/routes/(admin)/notifications/+page.svelte
 #: src/routes/(admin)/settings/+page.svelte
@@ -1686,6 +1688,7 @@ msgstr "无法加载设置。"
 msgid "Settings saved."
 msgstr "设置已保存。"
 
+#: src/lib/components/experimental-settings.svelte
 #: src/lib/components/identity-provider.svelte
 #: src/lib/components/setup-detection.svelte
 #: src/routes/(admin)/advanced/+page.svelte
@@ -1702,6 +1705,7 @@ msgstr "高级设置 JSON"
 msgid "Correct the JSON before saving"
 msgstr "保存前请修正 JSON"
 
+#: src/lib/components/experimental-settings.svelte
 #: src/routes/(admin)/advanced/+page.svelte
 msgid "Settings need attention"
 msgstr "设置需要处理"
@@ -3029,7 +3033,6 @@ msgstr "名称或编号"
 
 #: src/routes/(admin)/detectors/add/+page.svelte
 #: src/routes/(admin)/identities/+page.svelte
-#: src/routes/(admin)/identities/setup/+page.svelte
 #: src/routes/(admin)/storage/+page.svelte
 msgid "Identities"
 msgstr "身份"
@@ -3577,14 +3580,17 @@ msgstr "身份预设不可用"
 msgid "Turn identities off…"
 msgstr "关闭身份功能…"
 
+#: src/lib/components/experimental-settings.svelte
 #: src/routes/(admin)/identities/setup/+page.svelte
 msgid "Turn identities off?"
 msgstr "要关闭身份功能吗？"
 
+#: src/lib/components/experimental-settings.svelte
 #: src/routes/(admin)/identities/setup/+page.svelte
 msgid "Individuals are no longer followed or named. The names and pictures you have, and the connection to an identity provider, are kept."
 msgstr "个体将不再被跟踪或命名。已有的名称和照片以及与身份提供方的连接都会保留。"
 
+#: src/lib/components/experimental-settings.svelte
 #: src/routes/(admin)/identities/setup/+page.svelte
 msgid "Keep identities on"
 msgstr "保持开启"
@@ -4389,3 +4395,19 @@ msgstr "Agrigate 正在连接。"
 #: src/routes/(admin)/identities/name-readers.svelte
 msgid "This camera gives a picture of {0}, usually too small to read a name or number in. <0>Choose its largest stream</0>."
 msgstr "此摄像头的画面为 {0}，通常太小，无法从中读取名称或编号。<0>请选择其最大的视频流</0>。"
+
+#: src/lib/components/detector-editor.svelte
+msgid "What should it look for?"
+msgstr "它应该留意什么？"
+
+#: src/lib/components/detector-editor.svelte
+msgid "What you switch off is not recorded and gives no alerts."
+msgstr "关闭的内容不会录像，也不会发送通知。"
+
+#: src/lib/components/experimental-settings.svelte
+msgid "Experimental"
+msgstr "实验功能"
+
+#: src/lib/components/experimental-settings.svelte
+msgid "Still being tried out: it can make mistakes, and how it works can change."
+msgstr "仍在试用：可能会出错，工作方式也可能改变。"

@@ -29,8 +29,8 @@ const wordsNow = ({ words }: KindPreset): Words => words[currentLanguage()] ?? w
 export function knownKinds(): Kinds {
 	return Object.fromEntries(
 		presets.map((kind) => {
-			const { one, many } = wordsNow(kind);
-			return [kind.id, { one, many }];
+			const { one, many, classes } = wordsNow(kind);
+			return [kind.id, { one, many, classes: { ...kind.words.en.classes, ...classes } }];
 		})
 	);
 }

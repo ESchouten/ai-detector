@@ -1245,6 +1245,7 @@ msgstr "Değiştir"
 msgid "Set up"
 msgstr "Kur"
 
+#: src/lib/components/experimental-settings.svelte
 #: src/lib/components/heartbeat-settings.svelte
 #: src/lib/components/identity-provider.svelte
 #: src/routes/(admin)/identities/setup/+page.svelte
@@ -1649,6 +1650,7 @@ msgstr "Testi tekrar gönder"
 #: src/lib/navigation.ts
 #: src/routes/(admin)/advanced/+page.svelte
 #: src/routes/(admin)/devices/+page.svelte
+#: src/routes/(admin)/identities/setup/+page.svelte
 #: src/routes/(admin)/logs/+page.svelte
 #: src/routes/(admin)/notifications/+page.svelte
 #: src/routes/(admin)/settings/+page.svelte
@@ -1686,6 +1688,7 @@ msgstr "Ayarlar yüklenemedi."
 msgid "Settings saved."
 msgstr "Ayarlar kaydedildi."
 
+#: src/lib/components/experimental-settings.svelte
 #: src/lib/components/identity-provider.svelte
 #: src/lib/components/setup-detection.svelte
 #: src/routes/(admin)/advanced/+page.svelte
@@ -1702,6 +1705,7 @@ msgstr "Gelişmiş ayarlar JSON’u"
 msgid "Correct the JSON before saving"
 msgstr "Kaydetmeden önce JSON’u düzeltin"
 
+#: src/lib/components/experimental-settings.svelte
 #: src/routes/(admin)/advanced/+page.svelte
 msgid "Settings need attention"
 msgstr "Ayarlar dikkat gerektiriyor"
@@ -3040,7 +3044,6 @@ msgstr "Ad veya numara"
 
 #: src/routes/(admin)/detectors/add/+page.svelte
 #: src/routes/(admin)/identities/+page.svelte
-#: src/routes/(admin)/identities/setup/+page.svelte
 #: src/routes/(admin)/storage/+page.svelte
 msgid "Identities"
 msgstr "Kimlikler"
@@ -3591,14 +3594,17 @@ msgstr "Kimlik hazır ayarları kullanılamıyor"
 msgid "Turn identities off…"
 msgstr "Kimlikleri kapat…"
 
+#: src/lib/components/experimental-settings.svelte
 #: src/routes/(admin)/identities/setup/+page.svelte
 msgid "Turn identities off?"
 msgstr "Kimlikler kapatılsın mı?"
 
+#: src/lib/components/experimental-settings.svelte
 #: src/routes/(admin)/identities/setup/+page.svelte
 msgid "Individuals are no longer followed or named. The names and pictures you have, and the connection to an identity provider, are kept."
 msgstr "Bireyler artık izlenmez ve adlandırılmaz. Elinizdeki adlar ve görüntüler ile kimlik sağlayıcısı bağlantısı korunur."
 
+#: src/lib/components/experimental-settings.svelte
 #: src/routes/(admin)/identities/setup/+page.svelte
 msgid "Keep identities on"
 msgstr "Kimlikleri açık tut"
@@ -4409,3 +4415,19 @@ msgstr "Agrigate bağlanıyor."
 #: src/routes/(admin)/identities/name-readers.svelte
 msgid "This camera gives a picture of {0}, usually too small to read a name or number in. <0>Choose its largest stream</0>."
 msgstr "Bu kameranın görüntüsü {0}; bu genellikle bir ad veya numara okumak için çok küçüktür. <0>En büyük yayınını seçin</0>."
+
+#: src/lib/components/detector-editor.svelte
+msgid "What should it look for?"
+msgstr "Neye dikkat etsin?"
+
+#: src/lib/components/detector-editor.svelte
+msgid "What you switch off is not recorded and gives no alerts."
+msgstr "Kapattıklarınız kaydedilmez ve bildirim göndermez."
+
+#: src/lib/components/experimental-settings.svelte
+msgid "Experimental"
+msgstr "Deneysel"
+
+#: src/lib/components/experimental-settings.svelte
+msgid "Still being tried out: it can make mistakes, and how it works can change."
+msgstr "Hâlâ deneme aşamasında: hata yapabilir ve çalışma şekli değişebilir."

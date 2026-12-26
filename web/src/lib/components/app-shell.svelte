@@ -17,13 +17,9 @@
 	const summary = $derived(monitor.summary);
 	// Settings that cannot be read are reported by the page that needs them.
 	const kinds = $derived(await getIndividualKinds().catch(() => []));
+	const followed = $derived(kinds.filter(({ followed }) => followed));
 	const navigation = $derived(
-		mainNavigation(
-			wordsForAll(
-				page.data.kinds,
-				kinds.filter(({ followed }) => followed)
-			).title
-		)
+		mainNavigation(followed.length ? wordsForAll(page.data.kinds, followed).title : undefined)
 	);
 </script>
 

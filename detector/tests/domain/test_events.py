@@ -29,6 +29,23 @@ def test_event_keeps_context_but_only_counts_matching_observations():
     assert events.finish() == []
 
 
+@pytest.mark.parametrize("every", [0.4, 1, 5, 10])
+def test_an_interval_counts_one_picture_at_a_time_however_many_there_are(every):
+    policy = EventPolicy(
+        min_frames=24, max_duration=360, inactivity_timeout=60, interval=10
+    )
+    events = EventAssembler(policy)
+    seconds = np.arange(0, 400, every, dtype=float).tolist()
+    batches = [
+        (observation(second - 0.01), observation(second, tail_up=0.8))
+        for second in seconds
+    ]
+    [event] = [event for batch in batches for event in events.observe("camera", batch)]
+    # Six minutes, and none of the pictures between them.
+    assert len(event.observations) == 36
+    assert all(seen.confidence for seen in event.observations)
+
+
 def test_context_frames_do_not_satisfy_minimum():
     events = EventAssembler(EventPolicy(min_frames=2))
     events.observe("camera", (observation(0), observation(1, cow=0.8)))

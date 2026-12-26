@@ -235,8 +235,8 @@ export function alerted(detectors: DetectorConfig[], recipients: WithId<Recipien
 }
 
 /**
- * What a preset gives a detector: neither its name nor its cameras, checks and delivery. The kind
- * it is about follows from which preset it is.
+ * What a preset gives a detector: neither its name nor its cameras, checks and delivery, nor which
+ * of its classes a person switched off. The kind it is about follows from which preset it is.
  */
 export function detectorSettings(detector: DetectorConfig) {
 	return {
@@ -245,6 +245,7 @@ export function detectorSettings(detector: DetectorConfig) {
 		preset: undefined,
 		kind: undefined,
 		cameras: undefined,
+		classes_off: undefined,
 		vlm: undefined,
 		exporters: undefined
 	};

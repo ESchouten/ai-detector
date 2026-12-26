@@ -25,12 +25,13 @@ test('a preset is about the kind that names it, in each of its modes', () => {
 
 test('sentences take in the word of a kind, and do without one that is not known', () => {
 	const known = knownKinds();
-	const { title, turnOn, named, called, isIt } = wordsFor(known, 'cow');
+	const { title, turnOn, named, called, isIt, ofClass } = wordsFor(known, 'cow');
 	assert.deepEqual([title, turnOn, named], ['Cows', 'Recognise cows', 'Cows with a name']);
 	assert.deepEqual([called('412'), isIt('$& bella')], ['Cow 412', 'Is this cow $& bella?']);
 
 	const other = wordsFor(known, 'goat');
 	assert.deepEqual([other.title, other.called('bella')], ['Identities', 'bella']);
+	assert.deepEqual([ofClass('tail_up'), other.ofClass('tail_up')], ['Raised tail', 'Tail Up']);
 	assert.equal(wordsForAll(known, [{ id: 'cow' }]).title, 'Cows');
 	assert.equal(wordsForAll(known, [{ id: 'cow' }, { id: 'goat' }]).title, 'Identities');
 });
@@ -50,8 +51,10 @@ test('a kind has its words in the language of who asks, and in English without t
 test('the kinds that come with the application have words in every language', () => {
 	for (const { words } of kinds) {
 		assert.deepEqual(Object.keys(words).sort(), [...LOCALES].sort());
-		for (const { tasks } of Object.values(words))
+		for (const { tasks, classes = {} } of Object.values(words)) {
 			assert.deepEqual(Object.keys(tasks), Object.keys(words.en.tasks));
+			assert.deepEqual(Object.keys(classes), Object.keys(words.en.classes ?? {}));
+		}
 	}
 });
 

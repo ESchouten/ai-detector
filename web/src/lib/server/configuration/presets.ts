@@ -18,6 +18,7 @@ import {
 } from './preset-files.ts';
 import {
 	detectorModels,
+	downloadModels,
 	identityModels,
 	modelsAvailable,
 	publishedPresets,
@@ -105,17 +106,16 @@ async function fetchPresets(signal: AbortSignal): Promise<void> {
  * published presets cannot be fetched, or the new model cannot be downloaded, they keep the
  * settings they have.
  */
-async function updateFollowedPresets(): Promise<void> {
-	const signal = AbortSignal.timeout(10_000);
+async function updateFollowedPresets(quit: AbortSignal): Promise<void> {
 	try {
 		if (await configuration.refitIdentity(readIdentities))
 			webLog.info(
 				'The saved identity settings did not fit this version; identities have the settings of their preset again.'
 			);
-		await fetchPresets(signal);
+		await fetchPresets(AbortSignal.timeout(10_000));
 		const ready: DetectorPreset[] = [];
 		for (const preset of newerPresets(await configuration.read(), await readPresets())) {
-			if (await modelsAvailable(detectorModels(preset.detector), signal, DATA_DIRECTORY))
+			if (await downloadModels(detectorModels(preset.detector), quit, DATA_DIRECTORY))
 				ready.push(preset);
 			else webLog.warn(`The model of preset "${preset.name}" cannot be downloaded now.`);
 		}
@@ -123,7 +123,7 @@ async function updateFollowedPresets(): Promise<void> {
 		for (const label of await configuration.followPresets(ready))
 			webLog.info(`Detector "${label}" now has the current settings of its preset.`);
 		for (const identity of newerIdentities(await configuration.read(), await readIdentities()))
-			if (!(await modelsAvailable(identityModels(identity), signal, DATA_DIRECTORY)))
+			if (!(await downloadModels(identityModels(identity), quit, DATA_DIRECTORY)))
 				webLog.warn(`The models of identity preset "${identity.name}" cannot be downloaded now.`);
 			else if (await configuration.followIdentity(identity))
 				webLog.info(`Identities now have the current settings of preset "${identity.name}".`);
@@ -142,6 +142,8 @@ export async function requireModels(
 
 /** Before monitoring starts, and once a day while the application runs. */
 export async function followPresets(): Promise<void> {
-	await updateFollowedPresets();
-	setInterval(() => void updateFollowedPresets(), DAY).unref();
+	const quit = new AbortController();
+	process.once('sveltekit:shutdown', () => quit.abort());
+	await updateFollowedPresets(quit.signal);
+	setInterval(() => void updateFollowedPresets(quit.signal), DAY).unref();
 }

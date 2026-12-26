@@ -90,6 +90,8 @@ def _stock_model(path: Path, report_status: ReportStatus) -> str:
 
     path.parent.mkdir(parents=True, exist_ok=True)
     report_status(StatusEvent("preparing", reason="downloading_model"))
+    # Told to be offline, the SDK gives a broken download up instead of going on with it.
+    os.environ.pop("YOLO_OFFLINE", None)
     try:
         found = attempt_download_asset(ultralytics_path(path))
     except ConnectionError as error:

@@ -97,8 +97,11 @@ def test_a_model_of_ultralytics_is_downloaded_once_and_kept_with_the_others(
 
     def download(url, file, **kwargs):
         transfers.append(url)
+        # It goes on with a broken download only when it may be online.
+        assert "YOLO_OFFLINE" not in os.environ
         Path(file).write_bytes(b"checkpoint")
 
+    monkeypatch.setenv("YOLO_OFFLINE", "true")
     monkeypatch.setattr(downloads, "safe_download", download)
     cache = tmp_path / "models"
     for _ in range(2):

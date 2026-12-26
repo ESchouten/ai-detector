@@ -184,7 +184,6 @@ Python is pinned in [`detector/.python-version`](../detector/.python-version); t
 | [setup-web](../.github/actions/setup-web/action.yml) | Node, pnpm, Bun, caches and the locked web installation |
 | [setup-detector](../.github/actions/setup-detector/action.yml) | uv, Python and the detector's locked dependencies |
 | [setup-distribution](../.github/actions/setup-distribution/action.yml) | Python and uv, the web setup, and on Windows .NET with the installer tool |
-| [build-launcher](../.github/actions/build-launcher/action.yml) | Compiles the native launcher |
 | [test-distribution](../.github/actions/test-distribution/action.yml) | Packaging and process lifecycle checks against the compiled web application, and the .NET tests on Windows |
 | [package-application](../.github/actions/package-application/action.yml) | Assembles tested binaries, smoke-tests the application, creates installers and update feeds |
 | [setup-container](../.github/actions/setup-container/action.yml) | Buildx and registry login |

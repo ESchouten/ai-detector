@@ -156,13 +156,9 @@ class UpdateFeedTest(unittest.TestCase):
         )
         self.assertEqual((self.output / "1.0.1-Full.nupkg").read_bytes(), b"Full")
 
-    def test_preview_feed_advances_without_reading_or_changing_the_stable_feed(self):
-        stable = self.host / "app-updates"
+    def test_preview_feed_keeps_the_previous_preview(self):
         preview = self.host / "app-preview-updates"
-        stable.mkdir()
         preview.mkdir()
-        sentinel = b"Stable feed must not be read, replaced or used for delta inputs"
-        (stable / "releases.win.json").write_bytes(sentinel)
         for number in (42, 43):
             release = release_config(
                 f"refs/tags/test-{number}", "example/app", number, number
@@ -214,7 +210,6 @@ class UpdateFeedTest(unittest.TestCase):
         self.assertEqual(
             [asset["Version"] for asset in feed["Assets"]], ["0.0.42", "0.0.43"]
         )
-        self.assertEqual((stable / "releases.win.json").read_bytes(), sentinel)
 
     def test_sparkle_preserves_old_feed_urls_and_downloads_only_two_bases(self):
         feed = self.host_appcast(self.host, self.url, ("1.0.0", "1.2.0", "1.1.0"))

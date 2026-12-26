@@ -5,16 +5,14 @@ import plistlib
 import subprocess
 from pathlib import Path
 
-MACH_O = {
-    b"\xfe\xed\xfa\xce",
-    b"\xce\xfa\xed\xfe",
-    b"\xfe\xed\xfa\xcf",
-    b"\xcf\xfa\xed\xfe",
-    b"\xca\xfe\xba\xbe",
-    b"\xbe\xba\xfe\xca",
-    b"\xca\xfe\xba\xbf",
-    b"\xbf\xba\xfe\xca",
-}
+# How the binaries in an Apple Silicon application start: arm64 alone, or universal.
+MACH_O = {b"\xcf\xfa\xed\xfe", b"\xca\xfe\xba\xbe"}
+
+
+def codesign(path: Path, *options: str) -> None:
+    subprocess.run(
+        ["codesign", "--force", "--sign", "-", *options, str(path)], check=True
+    )
 
 
 def sign_app(app: Path) -> None:
@@ -28,17 +26,12 @@ def sign_app(app: Path) -> None:
             native = stream.read(4) in MACH_O
         if not native:
             continue
-        command = [
-            "codesign",
-            "--force",
-            "--sign",
-            "-",
-        ]
+        options = []
         if file.name == "ai-detector-web":
-            command += ["--entitlements", str(entitlements)]
+            options = ["--entitlements", str(entitlements)]
         elif file.name == "Downloader":
-            command += ["--preserve-metadata=entitlements"]
-        subprocess.run([*command, str(file)], check=True)
+            options = ["--preserve-metadata=entitlements"]
+        codesign(file, *options)
     for bundle in sorted(
         (
             path
@@ -54,27 +47,8 @@ def sign_app(app: Path) -> None:
                 options = ["--entitlements", str(entitlements)]
             elif bundle.name == "Downloader.xpc":
                 options = ["--preserve-metadata=entitlements"]
-            subprocess.run(
-                [
-                    "codesign",
-                    "--force",
-                    "--sign",
-                    "-",
-                    *options,
-                    str(bundle),
-                ],
-                check=True,
-            )
-    subprocess.run(
-        [
-            "codesign",
-            "--force",
-            "--sign",
-            "-",
-            str(app),
-        ],
-        check=True,
-    )
+            codesign(bundle, *options)
+    codesign(app)
     subprocess.run(
         ["codesign", "--verify", "--deep", "--strict", "--verbose=2", str(app)],
         check=True,

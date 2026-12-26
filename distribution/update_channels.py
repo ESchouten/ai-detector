@@ -11,7 +11,7 @@ import xml.etree.ElementTree as ET
 from pathlib import Path
 
 from release_signatures import sign_feed, verify_feed
-from updates import SPARKLE, fetch_feed, numeric_version, sparkle_signature
+from updates import SPARKLE, fetch_feed, mac_items, newer_than, sparkle_signature
 
 
 def merge_macos(current: bytes, other: bytes | None, channel: str) -> bytes:
@@ -58,28 +58,18 @@ def publish(
             other_file.write_bytes(other)
             sparkle_signature(sdk, other_file, verify=True)
             other_file.unlink()
-            versions = [
-                item.findtext(f"{{{SPARKLE}}}version")
-                for item in ET.fromstring(other).findall("./channel/item")
-            ]
-            if any(
-                numeric_version(old) >= numeric_version(build_version)
-                for old in versions
-            ):
-                raise ValueError(
-                    "Build version must advance across both update channels"
-                )
+            newer_than(build_version, [version for version, _ in mac_items(other)])
         (destination / name).write_bytes(merge_macos(current, other, channel))
         sparkle_signature(sdk, destination / name)
     else:
         public_key = os.environ["SPARKLE_PUBLIC_KEY"]
         current = verify_feed(current, public_key)
         other = verify_feed(other, public_key) if other else None
-        if other and any(
-            numeric_version(asset["BuildVersion"]) >= numeric_version(build_version)
-            for asset in json.loads(other)["Assets"]
-        ):
-            raise ValueError("Build version must advance across both update channels")
+        if other:
+            newer_than(
+                build_version,
+                [asset["BuildVersion"] for asset in json.loads(other)["Assets"]],
+            )
         (destination / name).write_bytes(
             sign_feed(
                 merge_windows(current, other),

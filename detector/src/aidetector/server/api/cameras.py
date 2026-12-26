@@ -14,7 +14,7 @@ from pydantic import BaseModel, Field
 from aidetector.configuration.settings import OnvifConfig
 from aidetector.server.api.common import Server, shown
 from aidetector.server.api.snapshot import Changed, Edit
-from aidetector.server.cameras.onvif import stream_of, with_login
+from aidetector.server.cameras.onvif import with_login
 from aidetector.server.monitoring.history import Stretch
 from aidetector.server.problems import gone
 from aidetector.server.recordings import Stage
@@ -73,6 +73,8 @@ async def connect(body: CameraLogin) -> CameraStream:
     if "://" in address and not address.startswith("http"):
         source = with_login(address, *login)
         return CameraStream(source=source, channels=[], onvif=None)
+    from aidetector.server.cameras.asking import stream_of
+
     stream = await stream_of(address, login, body.channel)
     channels = [Channel(id=each.token, name=each.name) for each in stream.profiles]
     return CameraStream(source=stream.source, channels=channels, onvif=stream.onvif)

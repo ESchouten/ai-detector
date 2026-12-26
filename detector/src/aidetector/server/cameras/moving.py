@@ -17,7 +17,7 @@ from urllib.parse import urlsplit
 
 from aidetector.configuration.settings import CameraConfig, DeviceConfig
 from aidetector.server.cameras import network
-from aidetector.server.cameras.onvif import identity, login_of
+from aidetector.server.cameras.onvif import login_of
 from aidetector.server.monitoring.status import CameraState
 from aidetector.server.settings.cameras import Move, at_host
 from aidetector.server.settings.model import Settings, called
@@ -46,6 +46,8 @@ async def recognise(camera: CameraConfig) -> DeviceConfig | None:
         return None
     device = DeviceConfig()
     if camera.onvif:
+        from aidetector.server.cameras.asking import identity
+
         device = await identity(camera.onvif.address, login_of(camera.source))
     if host in network.everyone():
         await network.is_open(host, stream_port(camera.source))
@@ -76,6 +78,8 @@ async def find(cameras: Cameras) -> list[Move]:
 
 
 async def _with_serial(camera: CameraConfig, serial: str, hosts: set[str]) -> list[str]:
+    from aidetector.server.cameras.asking import identity
+
     assert camera.onvif
     address, login = camera.onvif.address, login_of(camera.source)
 

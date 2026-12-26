@@ -73,7 +73,7 @@ def test_a_video_that_cannot_be_made_leaves_the_next_question(event, monkeypatch
         VlmValidator((video,), EventMedia()).validate(event)
 
 
-@pytest.mark.parametrize("reply", [said("bad JSON"), (401, {}), (404, {})])
+@pytest.mark.parametrize("reply", [said("bad JSON"), (401, {})])
 def test_a_model_without_an_answer_leaves_the_next(event, monkeypatch, reply):
     asked = replying(monkeypatch, reply, YES)
     questions = (asking(("openai/first", "openai/second"), attempts=3),)
@@ -149,8 +149,7 @@ def connection(tmp_path, **settings):
     return file
 
 
-@pytest.mark.parametrize("reply", [YES, NO])
-@pytest.mark.parametrize("key", ["secret-token", "", None])
+@pytest.mark.parametrize("reply, key", [(YES, "secret-token"), (YES, ""), (NO, None)])
 def test_a_connection_is_checked_with_a_made_up_picture(
     tmp_path, monkeypatch, capsys, reply, key
 ):

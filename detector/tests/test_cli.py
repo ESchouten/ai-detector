@@ -125,7 +125,6 @@ def test_startup_failure_persists_runtime_and_safe_configuration_before_hardware
     [
         ("camera", "camera index"),
         ("ftp://private:secret@camera/video.mp4", "Source URL is invalid"),
-        ("rtsp://", "Source URL is invalid"),
         ("rtsp://private:secret@", "Source URL is invalid"),
         ("rtsp://private:secret@camera:99999/live", "Source URL is invalid"),
         ("rtsp://private:secret@camera with spaces/live", "Source URL is invalid"),

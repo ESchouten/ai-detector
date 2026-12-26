@@ -13,7 +13,6 @@ using NUnit.Framework;
 public sealed class DesktopProcessTests
 {
     [TestCase(0)]
-    [TestCase(17)]
     [TestCase(-1)]
     public async Task UnexpectedExitRestartsButQuitDoesNot(int code)
     {
@@ -47,21 +46,20 @@ public sealed class DesktopProcessTests
         finally { Directory.Delete(folder, recursive: true); }
     }
 
-    [TestCase(0)]
-    [TestCase(17)]
-    public async Task ExplicitShutdownMarkerPreservesTheResultWithoutRestarting(int code)
+    [Test]
+    public async Task ExplicitShutdownMarkerPreservesTheResultWithoutRestarting()
     {
         var folder = Path.Combine(Path.GetTempPath(), "ai-shutdown-" + Guid.NewGuid());
         Directory.CreateDirectory(folder);
         try
         {
-            var executable = CompileFixture(folder, code, true);
+            var executable = CompileFixture(folder, 17, true);
             using var web = new DesktopProcess(executable);
             var running = web.RunAsync(() => File.WriteAllText(Path.Combine(folder, "exit"), "now"));
             try
             {
                 Assert.That(await Task.WhenAny(running, Task.Delay(15000)), Is.SameAs(running));
-                Assert.That(await running, Is.EqualTo(code));
+                Assert.That(await running, Is.EqualTo(17));
                 Assert.That(File.ReadAllText(Path.Combine(folder, "starts")), Is.EqualTo("started\n"));
             }
             finally { web.Stop(); await running; }

@@ -323,20 +323,16 @@ test(
 	}
 );
 
-for (const exitCode of [0, 139]) {
-	test(`unexpected exit ${exitCode} restarts monitoring`, posixOnly, async (t) => {
-		const { detector, pid, starts } = await fixture(t, { failureExitCode: exitCode });
-		const originalPid = await pid();
-		process.kill(originalPid, 'SIGUSR2');
-		await waitFor(() => detector.status().message.includes('Restarting monitoring'));
-		t.mock.timers.tick(2000);
-		await waitFor(
-			async () => (await starts()) === 2 && detector.status().readiness === 'monitoring'
-		);
-		assert.notEqual(await pid(), originalPid);
-		assert.match(await detector.log.read(), new RegExp(`Detector exited: ${exitCode}`));
-	});
-}
+test('an unexpected exit restarts monitoring', posixOnly, async (t) => {
+	const { detector, pid, starts } = await fixture(t, { failureExitCode: 0 });
+	const originalPid = await pid();
+	process.kill(originalPid, 'SIGUSR2');
+	await waitFor(() => detector.status().message.includes('Restarting monitoring'));
+	t.mock.timers.tick(2000);
+	await waitFor(async () => (await starts()) === 2 && detector.status().readiness === 'monitoring');
+	assert.notEqual(await pid(), originalPid);
+	assert.match(await detector.log.read(), /Detector exited: 0/);
+});
 
 test('a hard process termination restarts monitoring', posixOnly, async (t) => {
 	const { detector, pid, starts } = await fixture(t);

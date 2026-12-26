@@ -97,21 +97,21 @@ def colour(drawn, picture, place):
     return picture[round(y), round(x)]
 
 
-@pytest.mark.parametrize("place", [(4, 3), (7, 5), (10, 3)])
-def test_a_map_shows_the_floor_that_cameras_see(place):
+def test_a_map_shows_the_floor_that_cameras_see():
     [(drawn, picture)] = looking().draw(*said(CAMERAS))
 
     assert drawn.width > drawn.height
     assert picture.shape[0] / picture.shape[1] == pytest.approx(
         drawn.height / drawn.width, abs=0.01
     )
-    # Both cameras have it at the same place, in the colour that it is.
-    assert on_map(drawn, ONE, place) == pytest.approx(
-        on_map(drawn, OTHER, place), abs=0.4
-    )
-    *shown, solid = colour(drawn, picture, place)
-    assert solid == 255
-    assert shown == pytest.approx(painted(np.array(place)), abs=12)
+    # Both cameras have a place where it is, in the colour that it is.
+    for place in (4, 3), (7, 5), (10, 3):
+        assert on_map(drawn, ONE, place) == pytest.approx(
+            on_map(drawn, OTHER, place), abs=0.4
+        )
+        *shown, solid = colour(drawn, picture, place)
+        assert solid == 255
+        assert shown == pytest.approx(painted(np.array(place)), abs=12)
 
 
 def test_a_dark_barn_is_lighter_on_its_map():

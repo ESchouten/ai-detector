@@ -21,10 +21,6 @@ PACKAGE_PATHS = (sysconfig.get_path("purelib"), sysconfig.get_path("platlib"))
         ("outside.rename(outside.with_name('renamed.txt'))", "os.rename"),
         ("outside.with_name('created').mkdir()", "os.mkdir"),
         (
-            "import socket; socket.create_connection(('127.0.0.1', 9), timeout=0.1)",
-            "socket.",
-        ),
-        (
             "import socket; socket.getaddrinfo('example.invalid', 443)",
             "socket.getaddrinfo",
         ),

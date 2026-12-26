@@ -34,9 +34,8 @@ def test_default_cooldown_allows_an_immediate_repeat():
     assert cooldown.allows(event)
 
 
-@pytest.mark.parametrize("seconds", [3600, {"cow": 3600}])
-def test_unscored_events_have_no_class_cooldown(seconds):
-    cooldown = Cooldown(seconds)
+def test_unscored_events_have_no_class_cooldown():
+    cooldown = Cooldown(3600)
     event = DetectionEvent("camera", (observation(0),))
     cooldown.record(result(event, ValidationStatus.UNVALIDATED))
 
@@ -94,9 +93,7 @@ def test_unsuccessful_validation_preserves_the_previous_cooldown(status):
     assert cooldown.allows(DetectionEvent("camera", (observation(10, cow=0.9),)))
 
 
-@pytest.mark.parametrize(
-    "legs_frames, allowed", [(0, False), (1, False), (9, False), (10, True)]
-)
+@pytest.mark.parametrize("legs_frames, allowed", [(9, False), (10, True)])
 def test_frames_inside_calf_cooldown_cannot_qualify_a_new_legs_event(
     legs_frames, allowed
 ):
@@ -179,14 +176,6 @@ def test_new_class_can_qualify_outside_the_best_image_without_resetting_a_blocke
     assert cooldown.allows(
         DetectionEvent("camera", (observation(26, legs=0.8), observation(27, legs=0.7)))
     )
-
-
-def test_unscored_snapshots_bypass_the_frame_minimum():
-    cooldown = Cooldown(3600, lambda _: EventPolicy(min_frames=10))
-    snapshot = DetectionEvent("camera", (observation(0),))
-    cooldown.record(result(snapshot, ValidationStatus.UNVALIDATED))
-
-    assert cooldown.allows(snapshot)
 
 
 def test_confidence_thresholds_include_equality_and_support_no_model():

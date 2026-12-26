@@ -11,18 +11,18 @@ from __future__ import annotations
 
 import logging
 from collections import OrderedDict
-from collections.abc import Iterable, Iterator, Mapping, Sequence
+from collections.abc import Iterable, Iterator, Mapping
 from dataclasses import replace
 from datetime import datetime
 from heapq import nlargest
 from pathlib import Path
-from typing import Protocol
 
 import cv2
 import numpy as np
 from numpy.typing import NDArray
 from pydantic import ValidationError
 
+from aidetector.adapters.embedding import EmbeddingModel
 from aidetector.adapters.exporters.disk import category
 from aidetector.adapters.media import MediaError
 from aidetector.adapters.media.images import decode_jpeg, observation_image
@@ -43,19 +43,6 @@ from aidetector.domain.policy import score_dino
 
 logger = logging.getLogger(__name__)
 type Vector = NDArray[np.float32]
-
-
-class EventModel(Protocol):
-    @property
-    def key(self) -> str: ...
-
-    @property
-    def names(self) -> tuple[str, ...]: ...
-
-    @property
-    def margin(self) -> float: ...
-
-    def infer(self, images: Sequence[Pixels]) -> tuple[Vector, Vector | None]: ...
 
 
 def _crop(image: Pixels, box: BoundingBox, margin: float) -> Pixels:
@@ -139,7 +126,7 @@ class DinoValidator:
     def __init__(
         self,
         config: DinoConfig,
-        model: EventModel | None,
+        model: EmbeddingModel | None,
         archive: Path,
         disks: tuple[DiskConfig, ...],
         labels: frozenset[str],

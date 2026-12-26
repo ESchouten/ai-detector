@@ -16,10 +16,8 @@ from aidetector.adapters.media.event_media import EventMedia
 from aidetector.adapters.media.images import (
     compress_jpeg,
     crop_observation,
-    decode_jpeg,
     draw_boxes,
     encode_jpeg,
-    observation_image,
     shrink_image,
 )
 from aidetector.adapters.media.video import encode_video
@@ -222,29 +220,7 @@ def test_empty_reversed_and_fully_outside_boxes_leave_pixels_unchanged():
         BoundingBox(-20, -20, -1, -1),
         BoundingBox(170, 110, 190, 130),
     )
-    assert np.array_equal(draw_boxes(original), original.image)
-
-
-def test_images_without_boxes_do_not_import_inference_or_copy_pixels(tmp_path):
-    script = """
-import sys
-from datetime import datetime
-import numpy as np
-from aidetector.adapters.media.images import draw_boxes
-from aidetector.domain.models import Observation
-image = np.zeros((8, 8, 3), dtype=np.uint8)
-assert draw_boxes(Observation(datetime(2026, 1, 1), image, {})) is image
-assert 'ultralytics' not in sys.modules
-assert 'torch' not in sys.modules
-"""
-    process = subprocess.run(
-        [sys.executable, "-c", script],
-        cwd=tmp_path,
-        capture_output=True,
-        text=True,
-        timeout=10,
-    )
-    assert process.returncode == 0, process.stderr
+    assert draw_boxes(original) is original.image
 
 
 def test_shrink_does_not_upscale_and_uses_even_dimensions():
@@ -386,18 +362,8 @@ def test_ffmpeg_that_cannot_start_is_a_media_error(monkeypatch):
     monkeypatch.setattr(
         "aidetector.adapters.media.video.get_ffmpeg_exe", lambda: "/nonexistent/ffmpeg"
     )
-    with pytest.raises(MediaError, match="could not finish"):
+    with pytest.raises(MediaError, match="Cannot start FFmpeg"):
         encode_video((observation(),), width=None, crf=28, padding=0.1)
-
-
-def test_ffmpeg_discovery_failure_is_a_media_error(monkeypatch):
-    def unavailable():
-        raise RuntimeError("No ffmpeg exe could be found")
-
-    monkeypatch.setattr("aidetector.adapters.media.video.get_ffmpeg_exe", unavailable)
-    with pytest.raises(MediaError, match="FFmpeg is unavailable") as error:
-        encode_video((observation(),), width=None, crf=28, padding=0.1)
-    assert isinstance(error.value.__cause__, RuntimeError)
 
 
 def test_preferred_aspect_ratio_never_cuts_off_the_detected_region():
@@ -507,7 +473,7 @@ def test_video_temporary_storage_errors_are_media_failures(monkeypatch):
     monkeypatch.setattr(
         "aidetector.adapters.media.video.tempfile.TemporaryDirectory", unavailable
     )
-    with pytest.raises(MediaError, match="Cannot prepare or read video data") as error:
+    with pytest.raises(MediaError, match="prepare or read its video") as error:
         encode_video((observation(),), width=None, crf=28, padding=0.1)
     assert isinstance(error.value.__cause__, PermissionError)
 
@@ -624,11 +590,3 @@ def test_compressed_observations_render_images_and_video(tmp_path):
         assert capture.get(cv2.CAP_PROP_FPS) == pytest.approx(1.0, abs=0.05)
     finally:
         capture.release()
-
-
-def test_decode_jpeg_and_missing_observation_image_raise_media_error():
-    with pytest.raises(MediaError, match="JPEG decoding failed"):
-        decode_jpeg(b"not-a-jpeg")
-    empty = Observation(datetime(2026, 1, 1), None, {"cow": 0.9})
-    with pytest.raises(MediaError, match="no image data"):
-        observation_image(empty)

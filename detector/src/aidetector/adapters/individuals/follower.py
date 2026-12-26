@@ -503,7 +503,7 @@ class Follower:
 
 
 def _tracked(
-    observation: Observation, labels: Collection[str], *, need_outline: bool = True
+    observation: Observation, labels: Collection[str], *, need_outline: bool
 ) -> tuple[list[BoundingBox], list[Shown]]:
     """The boxes of a picture that are followed, and what each shows."""
     height, width = observation_image(observation).shape[:2]

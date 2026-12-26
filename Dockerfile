@@ -127,6 +127,7 @@ WORKDIR /data
 
 EXPOSE 3000
 
+# On an 8 GB Jetson the web application shares the memory with the models.
 CMD ["node", "--max-old-space-size=384", "/app/node-server.mjs"]
 
 # Built by the container check only: it runs the image without exporting its gigabytes first.

@@ -265,10 +265,7 @@ class StreamPool:
         if any(camera in subscriber.whole for subscriber in subscribers):
             fisheye_width = FISHEYE_WIDTH_MAX
         else:
-            needed = max(
-                (even_width(subscriber.width) for subscriber in subscribers),
-                default=FISHEYE_WIDTH_MAX,
-            )
+            needed = max(even_width(subscriber.width) for subscriber in subscribers)
             if self.viewer is not None:
                 needed = max(needed, 960)
             fisheye_width = min(FISHEYE_WIDTH_MAX, needed)

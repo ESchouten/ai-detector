@@ -23,6 +23,7 @@ from aidetector.adapters.inference.runtime import Runtime
 from aidetector.adapters.inference.tensorrt import (
     ENGINE,
     INTEGRATED_BATCH_MAX,
+    WORKSPACE,
     TensorRTSession,
     TensorRTWorkspace,
     build_and_test,
@@ -30,7 +31,6 @@ from aidetector.adapters.inference.tensorrt import (
     open_onnx_engine,
     prepare_engine,
     prepare_onnx_engine,
-    reset_workspace,
     shared_tensorrt_loading,
     wrap_tensorrt_backend,
 )
@@ -40,6 +40,52 @@ from aidetector.configuration.detectors import YoloConfig
 from aidetector.configuration.settings import Config
 from tests.support.individuals import READER_RULES, cow
 from tests.support.onnx_model import write_embedding_model
+
+
+def write_engine(path, height, width, max_batch, payload):
+    """An engine of an ONNX model, behind what the session has to know of it."""
+    header = json.dumps(
+        {
+            "input": {"name": "images", "shape": ["batch", 3, height, width]},
+            "outputs": [{"name": "embedding", "shape": [-1, 3]}],
+            "metadata": {"mean": "0.5,0.5,0.5", "std": "0.5,0.5,0.5"},
+            "height": height,
+            "width": width,
+            "max_batch": max_batch,
+        }
+    ).encode("utf-8")
+    path.write_bytes(
+        len(header).to_bytes(4, byteorder="little", signed=True) + header + payload
+    )
+
+
+class FakeContext:
+    """TensorRT's context of an engine that takes batches up to this shape and
+    gives `outputs` numbers for each picture. It computes nothing."""
+
+    def __init__(self, shape=(1, 3, 8, 8), outputs=0):
+        self.shape = shape
+        self.largest = shape[0]
+        self.outputs = outputs
+        self.bound = []
+
+    # TensorRT 10+ Python bindings expose `set_device_memory(ptr, size)`
+    # (dropping the C++ `_v2` suffix) and return None.
+    def set_device_memory(self, ptr, size):
+        self.bound.append((ptr, size))
+
+    def set_input_shape(self, _name, shape):
+        self.shape = tuple(shape)
+        return shape[0] <= self.largest
+
+    def get_tensor_shape(self, name):
+        return self.shape if name == "images" else (self.shape[0], self.outputs)
+
+    def set_tensor_address(self, _name, _ptr):
+        pass
+
+    def execute_v2(self, _ptrs):
+        return True
 
 
 @pytest.fixture
@@ -72,21 +118,7 @@ def builder(tmp_path, monkeypatch):
                 (Path(checkpoint).name, height, width, max_batch, half)
             )
             state.started.set()
-            header = json.dumps(
-                {
-                    "input": {"name": "images", "shape": [1, 3, height, width]},
-                    "outputs": [{"name": "embedding", "shape": [1, 3]}],
-                    "metadata": {},
-                    "height": height,
-                    "width": width,
-                    "max_batch": max_batch,
-                }
-            ).encode("utf-8")
-            Path(output).write_bytes(
-                len(header).to_bytes(4, byteorder="little", signed=True)
-                + header
-                + b"onnx-engine"
-            )
+            write_engine(Path(output), height, width, max_batch, b"onnx-engine")
         else:
             raise AssertionError(f"unexpected helper task {task}")
 
@@ -426,15 +458,6 @@ def test_real_sdk_builds_and_runs_a_dynamic_engine_in_a_helper(tmp_path):
 
 
 def test_shared_tensorrt_workspace_reuses_buffer_and_grows_on_demand(monkeypatch):
-    class FakeContext:
-        def __init__(self):
-            self.bound = []
-
-        # TensorRT 10+ Python bindings expose `set_device_memory(ptr, size)`
-        # (dropping the C++ `_v2` suffix) and return None.
-        def set_device_memory(self, ptr, size):
-            self.bound.append((ptr, size))
-
     class FakeEngine:
         def __init__(self, mem_size):
             self.device_memory_size_v2 = mem_size
@@ -449,7 +472,7 @@ def test_shared_tensorrt_workspace_reuses_buffer_and_grows_on_demand(monkeypatch
 
     fake_trt = SimpleNamespace(ICudaEngine=FakeEngine)
     monkeypatch.setitem(sys.modules, "tensorrt", fake_trt)
-    reset_workspace()
+    WORKSPACE.release()
     try:
         with shared_tensorrt_loading() as shared_contexts:
             first = FakeEngine(4096).create_execution_context()
@@ -465,7 +488,7 @@ def test_shared_tensorrt_workspace_reuses_buffer_and_grows_on_demand(monkeypatch
         assert shared_contexts[id(third)][0] == 16384
         assert shared_contexts[id(third)][1] > shared_contexts[id(first)][1]
     finally:
-        reset_workspace()
+        WORKSPACE.release()
 
 
 def test_bind_device_memory_supports_all_tensorrt_api_shapes():
@@ -557,7 +580,7 @@ def test_shared_tensorrt_loading_falls_back_without_recursion_and_skips_rebind(
 
     fake_trt = SimpleNamespace(ICudaEngine=FakeEngine)
     monkeypatch.setitem(sys.modules, "tensorrt", fake_trt)
-    reset_workspace()
+    WORKSPACE.release()
     try:
         with shared_tensorrt_loading() as shared_contexts:
             engine = FakeEngine()
@@ -594,7 +617,6 @@ def test_shared_tensorrt_loading_falls_back_without_recursion_and_skips_rebind(
             model=engine,
             context=ctx,
             device=torch.device("cpu"),
-            is_trt10=True,
             dynamic=False,
             input="images",
             output_names=["output0"],
@@ -612,7 +634,7 @@ def test_shared_tensorrt_loading_falls_back_without_recursion_and_skips_rebind(
         assert ctx.executed == 1
         assert bind_calls == []
     finally:
-        reset_workspace()
+        WORKSPACE.release()
 
 
 def test_shared_tensorrt_loading_supports_user_managed_strategy_and_none_error(
@@ -645,7 +667,7 @@ def test_shared_tensorrt_loading_supports_user_managed_strategy_and_none_error(
         ExecutionContextAllocationStrategy=strategy,
     )
     monkeypatch.setitem(sys.modules, "tensorrt", fake_trt)
-    reset_workspace()
+    WORKSPACE.release()
     try:
         with shared_tensorrt_loading() as shared_contexts:
             engine = StrategyEngine()
@@ -660,7 +682,7 @@ def test_shared_tensorrt_loading_supports_user_managed_strategy_and_none_error(
             ):
                 broken.create_execution_context()
     finally:
-        reset_workspace()
+        WORKSPACE.release()
 
 
 def test_integrated_gpu_caps_engine_batch_and_runner_chunks_larger_batches(
@@ -698,43 +720,27 @@ def test_integrated_gpu_caps_engine_batch_and_runner_chunks_larger_batches(
         ]
     )
 
-    class FakeContext:
-        def __init__(self):
-            self.shape = (4, 3, 8, 8)
-            self.bound_mem = None
+    context = FakeContext((4, 3, 8, 8), 2)
 
-        def set_device_memory(self, ptr, size):
-            self.bound_mem = (ptr, size)
+    def execute(_ptrs):
+        executed_batches.append(context.shape[0])
+        # Output each image's mean value twice.
+        vals = bindings["images"].data.mean(dim=(1, 2, 3))
+        bindings["output0"].data.copy_(vals[:, None].expand(-1, 2))
+        return True
 
-        def set_input_shape(self, _name, shape):
-            self.shape = tuple(shape)
-            return shape[0] <= 4
-
-        def get_tensor_shape(self, _name):
-            return (self.shape[0], 2)
-
-        def set_tensor_address(self, _name, _ptr):
-            pass
-
-        def execute_v2(self, _ptrs):
-            executed_batches.append(self.shape[0])
-            # Output each image's mean value twice.
-            vals = bindings["images"].data.mean(dim=(1, 2, 3))
-            bindings["output0"].data.copy_(vals[:, None].expand(-1, 2))
-            return True
-
+    context.execute_v2 = execute
     backend = SimpleNamespace(
         model=SimpleNamespace(device_memory_size_v2=1024),
-        context=FakeContext(),
+        context=context,
         device=torch.device("cpu"),
-        is_trt10=True,
         dynamic=True,
         input="images",
         output_names=["output0"],
         bindings=bindings,
         metadata={},
     )
-    reset_workspace()
+    WORKSPACE.release()
     try:
         wrap_tensorrt_backend(backend)
         batch = torch.arange(7, dtype=torch.float32).view(7, 1, 1, 1).expand(7, 3, 8, 8)
@@ -742,11 +748,11 @@ def test_integrated_gpu_caps_engine_batch_and_runner_chunks_larger_batches(
         assert executed_batches == [4, 3]
         assert out.shape == (7, 2)
         assert torch.allclose(out[:, 0], torch.arange(7, dtype=torch.float32))
-        assert backend.context.bound_mem is not None
+        assert context.bound
         backend._aidetector_release()
         assert backend.context is None
     finally:
-        reset_workspace()
+        WORKSPACE.release()
 
 
 class _FakeTensorIOMode:
@@ -754,38 +760,9 @@ class _FakeTensorIOMode:
     OUTPUT = 2
 
 
-class _FakeTrtContext:
-    def __init__(self, height: int, width: int, out_dim: int):
-        self.shape = (2, 3, height, width)
-        self.out_dim = out_dim
-        self.addrs: dict[str, int] = {}
-        self.mem: tuple[int, int] | None = None
-
-    def set_device_memory(self, ptr, size):
-        self.mem = (ptr, size)
-
-    def set_input_shape(self, _name, shape):
-        self.shape = tuple(shape)
-        return True
-
-    def get_tensor_shape(self, name):
-        return self.shape if name == "images" else (self.shape[0], self.out_dim)
-
-    def set_tensor_address(self, name, ptr):
-        self.addrs[name] = ptr
-
-    def execute_v2(self, _ptrs):
-        return True
-
-
 class _FakeTrtEngine:
     device_memory_size_v2 = 2048
     num_io_tensors = 2
-
-    def __init__(self, height: int, width: int, out_dim: int):
-        self._height = height
-        self._width = width
-        self._out_dim = out_dim
 
     def get_tensor_name(self, i):
         return ("images", "embedding")[i]
@@ -797,12 +774,10 @@ class _FakeTrtEngine:
         return _FakeTensorIOMode.INPUT if name == "images" else _FakeTensorIOMode.OUTPUT
 
     def get_tensor_shape(self, name):
-        if name == "images":
-            return (-1, 3, self._height, self._width)
-        return (-1, self._out_dim)
+        return (-1, 3, 224, 224) if name == "images" else (-1, 3)
 
     def create_execution_context_without_device_memory(self):
-        return _FakeTrtContext(self._height, self._width, self._out_dim)
+        return FakeContext((2, 3, 224, 224), 3)
 
 
 class _FakeTrtLogger:
@@ -812,17 +787,13 @@ class _FakeTrtLogger:
         pass
 
 
-def _fake_tensorrt_module(height=224, width=224, out_dim=3):
+def _fake_tensorrt_module():
     class FakeRuntime:
         def __init__(self, _logger):
             pass
 
         def deserialize_cuda_engine(self, payload):
-            return (
-                _FakeTrtEngine(height, width, out_dim)
-                if payload == b"serialized"
-                else None
-            )
+            return _FakeTrtEngine() if payload == b"serialized" else None
 
     return SimpleNamespace(
         Logger=_FakeTrtLogger,
@@ -835,29 +806,10 @@ def _fake_tensorrt_module(height=224, width=224, out_dim=3):
 def test_onnx_embedding_tensorrt_session_runs_uint8_and_chunks_batches(
     tmp_path, monkeypatch
 ):
-    model_path = tmp_path / "embed.onnx"
-    write_embedding_model(
-        model_path, metadata={"mean": "0.5,0.5,0.5", "std": "0.5,0.5,0.5"}
-    )
     monkeypatch.setitem(sys.modules, "tensorrt", _fake_tensorrt_module())
 
     engine_file = tmp_path / ENGINE
-    header = json.dumps(
-        {
-            "input": {"name": "images", "shape": ["batch", 3, 224, 224]},
-            "outputs": [{"name": "embedding", "shape": [-1, 3]}],
-            "metadata": {"mean": "0.5,0.5,0.5", "std": "0.5,0.5,0.5"},
-            "height": 224,
-            "width": 224,
-            "max_batch": 2,
-        }
-    ).encode("utf-8")
-    engine_file.write_bytes(
-        len(header).to_bytes(4, byteorder="little", signed=True)
-        + header
-        + b"serialized"
-    )
-
+    write_engine(engine_file, 224, 224, 2, b"serialized")
     pool = TensorRTWorkspace()
     session = TensorRTSession(engine_file, pool)
     seen_inputs = []
@@ -872,7 +824,7 @@ def test_onnx_embedding_tensorrt_session_runs_uint8_and_chunks_batches(
     session._context.execute_v2 = capture_execute
     try:
         assert session._needed_mem == 2048
-        assert session._context.mem is not None and session._context.mem[1] == 2048
+        assert [size for _, size in session._context.bound] == [2048]
         assert session.get_providers() == ["TensorRT"]
         assert session.get_modelmeta().custom_metadata_map["mean"] == "0.5,0.5,0.5"
         # 3 BGR pictures chunked into max_batch=2 (2 + 1), BGR -> RGB normalised on device.

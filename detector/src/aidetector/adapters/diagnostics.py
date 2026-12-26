@@ -215,10 +215,7 @@ def log_detector_configuration(
         },
         "verification": [
             {
-                "models": [
-                    resource_label(model) if "://" in model else model
-                    for model in connection.model
-                ],
+                "models": connection.model,
                 **question.model_dump(include={"strategy", "timeout", "attempts"}),
             }
             for question, connection in config.questions(settings)

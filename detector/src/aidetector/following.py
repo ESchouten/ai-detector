@@ -43,7 +43,7 @@ type OpenRecognising = Callable[[str], EmbeddingModel]
 type OpenLikeness = Callable[[str, int | None], EmbeddingModel]
 # Shared embedding models, by their resolved file and pictures' size, so that
 # one used in several places is opened once.
-type Embeddings = dict[tuple[str, int | None], EmbeddingModel | None]
+type Embeddings = dict[tuple[str, int | None], EmbeddingModel]
 
 
 @dataclass(frozen=True)

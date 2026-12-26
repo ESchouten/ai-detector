@@ -259,9 +259,8 @@ class PicturesConfig(ConfigModel):
 
     model: OnnxFile = Field(
         description="ONNX embedding model that says how alike two pictures "
-        "are, as a path or an http(s) URL ending in .onnx. It runs on the "
-        "processor and need not know the individuals; the numbers below "
-        "belong to it.",
+        "are, as a path or an http(s) URL ending in .onnx. It need not know "
+        "the individuals; the numbers below belong to it.",
     )
     size: PositiveInt | None = Field(
         default=None,

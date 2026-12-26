@@ -104,6 +104,54 @@ class InstallerTest(unittest.TestCase):
         self.assertTrue((extracted / "DEBIAN/prerm").stat().st_mode & stat.S_IXUSR)
 
     @unittest.skipIf(os.name == "nt", "Linux package lifecycle uses a POSIX shell")
+    def test_linux_update_continues_monitoring_for_whoever_had_it_on(self):
+        commands = self.root / "commands"
+        commands.mkdir()
+        started = self.root / "started"
+        homes = self.root / "homes"
+        for uid, notes in (
+            ("1000", {"monitoring": True}),
+            ("1001", {"port": 8080}),
+            ("1002", None),
+        ):
+            data = homes / uid / ".local/share/ai-detector"
+            data.mkdir(parents=True)
+            if notes:
+                (data / "app.json").write_text(json.dumps(notes, indent=2))
+        for command, script in {
+            "setcap": "exit 0",
+            "loginctl": "printf ' 1000 anna\\n 1001 bert\\n 1002 carl\\n'",
+            "getent": f'echo "name:x:$2:$2::{homes}/$2:/bin/sh"',
+            "systemd-run": f"printf '%s\\n' \"$@\" >> '{started}'",
+        }.items():
+            (commands / command).write_text(f"#!/bin/sh\n{script}\n")
+            (commands / command).chmod(0o755)
+        environment = {
+            **os.environ,
+            "PATH": str(commands) + os.pathsep + os.environ["PATH"],
+        }
+        postinst = str(Path(__file__).parent / "linux/postinst")
+        # A first installation waits until someone opens it.
+        subprocess.run(["sh", postinst, "configure", ""], env=environment, check=True)
+        self.assertFalse(started.exists())
+        subprocess.run(
+            ["sh", postinst, "configure", "1.0.12"], env=environment, check=True
+        )
+        arguments = started.read_text().splitlines()
+        self.assertEqual(
+            [line for line in arguments if line.startswith("--machine")],
+            ["--machine=1000@"],
+        )
+        self.assertEqual(
+            arguments[-2:], ["/opt/ai-detector/AI Detector", "--background"]
+        )
+        # An update never fails for want of a session to start it in.
+        (commands / "systemd-run").write_text("#!/bin/sh\nexit 1\n")
+        subprocess.run(
+            ["sh", postinst, "configure", "1.0.12"], env=environment, check=True
+        )
+
+    @unittest.skipIf(os.name == "nt", "Linux package lifecycle uses a POSIX shell")
     def test_linux_removal_signals_the_installed_process_and_waits_for_exit(self):
         commands = self.root / "commands"
         commands.mkdir()

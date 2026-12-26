@@ -24,8 +24,10 @@ export interface IndividualKind {
 }
 
 /** One track's pictures, as pages show them. */
-export interface Sighting extends Pick<SightingFile, 'id' | 'seen' | 'crops' | 'outlines'> {
+export interface Sighting extends Pick<SightingFile, 'id' | 'seen' | 'crops'> {
 	kind: string;
+	/** Each picture's outline as the points of a polygon; a list has only that of the first. */
+	outlines: string[];
 }
 
 /** A name a reader was sure of on a sighting, such as the number on the tag it wears. */

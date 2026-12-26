@@ -18,7 +18,7 @@
 	} = $props();
 	let width = $state(0);
 	let height = $state(0);
-	const points = $derived(sighting.outlines[index]?.join(' ') ?? '');
+	const points = $derived(sighting.outlines[index] ?? '');
 </script>
 
 <!-- Fills its parent, which positions it. The picture keeps its background, so the outline shows

@@ -57,6 +57,7 @@
 	});
 	/** The kind of individual that is, since two kinds can share a name. */
 	const kind = $derived((individual && page.url.searchParams.get('kind')) || undefined);
+	const filters = $derived({ type, stage, individual, kind });
 	const filtered = $derived(Boolean(type || stage || individual));
 	// The named identities are listed beside the categories: `show=identities`. A category is a
 	// folder's name, which holds no slash.
@@ -118,7 +119,7 @@
 		nextOffset -= 1;
 	}
 
-	async function loadNextPage(reset = false, filters = { type, stage, individual, kind }) {
+	async function loadNextPage(reset = false) {
 		if (!reset && (isLoading || !hasMore)) {
 			return;
 		}
@@ -136,11 +137,7 @@
 		failure = null;
 
 		try {
-			const query = getDetectionPage({
-				...filters,
-				offset: reset ? 0 : nextOffset,
-				limit: PAGE_SIZE
-			});
+			const query = getDetectionPage({ ...filters, offset: nextOffset, limit: PAGE_SIZE });
 			await query.refresh();
 			const result = await query;
 
@@ -149,10 +146,7 @@
 			}
 
 			archiveWarnings = result.warnings;
-			const current = new Set(entries.map(detectionKey));
-			entries = reset
-				? result.items
-				: [...entries, ...result.items.filter((entry) => !current.has(detectionKey(entry)))];
+			entries = mergeDetections(entries, result.items);
 			nextOffset = result.nextOffset;
 			hasMore = result.hasMore;
 		} catch (cause) {
@@ -181,14 +175,7 @@
 				await query.refresh();
 				reviews.push(...(await query));
 			}
-			const query = getDetectionPage({
-				type,
-				stage,
-				individual,
-				kind,
-				offset: 0,
-				limit: PAGE_SIZE
-			});
+			const query = getDetectionPage({ ...filters, offset: 0, limit: PAGE_SIZE });
 			await query.refresh();
 			const result = await query;
 			if (version !== requestVersion || reviewsVersion !== reviewVersion) return;
@@ -248,14 +235,9 @@
 	}
 
 	const infiniteTrigger: Attachment = (node) => {
-		const shouldLoadMore = () =>
-			window.scrollY > 0 || document.documentElement.scrollHeight <= window.innerHeight + 32;
-
 		const observer = new IntersectionObserver(
 			([entry]) => {
-				if (entry?.isIntersecting && shouldLoadMore()) {
-					void loadNextPage();
-				}
+				if (entry?.isIntersecting) void loadNextPage();
 			},
 			{ rootMargin: '200px 0px' }
 		);
@@ -266,7 +248,7 @@
 	};
 
 	$effect(() => {
-		const filters = { type, stage, individual, kind };
+		void filters;
 		if (identities) {
 			untrack(() => {
 				entries = [];
@@ -274,7 +256,7 @@
 				failure = null;
 				isLoading = false;
 			});
-		} else untrack(() => void loadNextPage(true, filters));
+		} else untrack(() => void loadNextPage(true));
 		return () => {
 			requestVersion += 1;
 		};
@@ -287,13 +269,7 @@
 			{#if identities}
 				<ExportIdentities />
 			{:else}
-				<ExportRecordings
-					{type}
-					category={type && categoryOf(categories, type).name}
-					{stage}
-					{individual}
-					{kind}
-				/>
+				<ExportRecordings {...filters} category={type && categoryOf(categories, type).name} />
 			{/if}
 		{/snippet}
 	</PageHeader>

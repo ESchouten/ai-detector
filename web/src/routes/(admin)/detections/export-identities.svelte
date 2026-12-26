@@ -29,12 +29,7 @@
 					: 'No identities named yet.'}
 			</p>
 			<Dialog.Footer>
-				<Button
-					href={resolve('identities/export')}
-					download
-					data-sveltekit-reload
-					disabled={!total}
-				>
+				<Button href={resolve('identities/export')} download disabled={!total}>
 					<Download data-icon="inline-start" aria-hidden="true" />Download ZIP
 				</Button>
 			</Dialog.Footer>

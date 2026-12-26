@@ -1,10 +1,9 @@
 import { homedir } from 'node:os';
 import path from 'node:path';
 
-/** Shared by the executable bootstrap and the web application's file stores. */
-export function dataDirectory(packaged: boolean): string {
+/** Where the desktop application keeps its settings and recordings. */
+export function dataDirectory(): string {
 	if (process.env.AIDETECTOR_DATA_DIR) return path.resolve(process.env.AIDETECTOR_DATA_DIR);
-	if (!packaged) return process.cwd();
 	if (process.platform === 'win32')
 		return path.join(
 			process.env.LOCALAPPDATA ?? path.join(homedir(), 'AppData', 'Local'),

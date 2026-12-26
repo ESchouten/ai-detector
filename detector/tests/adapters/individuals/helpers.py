@@ -100,6 +100,7 @@ def register_of(
     recognising=True,
     recorded=frozenset,
     precision=PRESET.precision,
+    version="1.0",
 ):
     """A register in a folder, with the numbers of the Cow preset."""
     folder.mkdir(exist_ok=True)
@@ -116,6 +117,7 @@ def register_of(
             likeness, model_key(likeness), PRESET.pictures.size, processor=True
         ),
         precision,
+        version,
         recorded,
     )
 

@@ -18,13 +18,15 @@ from aidetector.runtime import DetectorWorker, run_detectors
 
 
 class HoldingSource:
-    def __init__(self):
+    def __init__(self, health):
+        self.health = health
         self.stopped = Event()
 
     def batches(self):
         yield SourceBatch(
             {"camera": (Frame(datetime.now(), np.zeros((8, 8, 3), dtype=np.uint8)),)}
         )
+        assert self.health.started.wait(10), "Health monitor did not start"
         Path("ready").touch()
         if not self.stopped.wait(10):
             raise TimeoutError("The test did not request shutdown")
@@ -48,9 +50,11 @@ class Exporter:
 
 class Health:
     def __init__(self):
+        self.started = Event()
         self.stopped = Event()
 
     def run(self):
+        self.started.set()
         assert self.stopped.wait(10), "Health monitor was not stopped by the signal"
         Path("health-stopped").touch()
 
@@ -69,8 +73,9 @@ def run(
     wording=None,
     prefer_tensorrt=False,
 ):
+    health = Health()
     worker = DetectorWorker(
-        HoldingSource(),
+        HoldingSource(health),
         DetectionPipeline(Detector(), lambda _: EventPolicy(min_frames=1)),
         EventDelivery(
             "detector-1",
@@ -78,7 +83,7 @@ def run(
             Cooldown(),
         ),
     )
-    return run_detectors((worker,), Health(), stop_requested)
+    return run_detectors((worker,), health, stop_requested)
 
 
 bootstrap.run_application = run

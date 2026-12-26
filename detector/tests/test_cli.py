@@ -528,11 +528,14 @@ def test_cli_identifies_each_detector_when_the_same_destination_fails(tmp_path):
     assert "2 delivery failure(s)" in process.stderr
 
 
-def test_a_camera_that_does_not_answer_keeps_no_other_from_opening(tmp_path):
+def test_a_camera_that_does_not_answer_keeps_no_other_from_opening(
+    tmp_path, monkeypatch
+):
+    # Another test may have called main() in this process, which sets it here too.
+    monkeypatch.delenv("OPENCV_FFMPEG_IS_THREAD_SAFE", raising=False)
     opening = """
 import socket
 from threading import Thread
-from time import monotonic
 
 from aidetector.cli import main
 
@@ -545,9 +548,8 @@ options = [cv2.CAP_PROP_OPEN_TIMEOUT_MSEC, 10000]
 waiting = Thread(target=cv2.VideoCapture, args=(address, cv2.CAP_FFMPEG, options))
 waiting.start()
 connection, _ = silent.accept()
-started = monotonic()
 cv2.VideoCapture("missing.mp4", cv2.CAP_FFMPEG)
-print(monotonic() - started)
+print("still waiting" if waiting.is_alive() else "waited for")
 connection.close()
 silent.close()
 waiting.join()
@@ -560,7 +562,7 @@ waiting.join()
         text=True,
         timeout=30,
     )
-    assert float(result.stdout.splitlines()[-1]) < 5, result.stderr
+    assert result.stdout.splitlines()[-1] == "still waiting", result.stderr
 
 
 @pytest.mark.parametrize("control", ["signal", "command", "eof"])

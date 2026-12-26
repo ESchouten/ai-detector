@@ -26,6 +26,8 @@ export interface DetectorCommand {
 	file: string;
 	args: string[];
 	env?: NodeJS.ProcessEnv;
+	/** Installs what only makes detection faster, while it runs. True when that is there from the next start. */
+	later?: () => Promise<boolean>;
 }
 
 interface Preparation {
@@ -144,19 +146,29 @@ export async function prepareNvidiaRuntime(options: Preparation): Promise<Detect
 	}
 	signal.throwIfAborted();
 	report('Checking NVIDIA acceleration…');
-	const command = { file: python, args: ['-I', '-u', path.join(bundleDirectory, 'run.py')], env };
+	const command: DetectorCommand = {
+		file: python,
+		args: ['-I', '-u', path.join(bundleDirectory, 'run.py')],
+		env
+	};
 	await run(command.file, [...command.args, '--check-cuda'], 60000, env);
 	signal.throwIfAborted();
 	if (!prepared) await writeJson(ready, { python: manifest.python });
-	if (device.capability >= 8 && (await prepareTensorRt(options, command, uv, directory, env))) {
-		command.args.push('--prefer-tensorrt');
-	}
-	try {
-		await removeEarlier(options, uv, directory, env);
-	} catch (error) {
-		signal.throwIfAborted();
-		webLog.warn('Could not remove earlier NVIDIA packages', error);
-	}
+	const finish = async () => {
+		const faster =
+			device.capability >= 8 && (await prepareTensorRt(options, command, uv, directory, env));
+		try {
+			await removeEarlier(options, uv, directory, env);
+		} catch (error) {
+			signal.throwIfAborted();
+			webLog.warn('Could not remove earlier NVIDIA packages', error);
+		}
+		return faster;
+	};
+	// Monitoring does not wait for a download of two gigabytes that it can do without.
+	if (device.capability >= 8 && !(await tensorRtInstalled(options, directory)))
+		return { ...command, later: finish };
+	if (await finish()) command.args.push('--prefer-tensorrt');
 	return command;
 }
 
@@ -192,23 +204,36 @@ async function removeEarlier(
 	}
 }
 
+/** What an installation of TensorRT is for: these packages on this card and driver. */
+async function tensorRtIdentity({ bundleDirectory, device }: Preparation): Promise<string> {
+	return createHash('sha256')
+		.update(device.driverVersion)
+		.update(device.uuid)
+		.update(await readFile(path.join(bundleDirectory, 'pylock.tensorrt.toml')))
+		.digest('hex');
+}
+
+async function tensorRtInstalled(options: Preparation, directory: string): Promise<boolean> {
+	const marker = await readJson<{ identity: string; ready: boolean }>(
+		path.join(directory, 'tensorrt.json')
+	);
+	return marker?.ready === true && marker.identity === (await tensorRtIdentity(options));
+}
+
 /** Optional optimization: an unavailable TensorRT installation never disables working CUDA. */
 async function prepareTensorRt(
-	{ bundleDirectory, device, signal, run, report }: Preparation,
+	options: Preparation,
 	command: DetectorCommand,
 	uv: string,
 	directory: string,
 	env: NodeJS.ProcessEnv
 ): Promise<boolean> {
+	const { bundleDirectory, signal, run, report } = options;
 	const lock = path.join(bundleDirectory, 'pylock.tensorrt.toml');
 	const marker = path.join(directory, 'tensorrt.json');
 	let identity: string | undefined;
 	try {
-		identity = createHash('sha256')
-			.update(device.driverVersion)
-			.update(device.uuid)
-			.update(await readFile(lock))
-			.digest('hex');
+		identity = await tensorRtIdentity(options);
 		const previous = await readJson<{ identity: string; ready: boolean; retryAfter?: number }>(
 			marker
 		);
@@ -238,7 +263,7 @@ async function prepareTensorRt(
 					'-r',
 					lock
 				],
-				600000,
+				14400000,
 				{ ...env, NVIDIA_TENSORRT_DISABLE_INTERNAL_PIP: '1' }
 			);
 		}

@@ -50,6 +50,12 @@ test('device discovery skips unsupported GPUs and malformed driver output', () =
 	assert.equal(selectNvidiaDevice('GPU-one, NVIDIA, N/A, 580.88'), undefined);
 });
 
+/** What a start uses once the installation that went on during the one before it is done. */
+async function prepareCompletely(options: Parameters<typeof prepareNvidiaRuntime>[0]) {
+	const command = await prepareNvidiaRuntime(options);
+	return (await command.later?.()) ? prepareNvidiaRuntime(options) : command;
+}
+
 async function fixture(t: TestContext) {
 	const abort = new AbortController();
 	const cleanup: (() => void | Promise<void>)[] = [];
@@ -195,30 +201,25 @@ test(
 	}
 );
 
-for (const { held, line, marker } of [
-	{ held: 'holdInstall', line: 'Downloading GPU packages', marker: 'ready.json' },
-	{ held: 'holdTensorRtInstall', line: 'Downloading TensorRT', marker: 'tensorrt.json' }
-]) {
-	test(
-		`pausing at "${line}" ends the installer and enables no monitoring`,
-		posixOnly,
-		async (t) => {
-			const { detector, bundle, data } = await windowsFixture(t);
-			await writeJson(path.join(bundle, 'fixture.json'), { [held]: true });
-			const starting = detector.start();
-			await waitFor(async () => (await detector.log.read()).includes(line));
-			const pid = await installerPid(bundle);
-			await detector.stop();
-			await starting;
-			assert.throws(() => process.kill(pid, 0), { code: 'ESRCH' });
-			assert.equal(detector.status().phase, 'stopped');
-			assert.equal((await installationNotes(path.join(data, 'app.json'))).monitoring, undefined);
-			await assert.rejects(readFile(path.join(data, 'starts.txt')), { code: 'ENOENT' });
-			const [runtime] = await readdir(path.join(data, 'runtimes/nvidia'));
-			assert.equal(await readJson(path.join(data, 'runtimes/nvidia', runtime, marker)), null);
-		}
-	);
-}
+test(
+	'pausing during the NVIDIA download ends the installer and enables no monitoring',
+	posixOnly,
+	async (t) => {
+		const { detector, bundle, data } = await windowsFixture(t);
+		await writeJson(path.join(bundle, 'fixture.json'), { holdInstall: true });
+		const starting = detector.start();
+		await waitFor(async () => (await detector.log.read()).includes('Downloading GPU packages'));
+		const pid = await installerPid(bundle);
+		await detector.stop();
+		await starting;
+		assert.throws(() => process.kill(pid, 0), { code: 'ESRCH' });
+		assert.equal(detector.status().phase, 'stopped');
+		assert.equal((await installationNotes(path.join(data, 'app.json'))).monitoring, undefined);
+		await assert.rejects(readFile(path.join(data, 'starts.txt')), { code: 'ENOENT' });
+		const [runtime] = await readdir(path.join(data, 'runtimes/nvidia'));
+		assert.equal(await readJson(path.join(data, 'runtimes/nvidia', runtime, 'ready.json')), null);
+	}
+);
 
 test(
 	'dependencies are cached separately from app code and checked before every launch',
@@ -226,7 +227,7 @@ test(
 	async (t) => {
 		const { bundle, data, messages, options } = await fixture(t);
 		await writeFile(path.join(bundle, 'pylock.cuda.toml'), 'torch==2.15.0 idna==3.10');
-		const first = await prepareNvidiaRuntime(options);
+		const first = await prepareCompletely(options);
 		assert.ok(first.file.startsWith(data));
 		assert.deepEqual(first.args, ['-I', '-u', path.join(bundle, 'run.py'), '--prefer-tensorrt']);
 		assert.equal(first.env?.CUDA_VISIBLE_DEVICES, device.uuid);
@@ -238,12 +239,12 @@ test(
 		assert.ok(commands[0].cache.startsWith(data));
 		assert.match(messages.join('\n'), /Downloading and installing/);
 		await writeFile(path.join(bundle, 'run.py'), '# Updated application code');
-		const second = await prepareNvidiaRuntime(options);
+		const second = await prepareCompletely(options);
 		assert.equal(second.file, first.file);
 		assert.equal((await commandsOf(bundle)).length, 3);
 		assert.equal(
 			(await readFile(path.join(bundle, 'gpu-checks.txt'), 'utf8')).trim().split('\n').length,
-			2
+			3
 		);
 		assert.deepEqual(
 			await readJson(path.join(path.dirname(path.dirname(first.file)), 'ready.json')),
@@ -251,7 +252,7 @@ test(
 		);
 		// A version with other packages takes away what only the one before it used.
 		await writeFile(path.join(bundle, 'pylock.cuda.toml'), 'torch==2.16.0 idna==3.10');
-		const changed = await prepareNvidiaRuntime(options);
+		const changed = await prepareCompletely(options);
 		assert.notEqual(changed.file, first.file);
 		const [environment, ...others] = await readdir(path.join(data, 'runtimes/nvidia'));
 		assert.ok(changed.file.includes(environment));
@@ -272,7 +273,7 @@ for (const failure of ['installFailure', 'gpuFailure']) {
 			const [folder] = await readdir(path.join(data, 'runtimes/nvidia'));
 			assert.equal(await readJson(path.join(data, 'runtimes/nvidia', folder, 'ready.json')), null);
 			await writeJson(path.join(bundle, 'fixture.json'), {});
-			await prepareNvidiaRuntime(options);
+			await prepareCompletely(options);
 			const commands = await commandsOf(bundle);
 			assert.equal(commands.filter((command) => command.args[0] === 'venv').length, 1);
 			assert.equal(commands.filter((command) => command.args[0] === 'pip').length, 3);
@@ -295,7 +296,7 @@ test(
 
 test('the oldest driver that runs CUDA 13 gets it with its TensorRT', posixOnly, async (t) => {
 	const { bundle, options } = await fixture(t);
-	const command = await prepareNvidiaRuntime({
+	const command = await prepareCompletely({
 		...options,
 		device: { ...device, name: 'RTX 3060', capability: 8.6, driver: 580 }
 	});
@@ -310,11 +311,11 @@ for (const failure of ['tensorRtInstallFailure', 'tensorRtCheckFailure']) {
 	test(`${failure} preserves CUDA and defers the optional optimization`, posixOnly, async (t) => {
 		const { bundle, options, messages } = await fixture(t);
 		await writeJson(path.join(bundle, 'fixture.json'), { [failure]: true });
-		const first = await prepareNvidiaRuntime(options);
+		const first = await prepareCompletely(options);
 		assert.ok(!first.args.includes('--prefer-tensorrt'));
 		const commands = await readFile(path.join(bundle, 'commands.jsonl'), 'utf8');
 		await writeJson(path.join(bundle, 'fixture.json'), {});
-		const second = await prepareNvidiaRuntime(options);
+		const second = await prepareCompletely(options);
 		assert.equal(second.file, first.file);
 		assert.ok(!second.args.includes('--prefer-tensorrt'));
 		assert.equal(await readFile(path.join(bundle, 'commands.jsonl'), 'utf8'), commands);
@@ -333,7 +334,7 @@ for (const change of ['retry time', 'dependencies', 'driver']) {
 	test(`a TensorRT failure is retried after a change in ${change}`, posixOnly, async (t) => {
 		const { bundle, options } = await fixture(t);
 		await writeJson(path.join(bundle, 'fixture.json'), { tensorRtInstallFailure: true });
-		const first = await prepareNvidiaRuntime(options);
+		const first = await prepareCompletely(options);
 		const marker = path.join(path.dirname(path.dirname(first.file)), 'tensorrt.json');
 		await writeJson(path.join(bundle, 'fixture.json'), {});
 		if (change === 'retry time') {
@@ -346,7 +347,7 @@ for (const change of ['retry time', 'dependencies', 'driver']) {
 		} else {
 			options.device = { ...device, driverVersion: '581.04' };
 		}
-		const second = await prepareNvidiaRuntime(options);
+		const second = await prepareCompletely(options);
 		assert.equal(second.file, first.file, 'CUDA must not be installed again');
 		assert.ok(second.args.includes('--prefer-tensorrt'));
 		assert.equal((await readJson<{ ready: boolean }>(marker))?.ready, true);
@@ -356,7 +357,7 @@ for (const change of ['retry time', 'dependencies', 'driver']) {
 
 test('older CUDA GPUs do not download TensorRT', posixOnly, async (t) => {
 	const { bundle, options } = await fixture(t);
-	const command = await prepareNvidiaRuntime({
+	const command = await prepareCompletely({
 		...options,
 		device: { ...device, name: 'RTX 2060', capability: 7.5 }
 	});
@@ -368,7 +369,39 @@ test('older CUDA GPUs do not download TensorRT', posixOnly, async (t) => {
 test('missing optional payload does not disable working CUDA', posixOnly, async (t) => {
 	const { bundle, options, messages } = await fixture(t);
 	await rm(path.join(bundle, 'pylock.tensorrt.toml'));
-	const command = await prepareNvidiaRuntime(options);
+	const command = await prepareCompletely(options);
 	assert.ok(!command.args.includes('--prefer-tensorrt'));
 	assert.match(messages.join('\n'), /TensorRT could not be prepared/);
 });
+
+test(
+	'monitoring runs on CUDA while TensorRT is installed and restarts once with it',
+	posixOnly,
+	async (t) => {
+		const { detector, bundle, data } = await windowsFixture(t);
+		await writeJson(path.join(bundle, 'fixture.json'), { holdTensorRtInstall: true });
+		await detector.start();
+		const pid = await installerPid(bundle);
+		await waitFor(async () => detector.status().phase === 'running');
+		// Other settings restart the detector and leave the download alone.
+		await detector.apply();
+		await waitFor(async () => detector.status().phase === 'running');
+		process.kill(pid, 0);
+		await detector.stop();
+		assert.throws(() => process.kill(pid, 0), { code: 'ESRCH' });
+		assert.equal(detector.status().phase, 'stopped');
+		const [runtime] = await readdir(path.join(data, 'runtimes/nvidia'));
+		const marker = path.join(data, 'runtimes/nvidia', runtime, 'tensorrt.json');
+		assert.equal(await readJson(marker), null);
+		await writeJson(path.join(bundle, 'fixture.json'), {});
+		await detector.start();
+		await waitFor(async () =>
+			(await detector.log.read()).includes('Faster detection is installed')
+		);
+		await waitFor(async () => detector.status().phase === 'running');
+		assert.equal((await readJson<{ ready: boolean }>(marker))?.ready, true);
+		await detector.stop();
+		const commands = await readFile(path.join(bundle, 'commands.jsonl'), 'utf8');
+		assert.equal(commands.split('pylock.tensorrt').length - 1, 2);
+	}
+);

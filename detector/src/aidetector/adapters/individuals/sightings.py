@@ -12,7 +12,6 @@ from pathlib import Path
 from time import sleep
 from typing import Literal
 
-import cv2
 import numpy as np
 from pydantic import ValidationError
 
@@ -26,7 +25,7 @@ from aidetector.adapters.individuals.crops import (
 )
 from aidetector.adapters.individuals.readers import Readings
 from aidetector.adapters.media import MediaError
-from aidetector.adapters.media.images import encode_jpeg
+from aidetector.adapters.media.images import encode_jpeg, read_image
 from aidetector.application.ports import IdentificationUnavailable
 from aidetector.contract.individuals import ReadsFile, SightingFile
 from aidetector.domain.models import Pixels
@@ -224,12 +223,12 @@ class Sightings:
         pictures: list[Pixels] = []
         for index in range(1, record.crops + 1):
             file = self.directory / record.id / f"crop-{index}.jpg"
-            picture = cv2.imread(str(file))
+            picture = read_image(file)
             if picture is None:
                 raise IdentificationUnavailable(
                     f"Pictures of sighting {record.id} cannot be read"
                 )
-            pictures.append(np.asarray(picture, np.uint8))
+            pictures.append(picture)
         return pictures
 
     def _vectors(self, record: SightingFile, sight: Sight) -> Vectors:

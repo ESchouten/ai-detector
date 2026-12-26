@@ -29,9 +29,9 @@ export type IndividualNameLookup = (
 	individual: Pick<IndividualMetadata, 'kind' | 'sighting'>
 ) => string | null | undefined;
 
-/** What a recording is chosen by, as it was read at `checked`. */
+/** What a recording is chosen by, as its metadata.json of `modified` says. */
 interface CachedSummary {
-	checked: number;
+	modified: number | undefined;
 	event: string | null;
 	review: ManualReview | null;
 	individuals: IndividualMetadata[];
@@ -137,12 +137,19 @@ export class DetectionArchive {
 		{ offset, limit, ...filter }: DetectionFilter,
 		nameOf?: IndividualNameLookup
 	): Promise<DetectionPage> {
-		const locations = await this.locations(filter, nameOf);
+		// One more than asked for tells whether there are more.
+		let most = offset + limit + 1;
+		let locations = await this.locations(filter, nameOf, most);
 		const items: Detection[] = [];
 		let nextOffset = offset;
 		while (items.length < limit && nextOffset < locations.length) {
 			const item = await this.readable(locations[nextOffset++]);
 			if (item) items.push(item);
+			// Damaged recordings took the places of others.
+			if (nextOffset === most) {
+				most += limit;
+				locations = await this.locations(filter, nameOf, most);
+			}
 		}
 		return {
 			items,
@@ -185,14 +192,20 @@ export class DetectionArchive {
 		return locations;
 	}
 
+	/** The recordings that match, newest first; reading stops once there are `most`. */
 	async locations(
 		{ stage, individual, kind, ...filter }: RecordingExportFilter,
-		nameOf?: IndividualNameLookup
+		nameOf?: IndividualNameLookup,
+		most = Infinity
 	): Promise<ArchiveLocation[]> {
 		const addresses = await this.addresses(filter);
 		const locations: ArchiveLocation[] = [];
 		// Each summary is read from its recording's metadata; several at once keeps a large archive quick.
-		for (let start = 0; start < addresses.length; start += REVIEW_READS) {
+		for (
+			let start = 0;
+			start < addresses.length && locations.length < most;
+			start += REVIEW_READS
+		) {
 			const batch = addresses.slice(start, start + REVIEW_READS);
 			const summaries = await Promise.all(
 				batch.map((address) =>
@@ -255,16 +268,20 @@ export class DetectionArchive {
 		return { ...metadata, type, stage, archiveStage, review, timestamp };
 	}
 
-	private cachedSummary(address: RecordingAddress): Promise<CachedSummary> {
+	private async cachedSummary(address: RecordingAddress): Promise<CachedSummary> {
+		const { type, archiveStage, timestamp } = address;
+		const file = path.join(this.directory, type, archiveStage, timestamp, 'metadata.json');
+		const modified = (await stat(file).catch(() => undefined))?.mtimeMs;
 		const cached = this.summaries.get(detectionKey(address));
-		return cached && Date.now() - cached.checked < 30000
-			? Promise.resolve(cached)
-			: this.readSummary(address);
+		return cached && cached.modified === modified ? cached : this.readSummary(address, modified);
 	}
 
-	private async readSummary(address: RecordingAddress): Promise<CachedSummary> {
+	private async readSummary(
+		address: RecordingAddress,
+		modified: number | undefined
+	): Promise<CachedSummary> {
 		const summary: CachedSummary = {
-			checked: Date.now(),
+			modified,
 			event: null,
 			review: null,
 			individuals: []
@@ -275,6 +292,7 @@ export class DetectionArchive {
 			const recording = understood(metadata);
 			summary.event = recording?.event_id ?? null;
 			summary.individuals = recording?.individuals ?? [];
+			this.summaries.set(detectionKey(address), summary);
 		} catch (error) {
 			if (!(
 				isMissingFile(error) ||
@@ -283,7 +301,6 @@ export class DetectionArchive {
 			))
 				throw error;
 		}
-		this.summaries.set(detectionKey(address), summary);
 		return summary;
 	}
 
@@ -294,7 +311,7 @@ export class DetectionArchive {
 	 * that is present but not understood is an error, so the decision is never ignored.
 	 */
 	async readReview(address: RecordingAddress): Promise<ManualReview | null> {
-		return (await this.readSummary(address)).review;
+		return (await this.cachedSummary(address)).review;
 	}
 
 	/** A recording's metadata.json as parsed, and its real location inside the archive. */

@@ -226,12 +226,14 @@ uv run --no-sync pytest -q tests/domain tests/application tests/test_configurati
 uv run --no-sync ruff check src/aidetector tests
 uv run --no-sync ruff format --check src/aidetector tests
 uv run --no-sync ty check src/aidetector
-uv run --no-sync pytest
+uv run --no-sync pytest -n logical --dist worksteal
 uv run --no-sync generate-schema --check
 uv build --wheel
 ```
 
-Ruff limits a function to complexity 10, 12 branches and 50 statements ([`ruff.toml`](../ruff.toml)); split one where that names a useful operation, never suppress the rule or raise the limit. CI runs the full suite on Linux, Windows and macOS and reports branch coverage on Linux (`coverage run -m pytest`, `coverage combine`, `coverage report`), without a percentage gate. [PERFORMANCE.md](PERFORMANCE.md) covers measuring inference.
+`-n logical` runs the whole suite on every core. Leave it out for a few tests, which finish sooner in one process, or use `-n 4` on a computer that is busy with something else.
+
+Ruff limits a function to complexity 10, 12 branches and 50 statements ([`ruff.toml`](../ruff.toml)); split one where that names a useful operation, never suppress the rule or raise the limit. CI runs the full suite on Linux, Windows and macOS and reports branch coverage on Linux (`coverage run -m pytest -n logical`, `coverage combine`, `coverage report`), without a percentage gate. [PERFORMANCE.md](PERFORMANCE.md) covers measuring inference.
 
 Executables are built with [distribution/build.py](../distribution/build.py). After building one, `uv run --no-sync python -m tests.support.smoke_package /path/to/executable` runs it through a model download, tracking, verification, archives, delivery and shutdown; `--model-format pt` also checks a Torch checkpoint.
 

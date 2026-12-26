@@ -23,7 +23,7 @@ On an 8 GB Jetson, CPU and GPU share one memory pool:
 - CPU ONNX Runtime sessions disable the CPU memory arena and memory pattern reuse, and cap intra-op threads; the container sets `CUDA_MODULE_LOADING=LAZY`, `PYTORCH_CUDA_ALLOC_CONF`, `OMP_WAIT_POLICY=PASSIVE`, and Node's `--max-old-space-size=384`.
 - Empty-floor background updates run on the register's background worker rather than the detection thread, live-view queues retain box coordinates and image dimensions rather than full BGR frames, and kept floor maps stay compressed as lossless WebP.
 - Checkpoint conversion (`to_onnx`, `to_core_ml`) and Core ML class-name inspection run in isolated helper subprocesses so exporter allocations never linger in the monitoring process; on macOS, Core ML compiles only the shapes cameras actually send rather than a throwaway square package at startup.
-- Ear-tag OCR batches similarly wide words per picture, and event MP4 encoding runs `libx264` with `-preset veryfast -threads 2` and zero-copy `memoryview` piping to keep peak FFmpeg RAM low while encoding faster.
+- Event MP4 encoding runs `libx264` with `-preset veryfast -threads 2` and zero-copy `memoryview` piping to keep peak FFmpeg RAM low while encoding faster.
 
 ## Before relying on TensorRT
 

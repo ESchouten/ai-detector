@@ -84,6 +84,8 @@ def freeze(target: Target, ref: str, channel: str) -> Path:
         # The hook here keeps aidetector/version.py outside the frozen archive.
         *("--additional-hooks-dir", ROOT / "distribution/pyinstaller-hooks"),
         "--collect-all=ultralytics",
+        # What cameras can be asked, which the library reads from files.
+        "--collect-data=onvif",
         # The presets that come with it (aidetector.server.settings.presets).
         *("--add-data", f"{ROOT / 'config'}{os.pathsep}config"),
         # Our exports use FP32/FP16. Exclude the unused reference evaluator and

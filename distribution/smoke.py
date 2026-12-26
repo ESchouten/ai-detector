@@ -1,4 +1,5 @@
-"""Try a build: the app is served, the detector makes an event of a picture, and all of it stops.
+"""Try a build: the app is served and can ask a camera, the detector makes an event of a picture,
+and all of it stops.
 
 `python smoke.py "AI Detector" --background` tries the desktop app, which starts the server, and
 `python smoke.py aidetector --serve --attached` the server alone, as it is in the container.
@@ -11,6 +12,7 @@ import subprocess
 import sys
 import tempfile
 import time
+import urllib.error
 import urllib.request
 from collections.abc import Callable
 from pathlib import Path
@@ -31,13 +33,34 @@ SETTINGS = {
 }
 
 
+def address(data: Path) -> str:
+    port = json.loads((data / "server.json").read_text("utf-8"))["port"]
+    return f"http://127.0.0.1:{port}"
+
+
 def served(data: Path) -> bool:
     try:
-        port = json.loads((data / "server.json").read_text("utf-8"))["port"]
-        with urllib.request.urlopen(f"http://127.0.0.1:{port}/", timeout=5) as page:
+        with urllib.request.urlopen(address(data), timeout=5) as page:
             return b"AI Detector" in page.read()
     except (OSError, ValueError):
         return False
+
+
+def ask_camera(data: Path) -> None:
+    """One that is not there gives no answer. Anything else said of it means that
+    the build lacks what it takes to ask."""
+    question = urllib.request.Request(
+        f"{address(data)}/api/v1/cameras/connect",
+        json.dumps({"address": "127.0.0.1:9"}).encode(),
+        {"Content-Type": "application/json"},
+    )
+    try:
+        with urllib.request.urlopen(question, timeout=60) as answer:
+            said = answer.read().decode()
+    except urllib.error.HTTPError as refused:
+        said = refused.read().decode()
+    if "camera_no_answer" not in said:
+        raise RuntimeError(f"It cannot ask a camera: {said}")
 
 
 def recorded(data: Path) -> bool:
@@ -76,6 +99,7 @@ def smoke(command: list[str | Path], seconds: float = 90) -> None:
             )
         try:
             wait(process, "the app at its address", lambda: served(data), seconds)
+            ask_camera(data)
             wait(process, "an event", lambda: recorded(data), seconds)
             if "--attached" in command:
                 process.stdin.write(b"quit\n")
@@ -86,7 +110,8 @@ def smoke(command: list[str | Path], seconds: float = 90) -> None:
             if status != 0:
                 raise RuntimeError(f"It stopped with {status}")
             print(
-                "The app was served, a picture became an event, and all of it stopped."
+                "The app was served and can ask a camera, "
+                "a picture became an event, and all of it stopped."
             )
         finally:
             process.kill()

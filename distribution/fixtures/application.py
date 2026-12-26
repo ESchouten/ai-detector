@@ -18,6 +18,13 @@ class Page(http.server.BaseHTTPRequestHandler):
         self.end_headers()
         self.wfile.write(b"<title>AI Detector</title>")
 
+    def do_POST(self):
+        code = "camera_not_connected" if how == "dumb" else "camera_no_answer"
+        self.rfile.read(int(self.headers["Content-Length"]))
+        self.send_response(400)
+        self.end_headers()
+        self.wfile.write(json.dumps({"code": code}).encode())
+
     def log_message(self, *_):
         pass
 

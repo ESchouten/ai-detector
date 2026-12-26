@@ -21,9 +21,10 @@ class SmokeTest(unittest.TestCase):
     def test_a_build_that_works(self):
         self.assertIn("all of it stopped", self.smoke("well"))
 
-    def test_a_build_that_ends_by_itself_or_complains_when_it_stops(self):
+    def test_a_build_that_ends_by_itself_or_cannot_ask_a_camera_or_complains(self):
         for how, message in (
             ("ends", "ended with 3 before the app"),
+            ("dumb", "cannot ask a camera"),
             ("complains", "stopped with 1"),
         ):
             with self.subTest(how=how):

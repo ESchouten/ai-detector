@@ -83,7 +83,7 @@ uv run --project detector --extra default --extra server --with-requirements dis
 
 On Windows, take `--extra windowsml` instead of `--extra default`. Freezing the detector takes most of the time: `--detector PATH` takes one that was frozen before, from `detector/dist/`. The version is `0.0.0` and it looks for no updates. `python distribution/build.py all --help` lists what CI adds for a release. Build one at a time per checkout.
 
-Nothing is installed by this. Once it is, or straight from the folder that Gradle made, this tries it with a data folder of its own: the app is served, a picture becomes an event, and all of it stops.
+Nothing is installed by this. Once it is, or straight from the folder that Gradle made, this tries it with a data folder of its own: the app is served and can ask a camera, a picture becomes an event, and all of it stops.
 
 ```sh
 python distribution/smoke.py "/opt/ai-detector/bin/AI Detector" --background

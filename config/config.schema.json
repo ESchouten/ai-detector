@@ -1110,7 +1110,7 @@
       "description": "Which pictures are kept of an individual that came by a name, as a\nmodel sees them that says how alike two pictures are.",
       "properties": {
         "model": {
-          "description": "ONNX embedding model that says how alike two pictures are, as a path or an http(s) URL ending in .onnx. It runs on the processor and need not know the individuals; the numbers below belong to it.",
+          "description": "ONNX embedding model that says how alike two pictures are, as a path or an http(s) URL ending in .onnx. It need not know the individuals; the numbers below belong to it.",
           "minLength": 1,
           "pattern": "\\S",
           "title": "Model",

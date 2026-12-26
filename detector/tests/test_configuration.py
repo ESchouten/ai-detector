@@ -351,7 +351,7 @@ def test_each_kind_of_individual_has_labels_of_its_own():
 def test_an_outside_system_has_an_address_and_a_token_that_is_not_shown():
     agrigate = AgrigateConfig(url="http://localhost:8099", token="farm-secret")
     assert "farm-secret" not in repr(agrigate)
-    with pytest.raises(ValidationError, match="Agrigate's URL is invalid"):
+    with pytest.raises(ValidationError, match="The URL is invalid"):
         AgrigateConfig(url="localhost:8099")
 
 

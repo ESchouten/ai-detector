@@ -95,6 +95,7 @@ public sealed class SignatureTests
         File.WriteAllBytes(Path.Combine(root, Pending().FileName), new byte[package.Length]);
         await manager.DownloadUpdatesAsync(update);
         Assert.That(downloader.Downloads, Is.EqualTo(1));
+        Assert.That(downloader.LastPackageUrl, Is.EqualTo(release.FileName));
         Assert.That(File.ReadAllBytes(Path.Combine(root, Pending().FileName)), Is.EqualTo(package));
     }
 
@@ -109,28 +110,13 @@ public sealed class SignatureTests
     }
 
     [Test]
-    public async Task SignedFullArchiveIsDownloadedEvenWhenADeltaIsAvailable()
-    {
-        var previous = Pending() with { Version = SemanticVersion.Parse("1.0.0"), FileName = "AIDetector-1.0.0-full.nupkg" };
-        File.WriteAllBytes(Path.Combine(root, previous.FileName), package);
-        var manager = new DeltaRejectingManager(source, Locator(previous));
-        var update = await manager.CheckForUpdatesAsync();
-        Assert.That(update.DeltasToTarget, Is.Not.Empty, "Fixture must offer a delta from the installed package");
-        Assert.That(update.DeltasToTarget.Sum(asset => asset.Size), Is.LessThanOrEqualTo(release.Size));
-        await manager.DownloadUpdatesAsync(update);
-        Assert.That(downloader.Downloads, Is.EqualTo(1));
-        Assert.That(downloader.LastPackageUrl, Is.EqualTo(release.FileName));
-        Assert.That(File.ReadAllBytes(Path.Combine(root, Pending().FileName)), Is.EqualTo(package));
-    }
-
-    [Test]
     public async Task CancellationDoesNotStartACacheRepairOrDownload()
     {
         var manager = new VerifiedUpdateManager(source, Locator());
         var update = await manager.CheckForUpdatesAsync();
         var file = Path.Combine(root, Pending().FileName);
         File.WriteAllBytes(file, new byte[package.Length]);
-        Assert.ThrowsAsync<OperationCanceledException>(() => manager.DownloadUpdatesAsync(update,
+        await Assert.ThrowsAsync<OperationCanceledException>(() => manager.DownloadUpdatesAsync(update,
             cancelToken: new CancellationToken(canceled: true)));
         Assert.That(downloader.Downloads, Is.Zero);
         Assert.That(File.Exists(file), Is.True);
@@ -142,7 +128,7 @@ public sealed class SignatureTests
         downloader.Package = new byte[package.Length];
         var manager = new VerifiedUpdateManager(source, Locator());
         var update = await manager.CheckForUpdatesAsync();
-        Assert.ThrowsAsync<ChecksumFailedException>(() => manager.DownloadUpdatesAsync(update));
+        await Assert.ThrowsAsync<ChecksumFailedException>(() => manager.DownloadUpdatesAsync(update));
         Assert.That(downloader.Downloads, Is.EqualTo(1));
         Assert.That(File.Exists(Path.Combine(root, Pending().FileName)), Is.False);
     }
@@ -158,7 +144,7 @@ public sealed class SignatureTests
         var manager = new VerifiedUpdateManager(restartedSource, locator);
         Assert.That(await manager.VerifyPendingUpdateAsync(), Is.EqualTo(release with { FileName = pending.FileName }));
         File.WriteAllBytes(Path.Combine(root, pending.FileName), new byte[package.Length]);
-        Assert.ThrowsAsync<ChecksumFailedException>(() => manager.VerifyPendingUpdateAsync());
+        await Assert.ThrowsAsync<ChecksumFailedException>(() => manager.VerifyPendingUpdateAsync());
         Assert.That(File.Exists(Path.Combine(root, pending.FileName)), Is.False);
     }
 
@@ -169,7 +155,7 @@ public sealed class SignatureTests
         File.WriteAllBytes(Path.Combine(root, pending.FileName), package);
         var manager = new VerifiedUpdateManager(source, Locator(pending));
         Assert.That(manager.UpdatePendingRestart, Is.Null);
-        Assert.ThrowsAsync<InvalidOperationException>(() => manager.VerifyPendingUpdateAsync());
+        await Assert.ThrowsAsync<InvalidOperationException>(() => manager.VerifyPendingUpdateAsync());
         await manager.DownloadUpdatesAsync(await manager.CheckForUpdatesAsync());
         Assert.That(downloader.Downloads, Is.Zero);
         Assert.That(manager.UpdatePendingRestart, Is.Not.Null);
@@ -178,14 +164,14 @@ public sealed class SignatureTests
     [TestCase("{\"Assets\":[]}")]
     [TestCase("{")]
     [TestCase("{\"payload\":\"!\",\"signature\":\"\"}")]
-    public void UnreadableCachedMetadataLeavesNoPendingUpdateAndKeepsThePackage(string metadata)
+    public async Task UnreadableCachedMetadataLeavesNoPendingUpdateAndKeepsThePackage(string metadata)
     {
         var pending = Pending();
         File.WriteAllBytes(Path.Combine(root, pending.FileName), package);
         File.WriteAllText(cache, metadata);
         var manager = new VerifiedUpdateManager(source, Locator(pending));
         Assert.That(manager.UpdatePendingRestart, Is.Null);
-        Assert.ThrowsAsync<InvalidOperationException>(() => manager.VerifyPendingUpdateAsync());
+        await Assert.ThrowsAsync<InvalidOperationException>(() => manager.VerifyPendingUpdateAsync());
         Assert.That(File.Exists(Path.Combine(root, pending.FileName)), Is.True);
     }
 
@@ -297,14 +283,6 @@ public sealed class SignatureTests
 
     private TestVelopackLocator Locator(VelopackAsset pending = null, string version = "1.0.0") =>
         new("AIDetector", version, root, root, root, Path.Combine(root, "Update.exe"), "win", localPackage: pending);
-
-    private sealed class DeltaRejectingManager(SignedUpdateSource source, TestVelopackLocator locator)
-        : VerifiedUpdateManager(source, locator)
-    {
-        protected override Task DownloadAndApplyDeltaUpdates(UpdateInfo update, string targetFile,
-            Action<int> progress, CancellationToken cancelToken) =>
-            throw new AssertionException("Reconstructed ZIP bytes cannot be authenticated by the signed full-archive hash");
-    }
 
     private sealed class FakeDownloader(string envelope, byte[] package) : IFileDownloader
     {

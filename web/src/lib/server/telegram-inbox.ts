@@ -1,12 +1,10 @@
-import { getTelegramUpdates, telegramChats, type TelegramUpdate } from './telegram.ts';
-import type { TelegramRecipient } from '../telegram-pairing.ts';
+import { getTelegramUpdates, type TelegramUpdate } from './telegram.ts';
 
 type ReceiveUpdate = (token: string, update: TelegramUpdate, signal?: AbortSignal) => Promise<void>;
 
 /** Pairing and background reviews share offsets; TelegramPairings owns exclusive polling. */
 export class TelegramInbox {
 	private offsets = new Map<string, number>();
-	private recipients = new Map<string, Map<string, TelegramRecipient>>();
 	private onUpdate?: ReceiveUpdate;
 
 	constructor(onUpdate?: ReceiveUpdate) {
@@ -18,26 +16,11 @@ export class TelegramInbox {
 		signal?: AbortSignal,
 		consume?: (update: TelegramUpdate) => Promise<void>
 	): Promise<void> {
-		let offset = this.offsets.get(token);
-		const updates = await getTelegramUpdates(token, {
-			offset,
-			signal,
-			allowedUpdates: ['message', 'channel_post', 'my_chat_member', 'callback_query']
-		});
-		const chats = this.recipients.get(token) ?? new Map<string, TelegramRecipient>();
-		for (const chat of telegramChats(updates)) chats.set(chat.id, chat);
-		while (chats.size > 100) chats.delete(chats.keys().next().value!);
-		this.recipients.set(token, chats);
-		for (const update of updates) {
-			if (offset !== undefined && update.update_id < offset) continue;
+		for (const update of await getTelegramUpdates(token, this.offsets.get(token), signal)) {
 			await this.onUpdate?.(token, update, signal);
 			await consume?.(update);
-			offset = update.update_id + 1;
-			this.offsets.set(token, offset);
+			// After a week without updates Telegram goes on from any number, also a lower one.
+			this.offsets.set(token, update.update_id + 1);
 		}
-	}
-
-	chats(token: string): TelegramRecipient[] {
-		return [...(this.recipients.get(token)?.values() ?? [])];
 	}
 }

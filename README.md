@@ -18,9 +18,9 @@ The downloads are not signed with an Apple or Windows publisher certificate, so 
 
 Open **AI Detector**. Setup opens in your browser, in English, Dutch, German, French, Spanish, Italian, Portuguese, Polish, Russian, Ukrainian, Turkish or Chinese. If no browser opens, go to [localhost](http://localhost/).
 
-1. **Cameras.** The cameras found on your network are already ticked; a camera that needs its own login asks for it. Or paste an RTSP address. Check each picture and give the cameras a name.
-2. **Detection.** Choose a preset, such as Cow Catcher, and the cameras it watches. Phone alerts and the AI check can be added here or later.
-3. **Start.** Every camera is checked, and **Start monitoring** opens Recordings once the cameras are really being analysed.
+1. **Cameras.** The cameras found on your network are already ticked; cameras that need a login ask for it. Or paste an RTSP address. Check each picture and give the cameras a name.
+2. **Detection.** Tick for each camera what it should watch for, such as heat or calving. **Detect something else** offers every preset with its settings.
+3. **Start.** Choose who gets the alerts. When cows are recognised, connect [Agrigate](https://github.com/ESchouten/agrigate) here too, which knows who comes out of a milking robot or a gate; one on your network is found automatically. **Start monitoring** opens Cameras once they are really being analysed.
 
 Monitoring keeps running when you close the browser. While it is on, the Windows and Mac applications keep the computer from going to sleep by itself. Closing a laptop's lid still puts it to sleep, and so can a Windows laptop running on its battery; on Linux, switch automatic suspend off yourself. The [application guide](web/README.md) describes everything after setup.
 
@@ -28,13 +28,13 @@ Monitoring keeps running when you close the browser. While it is on, the Windows
 
 - **Other devices.** Phones and computers on the same network open `http://aidetector.local/` or `http://<computer-IP>/` and connect with the code under **Settings → Devices**. If another program on the computer already uses that address, the application moves to the same address ending in `:8080`, or the next number up, and keeps it. The QR code under **Settings → Devices** always opens the right one. A phone can keep the application on its home screen. The connection is not encrypted, so use a network you trust.
 - **Starting at login.** Windows asks at first launch, macOS has **Open at login** in the menu-bar menu, and the Ubuntu package adds a login entry.
-- **Updates.** Mac and Windows have **Check for Updates** in the AI Detector menu; Linux upgrades by installing the new package. A detector made from a preset gets newer models by itself.
+- **Updates.** Mac and Windows have **Check for Updates** in the AI Detector menu; Ubuntu offers new versions with its own software updates. A detector made from a preset gets newer models by itself.
 - **Your data.** Settings, models and recordings live outside the program, and uninstalling leaves them in place. Back up the whole folder:
   - Windows: `%LOCALAPPDATA%\AI Detector`
   - macOS: `~/Library/Application Support/AI Detector`
   - Linux: `~/.local/share/ai-detector`
 - **Something wrong?** **Logs → Download diagnostics** bundles what a bug report needs.
-- **Coming from an older release?** Choose **Use existing setup** in the new installation and select the old folder.
+- **Coming from a release before 1.0?** Install [version 1.0](https://github.com/ESchouten/ai-detector/releases/tag/v1.0.11) first and choose **Use existing setup** there, then update.
 
 ## Docker
 
@@ -45,7 +45,7 @@ cd example
 docker compose up -d
 ```
 
-Open `http://<computer-IP>/`. Settings, models and recordings live in the folder beside the Compose file. The container uses the host's network so the cameras on it can be found; update with `docker compose pull && docker compose up -d`. For preview builds, use the tag `preview` instead of `latest`. Coming from the two separate images, read [Docker](detector/MIGRATION.md#docker) first. On a Jetson it is checked on an Orin Nano, not on a Thor; see [Jetson](detector/MIGRATION.md#jetson).
+Open `http://<computer-IP>/`. Settings, models and recordings live in the folder beside the Compose file. The container uses the host's network so the cameras on it can be found; update with `docker compose pull && docker compose up -d`. For preview builds, use the tag `preview` instead of `latest`. On a Jetson it is checked on an Orin Nano, not on a Thor.
 
 ### Start automatically on a Jetson or Linux PC
 

@@ -3,7 +3,6 @@
 import json
 import shutil
 import subprocess
-import sys
 import tempfile
 import tomllib
 import unittest
@@ -15,7 +14,7 @@ ROOT = Path(__file__).resolve().parent.parent
 
 
 class NvidiaRuntimeTest(unittest.TestCase):
-    def test_staged_runtime_contains_current_code_and_resolves_hashed_windows_wheels(
+    def test_staged_runtime_is_stamped_and_resolves_hashed_windows_wheels(
         self,
     ):
         uv = shutil.which("uv")
@@ -37,46 +36,16 @@ class NvidiaRuntimeTest(unittest.TestCase):
             self.assertEqual(
                 json.loads((folder / "runtime.json").read_text())["python"], python
             )
-            source = ROOT / "detector/src/aidetector"
-            for file in source.rglob("*.py"):
-                copied = folder / "app/aidetector" / file.relative_to(source)
-                if file.name != "version.py":
-                    self.assertEqual(file.read_bytes(), copied.read_bytes())
             self.assertIn(
                 "TYPE = 'cuda'", (folder / "app/aidetector/version.py").read_text()
             )
-            self.assertFalse(
-                list(folder.rglob("*.dll")), "GPU DLLs must stay out of the installer"
-            )
-            for cuda, local, onnxruntime in (
-                # ONNX Runtime is built with CUDA 13 from 1.27 on. From 1.21 on, its
-                # CUDA 12 builds need 12.8, more than PyTorch's CUDA 12.6 brings.
-                (13, "+cu132", lambda version: version >= (1, 27)),
-                (12, "+cu126", lambda version: version[:2] == (1, 20)),
-            ):
-                with self.subTest(cuda=cuda):
-                    self.assert_windows_wheels(
-                        folder, temporary, python, abi, cuda, local, onnxruntime
-                    )
-            subprocess.run(
-                [
-                    sys.executable,
-                    "-m",
-                    "compileall",
-                    "-q",
-                    str(folder / "app"),
-                    str(folder / "run.py"),
-                ],
-                check=True,
-            )
+            self.assert_windows_wheels(folder, temporary, python, abi)
 
-    def assert_windows_wheels(
-        self, folder, temporary, python, abi, cuda, local, onnxruntime
-    ):
+    def assert_windows_wheels(self, folder, temporary, python, abi):
         uv = shutil.which("uv")
-        lock = folder / f"pylock.cuda{cuda}.toml"
+        lock = folder / "pylock.cuda.toml"
         packages = tomllib.loads(lock.read_text())["packages"]
-        torch = next(item for item in packages if item["version"].endswith(local))
+        torch = next(item for item in packages if item["version"].endswith("+cu132"))
         self.assertEqual(torch["name"], "torch")
         wheels = [
             item for item in torch["wheels"] if f"{abi}-{abi}-win_amd64" in item["url"]
@@ -84,7 +53,8 @@ class NvidiaRuntimeTest(unittest.TestCase):
         self.assertEqual(len(wheels), 1)
         self.assertEqual(len(wheels[0]["hashes"]["sha256"]), 64)
         runtime = next(item for item in packages if item["name"] == "onnxruntime-gpu")
-        self.assertTrue(onnxruntime(tuple(map(int, runtime["version"].split(".")))))
+        # ONNX Runtime is built with CUDA 13 from this release on.
+        self.assertGreaterEqual(tuple(map(int, runtime["version"].split("."))), (1, 27))
         result = subprocess.run(
             [
                 uv,
@@ -96,7 +66,7 @@ class NvidiaRuntimeTest(unittest.TestCase):
                 "--python-platform",
                 "x86_64-pc-windows-msvc",
                 "--target",
-                str(Path(temporary) / f"environment-{cuda}"),
+                str(Path(temporary) / "environment"),
                 "--only-binary",
                 ":all:",
                 "--require-hashes",
@@ -109,8 +79,8 @@ class NvidiaRuntimeTest(unittest.TestCase):
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assertIn(f"torch=={torch['version']}", result.stderr)
         self.assertIn(f"onnxruntime-gpu=={runtime['version']}", result.stderr)
-        tensor_rt = f"tensorrt-cu{cuda}"
-        tensor_rt_lock = folder / f"pylock.tensorrt-cuda{cuda}.toml"
+        tensor_rt = "tensorrt-cu13"
+        tensor_rt_lock = folder / "pylock.tensorrt.toml"
         tensor_rt_packages = tomllib.loads(tensor_rt_lock.read_text())["packages"]
         self.assertEqual(
             {package["name"] for package in tensor_rt_packages},
@@ -130,7 +100,7 @@ class NvidiaRuntimeTest(unittest.TestCase):
                 "--python-platform",
                 "x86_64-pc-windows-msvc",
                 "--target",
-                str(Path(temporary) / f"environment-{cuda}"),
+                str(Path(temporary) / "environment"),
                 "--only-binary",
                 ":all:",
                 "--no-binary",

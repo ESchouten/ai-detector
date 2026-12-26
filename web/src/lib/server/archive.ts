@@ -1,23 +1,20 @@
 import { readdir, readFile, realpath, rm, stat } from 'node:fs/promises';
 import path from 'node:path';
-import Ajv from 'ajv';
-import * as v from 'valibot';
 import writeFileAtomic from 'write-file-atomic';
-import metadataSchema from '../../../../config/metadata.schema.json' with { type: 'json' };
-import { STAGES, type Metadata, type Stage } from '../schema.ts';
+import type { EventMetadata, IndividualMetadata, ManualReview } from '../generated/contract.ts';
+import { STAGES, type Stage } from '../schema.ts';
 import {
 	detectionKey,
 	isArchiveSegment,
-	manualReviewSchema,
 	reviewedStage,
 	type Detection,
 	type DetectionFilter,
 	type DetectionPage,
-	type ManualReview,
 	type RecordingAddress,
 	type RecordingExportFilter
 } from '../detections.ts';
 import { calendarDay } from '../format.ts';
+import { checked, ContractError } from './contract.ts';
 import { isMissingFile } from './json-file.ts';
 import { serialQueue } from './serial.ts';
 import { webLog } from './web-log.ts';
@@ -25,9 +22,34 @@ import { webLog } from './web-log.ts';
 export class ArchivePathError extends Error {}
 class ArchiveDataError extends Error {}
 
-const validateMetadata = new Ajv().compile<Metadata>(metadataSchema);
-const savedReview = v.nullish(manualReviewSchema);
 const REVIEW_READS = 32;
+
+/** What an individual of a recording is called now, as `IndividualsFolders` tells. */
+export type IndividualNameLookup = (
+	individual: Pick<IndividualMetadata, 'kind' | 'sighting'>
+) => string | null | undefined;
+
+/** What a recording is chosen by, as its metadata.json of `modified` says. */
+interface CachedSummary {
+	modified: number | undefined;
+	event: string | null;
+	review: ManualReview | null;
+	individuals: IndividualMetadata[];
+}
+
+/** A recording's metadata as the contract has it, or nothing when it is damaged. */
+function understood(metadata: unknown): EventMetadata | undefined {
+	try {
+		return checked('recording', metadata);
+	} catch (error) {
+		if (error instanceof ContractError) return undefined;
+		throw error;
+	}
+}
+
+function savedReview({ review }: Record<string, unknown>): ManualReview | null {
+	return review == null ? null : checked('review', review);
+}
 
 /** Keep decoded URL segments and symbolic links inside the recording directory. */
 export async function archivePath(root: string, ...segments: string[]): Promise<string> {
@@ -44,11 +66,9 @@ export async function archivePath(root: string, ...segments: string[]): Promise<
 	return file;
 }
 
-export interface ArchiveLocation {
-	type: string;
+export interface ArchiveLocation extends RecordingAddress {
+	event: string | null;
 	stage: Stage;
-	archiveStage: Stage;
-	timestamp: string;
 	review: ManualReview | null;
 }
 
@@ -56,8 +76,7 @@ export class DetectionArchive {
 	readonly directory: string;
 	private readonly enqueueReview = serialQueue();
 	private directories = new Map<string, { modified: number; names: string[] }>();
-	private reviews = new Map<string, { checked: number; review: ManualReview | null }>();
-	private eventIds = new Map<string, string | undefined>();
+	private summaries = new Map<string, CachedSummary>();
 	private warnings = new Set<string>();
 
 	constructor(directory: string) {
@@ -78,7 +97,9 @@ export class DetectionArchive {
 				.filter((entry) => entry.isDirectory())
 				.map((entry) => entry.name)
 				.sort();
-			this.directories.set(directory, { modified: mtimeMs, names });
+			// Another recording may still come within the same tick of the folder's clock.
+			if (Date.now() - mtimeMs > 2000)
+				this.directories.set(directory, { modified: mtimeMs, names });
 			return names;
 		} catch (error) {
 			if (isMissingFile(error)) {
@@ -89,10 +110,9 @@ export class DetectionArchive {
 		}
 	}
 
-	invalidate(): void {
+	private invalidate(): void {
 		this.directories.clear();
-		this.reviews.clear();
-		this.eventIds.clear();
+		this.summaries.clear();
 		this.warnings.clear();
 	}
 
@@ -100,7 +120,7 @@ export class DetectionArchive {
 		if (!(
 			error instanceof SyntaxError ||
 			error instanceof ArchiveDataError ||
-			error instanceof v.ValiError ||
+			error instanceof ContractError ||
 			isMissingFile(error)
 		))
 			throw error;
@@ -113,16 +133,22 @@ export class DetectionArchive {
 		this.warnings.add(key);
 	}
 
-	async page({ type, stage, offset, limit }: DetectionFilter): Promise<DetectionPage> {
-		const locations = await this.locations({ type, stage });
+	async page(
+		{ offset, limit, ...filter }: DetectionFilter,
+		nameOf?: IndividualNameLookup
+	): Promise<DetectionPage> {
+		// One more than asked for tells whether there are more.
+		let most = offset + limit + 1;
+		let locations = await this.locations(filter, nameOf, most);
 		const items: Detection[] = [];
 		let nextOffset = offset;
 		while (items.length < limit && nextOffset < locations.length) {
-			const location = locations[nextOffset++];
-			try {
-				items.push(await this.read(location));
-			} catch (error) {
-				this.unavailable(location, error);
+			const item = await this.readable(locations[nextOffset++]);
+			if (item) items.push(item);
+			// Damaged recordings took the places of others.
+			if (nextOffset === most) {
+				most += limit;
+				locations = await this.locations(filter, nameOf, most);
 			}
 		}
 		return {
@@ -134,7 +160,11 @@ export class DetectionArchive {
 	}
 
 	/** Completed archive folders, whether or not their metadata can be read. */
-	async addresses({ type, from, to }: Omit<RecordingExportFilter, 'stage'> = {}): Promise<
+	async addresses({
+		type,
+		from,
+		to
+	}: Omit<RecordingExportFilter, 'stage' | 'individual' | 'kind'> = {}): Promise<
 		RecordingAddress[]
 	> {
 		if (type !== undefined && !isArchiveSegment(type))
@@ -162,26 +192,45 @@ export class DetectionArchive {
 		return locations;
 	}
 
-	async locations({ stage, ...filter }: RecordingExportFilter): Promise<ArchiveLocation[]> {
+	/** The recordings that match, newest first; reading stops once there are `most`. */
+	async locations(
+		{ stage, individual, kind, ...filter }: RecordingExportFilter,
+		nameOf?: IndividualNameLookup,
+		most = Infinity
+	): Promise<ArchiveLocation[]> {
 		const addresses = await this.addresses(filter);
 		const locations: ArchiveLocation[] = [];
-		// Each review is read from its recording's metadata; several at once keeps a large archive quick.
-		for (let start = 0; start < addresses.length; start += REVIEW_READS) {
+		// Each summary is read from its recording's metadata; several at once keeps a large archive quick.
+		for (
+			let start = 0;
+			start < addresses.length && locations.length < most;
+			start += REVIEW_READS
+		) {
 			const batch = addresses.slice(start, start + REVIEW_READS);
-			const reviews = await Promise.all(
+			const summaries = await Promise.all(
 				batch.map((address) =>
-					this.cachedReview(address).catch((error) => {
+					this.cachedSummary(address).catch((error) => {
 						this.unavailable(address, error);
 						return undefined;
 					})
 				)
 			);
 			for (const [index, address] of batch.entries()) {
-				const review = reviews[index];
-				if (review === undefined) continue;
+				const summary = summaries[index];
+				if (summary === undefined) continue;
+				const { event, review, individuals } = summary;
 				const effectiveStage = reviewedStage(address.archiveStage, review);
-				if (!stage || stage === effectiveStage)
-					locations.push({ ...address, stage: effectiveStage, review });
+				if (stage && stage !== effectiveStage) continue;
+				if (
+					individual &&
+					!individuals.some((item) => {
+						if (kind && item.kind !== kind) return false;
+						const resolved = nameOf?.(item);
+						return (resolved === undefined ? item.name : resolved) === individual;
+					})
+				)
+					continue;
+				locations.push({ ...address, event, stage: effectiveStage, review });
 			}
 		}
 		return locations;
@@ -193,12 +242,7 @@ export class DetectionArchive {
 		const items: Detection[] = [];
 		for (let start = 0; start < locations.length; start += REVIEW_READS) {
 			const batch = await Promise.all(
-				locations.slice(start, start + REVIEW_READS).map((location) =>
-					this.read(location).catch((error) => {
-						this.unavailable(location, error);
-						return undefined;
-					})
-				)
+				locations.slice(start, start + REVIEW_READS).map((location) => this.readable(location))
 			);
 			for (const item of batch) {
 				const began = item ? Date.parse(item.start) : NaN;
@@ -208,22 +252,56 @@ export class DetectionArchive {
 		return items;
 	}
 
-	private async read(location: ArchiveLocation): Promise<Detection> {
-		const { metadata } = await this.metadataFile(location);
-		if (!validateMetadata(metadata))
-			throw new ArchiveDataError(
-				/* @wc-ignore */ `Invalid archive metadata: ${location.type}/${location.stage}/${location.timestamp}`
-			);
-		this.eventIds.set(detectionKey(location), metadata.event_id ?? undefined);
-		this.warnings.delete(detectionKey(location));
-		return { ...metadata, ...location };
+	/** The recording, unless it is damaged or gone. */
+	private async readable(location: ArchiveLocation): Promise<Detection | undefined> {
+		try {
+			return await this.read(location);
+		} catch (error) {
+			this.unavailable(location, error);
+		}
 	}
 
-	private cachedReview(address: RecordingAddress): Promise<ManualReview | null> {
-		const cached = this.reviews.get(detectionKey(address));
-		return cached && Date.now() - cached.checked < 30000
-			? Promise.resolve(cached.review)
-			: this.readReview(address);
+	private async read(location: Omit<ArchiveLocation, 'event'>): Promise<Detection> {
+		const metadata = checked('recording', (await this.metadataFile(location)).metadata);
+		this.warnings.delete(detectionKey(location));
+		const { type, stage, archiveStage, review, timestamp } = location;
+		return { ...metadata, type, stage, archiveStage, review, timestamp };
+	}
+
+	private async cachedSummary(address: RecordingAddress): Promise<CachedSummary> {
+		const { type, archiveStage, timestamp } = address;
+		const file = path.join(this.directory, type, archiveStage, timestamp, 'metadata.json');
+		const modified = (await stat(file).catch(() => undefined))?.mtimeMs;
+		const cached = this.summaries.get(detectionKey(address));
+		return cached && cached.modified === modified ? cached : this.readSummary(address, modified);
+	}
+
+	private async readSummary(
+		address: RecordingAddress,
+		modified: number | undefined
+	): Promise<CachedSummary> {
+		const summary: CachedSummary = {
+			modified,
+			event: null,
+			review: null,
+			individuals: []
+		};
+		try {
+			const { metadata } = await this.readMetadata(address);
+			summary.review = savedReview(metadata);
+			const recording = understood(metadata);
+			summary.event = recording?.event_id ?? null;
+			summary.individuals = recording?.individuals ?? [];
+			this.summaries.set(detectionKey(address), summary);
+		} catch (error) {
+			if (!(
+				isMissingFile(error) ||
+				error instanceof SyntaxError ||
+				error instanceof ArchiveDataError
+			))
+				throw error;
+		}
+		return summary;
 	}
 
 	/**
@@ -233,20 +311,7 @@ export class DetectionArchive {
 	 * that is present but not understood is an error, so the decision is never ignored.
 	 */
 	async readReview(address: RecordingAddress): Promise<ManualReview | null> {
-		let review: ManualReview | null = null;
-		try {
-			const { metadata } = await this.readMetadata(address);
-			review = v.parse(savedReview, metadata.review) ?? null;
-		} catch (error) {
-			if (!(
-				isMissingFile(error) ||
-				error instanceof SyntaxError ||
-				error instanceof ArchiveDataError
-			))
-				throw error;
-		}
-		this.reviews.set(detectionKey(address), { checked: Date.now(), review });
-		return review;
+		return (await this.cachedSummary(address)).review;
 	}
 
 	/** A recording's metadata.json as parsed, and its real location inside the archive. */
@@ -317,19 +382,8 @@ export class DetectionArchive {
 		});
 	}
 
-	private async findEvent(id: string): Promise<Detection[]> {
-		const matches: Detection[] = [];
-		for (const location of await this.locations({})) {
-			const key = detectionKey(location);
-			if (this.eventIds.has(key) && this.eventIds.get(key) !== id) continue;
-			try {
-				const recording = await this.read(location);
-				if (recording.event_id === id) matches.push(recording);
-			} catch (error) {
-				this.unavailable(location, error);
-			}
-		}
-		return matches;
+	private async findEvent(id: string): Promise<RecordingAddress[]> {
+		return (await this.locations({})).filter(({ event }) => event === id);
 	}
 
 	private async writeReviews(
@@ -350,11 +404,11 @@ export class DetectionArchive {
 	private async saveReview(address: RecordingAddress, review: ManualReview | null): Promise<void> {
 		const { file, metadata } = await this.readMetadata(address);
 		// Refuse to replace a review that cannot be understood.
-		v.parse(savedReview, metadata.review);
+		savedReview(metadata);
 		if (review) metadata.review = review;
 		else delete metadata.review;
 		// No mode is given, so the file keeps the permissions the detector gave it.
 		await writeFileAtomic(file, JSON.stringify(metadata));
-		this.reviews.set(detectionKey(address), { checked: Date.now(), review });
+		this.summaries.delete(detectionKey(address));
 	}
 }

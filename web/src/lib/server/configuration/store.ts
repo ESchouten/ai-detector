@@ -1,47 +1,53 @@
-import type * as v from 'valibot';
 import { isDeepStrictEqual } from 'node:util';
+import type * as v from 'valibot';
+import {
+	normalizeConfig,
+	type alarmInput,
+	type cameraInput,
+	type connectionInput,
+	type detectorInput,
+	type heartbeatInput,
+	type recipientInput
+} from '../../configuration.ts';
 import type {
-	CameraDevice,
-	Config,
-	Configuration,
-	DetectorPreset,
-	LlmConnection,
-	LoadedConfiguration,
-	PairedDevice
-} from '../../schema.ts';
+	identityInput,
+	placeInput,
+	providerInput,
+	readerCamerasInput
+} from '../../individuals.ts';
 import type { Locale } from '../../locales.ts';
+import type { CameraDevice, Config, DetectorPreset, IdentityPreset } from '../../schema.ts';
+import { UserError } from '../../user-error.ts';
 import type { CameraMove } from '../cameras/identity.ts';
 import { serialQueue } from '../serial.ts';
+import { deleteConnection, saveConnection } from './ai-connections.ts';
+import { deleteAlarm, deleteRecipient, saveAlarm, saveRecipient } from './alerts.ts';
 import {
-	alertsInput,
-	ConfigurationError,
-	cameraInput,
-	detectorInput,
-	normalizeConfig,
-	normalizeConfiguration,
-	telegramInput,
-	heartbeatInput
-} from '../../configuration.ts';
-import {
-	identifyCameras,
 	relocateCameras,
 	rememberCameraDevice,
 	removeCamera,
-	saveCamera
+	saveCamera,
+	savedCamera
 } from './cameras.ts';
-import { SettingsFiles, type SettingsPaths } from './settings-files.ts';
-import { saveDetector, deleteDetector } from './detectors.ts';
-import { saveTelegram, deleteTelegram, saveAlerts } from './telegrams.ts';
-import { saveLlm, deleteLlm } from './llms.ts';
-import { savePhoneAlarm, deletePhoneAlarm } from './phone-alarm.ts';
-import { replaceConnections, replaceDetectorConfig, settingsRevision } from './advanced.ts';
-import { recordArchiveCheck, finishCameraSetup } from './camera-setup.ts';
-import { followPresets, forgetChangedPresets } from './followed-presets.ts';
-import type { SettingsDocument } from '../../advanced-settings.ts';
+import { deleteDetector, saveDetector } from './detectors.ts';
+import {
+	applyIdentity,
+	followPresets,
+	forgetChangedPresets,
+	newerIdentities,
+	presetAsFollowed,
+	refitIdentity,
+	turnOffIdentity
+} from './followed-presets.ts';
+import { chooseReaderCameras } from './readers.ts';
+import { dated, SettingsFiles, type SettingsPaths } from './settings-files.ts';
+import { detectOn, recogniseOn } from './tasks.ts';
 
 interface Runtime {
 	validate(config: Config): Promise<void>;
 	apply(): Promise<void>;
+	/** Names or the language changed, for which the detector runs on. */
+	rename(config: Config): void;
 	stop(): Promise<void>;
 	fail(error: unknown): void;
 }
@@ -54,128 +60,136 @@ interface LanguageSource {
 	saved(language: Locale | undefined): void;
 }
 
+const monitors = ({ detectors }: Config) => Object.keys(detectors).length > 0;
+
+/** What the detector uses of the settings: it is started again only when that changed. */
+function forDetector(config: Config) {
+	const detectors = Object.entries(config.detectors).map(([id, detector]) => ({
+		...detector,
+		id,
+		// The alarm tells which detector rings it.
+		name: detector.exporters.alarm ? detector.name : '',
+		preset: undefined
+	}));
+	const used = (entries: Record<string, object>, ids: (string | null | undefined)[]) =>
+		Object.entries(entries)
+			.filter(([id]) => ids.includes(id))
+			.map(([id, entry]) => ({ ...entry, id, name: '', onvif: undefined, device: undefined }));
+	return {
+		...config,
+		language: undefined,
+		detectors,
+		cameras: used(
+			config.cameras,
+			detectors.flatMap(({ cameras }) => Object.keys(cameras))
+		),
+		recipients: used(
+			config.recipients,
+			detectors.flatMap(({ exporters }) => exporters.telegram.map(({ recipient }) => recipient))
+		),
+		ai_connections: used(
+			config.ai_connections,
+			detectors.flatMap(({ vlm }) => vlm.map(({ connection }) => connection))
+		),
+		alarm: config.alarm?.topic,
+		individuals: Object.entries(config.individuals).map(([kind, individuals]) => ({
+			...individuals,
+			kind,
+			preset: undefined
+		}))
+	};
+}
+
 /**
  * The settings of this installation and everything that may change them. Changes run one at a
- * time: read, change, check with the detector, save, then apply to the running detector.
+ * time: read, change, check with the detector and save. The running detector then takes them over.
  */
 export class ConfigurationStore {
 	private readonly enqueue = serialQueue();
 	private readonly files: SettingsFiles;
-	private runtime: () => Runtime | null;
-	private language?: LanguageSource;
+	private readonly runtime?: Runtime;
+	private readonly language?: LanguageSource;
 
-	constructor(
-		files: SettingsPaths,
-		runtime: () => Runtime | null = () => null,
-		language?: LanguageSource
-	) {
+	constructor(files: SettingsPaths, runtime?: Runtime, language?: LanguageSource) {
 		this.files = new SettingsFiles(files);
 		this.runtime = runtime;
 		this.language = language;
 	}
 
-	private async load(): Promise<LoadedConfiguration> {
-		const document = await this.files.load();
-		this.language?.saved(document.app.language);
-		return document;
+	private async load(): Promise<Config> {
+		const config = await this.files.load();
+		this.language?.saved(config.language);
+		return config;
 	}
 
-	private async save(document: Configuration, config = true): Promise<void> {
-		await this.files.write(document, config);
-		this.language?.saved(document.app.language);
+	private async save(config: Config): Promise<void> {
+		await this.files.write(config);
+		await this.files.remember(config);
+		this.runtime?.rename(config);
+		this.language?.saved(config.language);
 	}
 
 	/**
 	 * An installation takes the language of the browser that first saves settings in it, so
 	 * setup needs no language question; `saveLanguage` changes it afterwards.
 	 */
-	private keepLanguage(app: Configuration['app'], current?: Locale): void {
-		const language = app.language ?? current ?? this.language?.requested();
-		if (language) app.language = language;
+	private keepLanguage(config: Config): void {
+		const language = config.language ?? this.language?.requested();
+		if (language) config.language = language;
 	}
 
 	async recoveryAvailable(): Promise<boolean> {
 		return (await this.files.lastValid()) !== null;
 	}
 
-	restore(): Promise<void> {
+	/** Goes back to the last valid settings, when the present ones cannot be read. */
+	recover(): Promise<void> {
 		return this.enqueue(async () => {
-			const saved = await this.files.lastValid();
-			if (!saved) throw new ConfigurationError('No previous valid settings are available.');
-			const document = identifyCameras(saved);
-			// Recover settings without restoring access for a previously revoked browser.
-			const devices = await this.files.recoverableDevices();
-			if (devices) document.app.devices = devices;
-			else delete document.app.devices;
-			if (document.config.detectors.length) await this.runtime()?.validate(document.config);
-			await this.files.setAside();
-			await this.save(document);
-			await this.applySaved(document.config);
+			const config = await this.files.lastValid();
+			if (!config) throw new UserError('No previous valid settings are available.');
+			await this.replaceAll(config, 'invalid');
 		});
 	}
 
-	read(): Promise<LoadedConfiguration> {
+	/** Takes over the settings of a backup, whether the present ones can be read or not. */
+	restore(backup: unknown): Promise<void> {
+		return this.enqueue(async () => {
+			const config = forgetChangedPresets(normalizeConfig(backup));
+			this.keepLanguage(config);
+			await this.replaceAll(config, 'replaced');
+		});
+	}
+
+	private async replaceAll(config: Config, reason: string): Promise<void> {
+		if (monitors(config)) await this.runtime?.validate(config);
+		await this.files.setAside(dated(reason));
+		await this.save(config);
+		void this.apply(config);
+	}
+
+	read(): Promise<Config> {
 		return this.enqueue(() => this.load());
 	}
 
-	/** Not queued: atomic file writes make committed access readable during slow runtime changes. */
-	async readDevices(): Promise<PairedDevice[]> {
-		return (await this.files.devices()) ?? [];
+	/** With `restart` the detector starts again even when nothing changed for it. */
+	private async persist(previous: Config, changed: Config, restart = false): Promise<void> {
+		const config = normalizeConfig(changed);
+		this.keepLanguage(config);
+		const applies = restart || !isDeepStrictEqual(forDetector(previous), forDetector(config));
+		if (applies && monitors(config)) await this.runtime?.validate(config);
+		if (!isDeepStrictEqual(previous, config)) await this.save(config);
+		if (applies) void this.apply(config);
 	}
 
-	updateDevices(change: (devices: PairedDevice[]) => PairedDevice[]): Promise<void> {
-		return this.enqueue(() => this.files.updateDevices(change));
-	}
-
-	/** Seed onboarding without starting monitoring or sending alerts. */
-	initialize(
-		document: Configuration,
-		publishFiles: () => Promise<void>,
-		resuming = false
-	): Promise<void> {
-		return this.enqueue(async () => {
-			const next = forgetChangedPresets(
-				identifyCameras(normalizeConfiguration(document.config, document.app))
-			);
-			const current = await this.load();
-			if (current.app.devices) next.app.devices = current.app.devices;
-			else delete next.app.devices;
-			this.keepLanguage(next.app, current.app.language);
-			if (resuming && isDeepStrictEqual(current, next)) return;
-			const recoveringApp = resuming && isDeepStrictEqual(await this.files.savedApp(), next.app);
-			if (
-				current.config.detectors.length ||
-				(!recoveringApp &&
-					(current.app.streams.length || current.app.telegrams.length || current.app.llms.length))
-			)
-				throw new ConfigurationError(
-					'This application already has a setup. Import into a new installation to avoid replacing your settings.'
-				);
-			if (next.config.detectors.length) await this.runtime()?.validate(next.config);
-			await publishFiles();
-			await this.save(next);
-			await this.files.remember(next);
-		});
-	}
-
-	private async persist(input: Configuration): Promise<void> {
-		const { config, app } = identifyCameras(normalizeConfiguration(input.config, input.app));
-		this.keepLanguage(app);
-		const previous = await this.files.savedConfig();
-		const configChanged =
-			previous === null || !isDeepStrictEqual(normalizeConfig(previous), config);
-		const runtime = this.runtime();
-		if (configChanged && config.detectors.length) await runtime?.validate(config);
-		await this.save({ config, app }, configChanged);
-		await this.files.remember({ config, app });
-		if (configChanged) await this.applySaved(config);
-	}
-
-	private async applySaved(config: Config): Promise<void> {
-		const runtime = this.runtime();
+	/**
+	 * Nobody waits for this: the detector first ends what it is doing, which can be a preparation of
+	 * half an hour, and meanwhile every page has to read the settings.
+	 */
+	private async apply(config: Config): Promise<void> {
+		const { runtime } = this;
 		if (!runtime) return;
 		try {
-			if (config.detectors.length) await runtime.apply();
+			if (monitors(config)) await runtime.apply();
 			else await runtime.stop();
 		} catch (error) {
 			// Persistence succeeded. Report the operational failure through runtime status,
@@ -184,108 +198,150 @@ export class ConfigurationStore {
 		}
 	}
 
-	private update<T>(change: (document: LoadedConfiguration) => T | Promise<T>): Promise<T> {
+	private update<T>(change: (config: Config) => T, restart = false): Promise<T> {
 		return this.enqueue(async () => {
-			const document = await this.load();
-			const result = await change(document);
-			await this.persist(document);
+			const previous = await this.load();
+			const config = structuredClone(previous);
+			const result = change(config);
+			await this.persist(previous, config, restart);
 			return result;
 		});
 	}
 
-	saveCamera(input: v.InferOutput<typeof cameraInput>, pictureVerifiedAt?: string) {
-		return this.update((document) => saveCamera(document, input, pictureVerifiedAt));
+	/** The ID of the camera that was added or changed. */
+	saveCamera(input: v.InferOutput<typeof cameraInput>): Promise<string> {
+		return this.update((config) => saveCamera(config, input));
 	}
 
 	removeCamera(id: string): Promise<void> {
-		return this.update((document) => removeCamera(document, id));
+		return this.update((config) => removeCamera(config, id));
 	}
 
 	rememberCameraDevice(id: string, source: string, device: CameraDevice): Promise<void> {
-		return this.update((document) => rememberCameraDevice(document, id, source, device));
+		return this.update((config) => rememberCameraDevice(config, id, source, device));
 	}
 
 	relocateCameras(moves: CameraMove[]): Promise<CameraMove[]> {
-		return this.update((document) => relocateCameras(document, moves));
+		return this.update((config) => relocateCameras(config, moves));
 	}
 
 	/** `presets` give the Telegram settings of the detectors that follow them. */
-	saveAlerts(
-		input: v.InferOutput<typeof alertsInput>,
+	saveRecipient(
+		input: v.InferOutput<typeof recipientInput>,
 		presets: DetectorPreset[] = []
-	): Promise<void> {
-		return this.update((document) => saveAlerts(document, input, presets));
+	): Promise<string> {
+		return this.update((config) => saveRecipient(config, input, presets));
 	}
 
-	savePhoneAlarm(input: { topic: string; detectorLabels: string[] }): Promise<void> {
-		return this.update((document) => savePhoneAlarm(document, input));
+	deleteRecipient(id: string): Promise<void> {
+		return this.update((config) => deleteRecipient(config, id));
 	}
 
-	deletePhoneAlarm(): Promise<void> {
-		return this.update((document) => deletePhoneAlarm(document));
+	saveAlarm(input: v.InferOutput<typeof alarmInput>): Promise<void> {
+		return this.update((config) => saveAlarm(config, input));
 	}
 
-	saveLlm(input: LlmConnection & { original?: string }): Promise<void> {
-		return this.update((document) => saveLlm(document, input));
-	}
-
-	deleteLlm(label: string): Promise<void> {
-		return this.update((document) => deleteLlm(document, label));
-	}
-
-	recordArchiveCheck(id: string, signature: string, verifiedAt: string): Promise<void> {
-		return this.update((document) => recordArchiveCheck(document, id, signature, verifiedAt));
-	}
-
-	finishSetup(monitoring: () => Promise<ReadonlySet<string>>): Promise<void> {
-		return this.update(async (document) => {
-			if (!document.app.streams.length)
-				throw new ConfigurationError('Add a camera before finishing setup.');
-			const monitored = await monitoring();
-			for (const camera of document.app.streams) {
-				finishCameraSetup(document, camera.id, monitored.has(camera.id));
-			}
-		});
-	}
-
-	saveAdvanced(target: SettingsDocument, value: unknown, revision: string): Promise<void> {
-		return this.update((document) => {
-			if (settingsRevision(document) !== revision)
-				throw new ConfigurationError(
-					'Settings changed since you opened the editor. Reload the saved settings before applying your changes.'
-				);
-			if (target === 'config') replaceDetectorConfig(document, value);
-			else replaceConnections(document, value);
-		});
-	}
-
-	saveLanguage(language: Locale): Promise<void> {
-		return this.update((document) => {
-			document.app.language = language;
-		});
+	deleteAlarm(): Promise<void> {
+		return this.update(deleteAlarm);
 	}
 
 	saveAlarmOutages(enabled: boolean): Promise<void> {
-		return this.update((document) => {
-			if (!document.app.phoneAlarm) throw new ConfigurationError('Set up the phone alarm first.');
-			document.app.phoneAlarm.outages = enabled;
+		return this.update(({ alarm }) => {
+			if (!alarm) throw new UserError('Set up the phone alarm first.');
+			alarm.outages = enabled;
 		});
 	}
 
-	/** Turn the detector's heartbeat on, change it, or turn it off with `null`. */
-	saveHeartbeat(input: v.InferOutput<typeof heartbeatInput>): Promise<void> {
-		return this.update((document) => {
-			if (input) document.config.health = { ...document.config.health, ...input };
-			else delete document.config.health;
-		});
+	saveConnection(input: v.InferOutput<typeof connectionInput>): Promise<string> {
+		return this.update((config) => saveConnection(config, input));
+	}
+
+	deleteConnection(id: string): Promise<void> {
+		return this.update((config) => deleteConnection(config, id));
 	}
 
 	/** `presets` give the Telegram settings of a detector that follows one. */
 	saveDetector(
 		input: v.InferOutput<typeof detectorInput>,
 		presets: DetectorPreset[] = []
+	): Promise<string> {
+		return this.update((config) => saveDetector(config, input, presets));
+	}
+
+	deleteDetector(id: string): Promise<void> {
+		return this.update((config) => deleteDetector(config, id));
+	}
+
+	/** What the setup asks: each of these presets followed on these cameras and on no others. */
+	saveTasks(
+		tasks: { preset: DetectorPreset | IdentityPreset; cameras: string[] }[]
 	): Promise<void> {
-		return this.update((document) => saveDetector(document, input, presets));
+		return this.update((config) => {
+			for (const { preset, cameras } of tasks)
+				if ('kind' in preset) recogniseOn(config, preset, cameras);
+				else detectOn(config, preset, cameras);
+		});
+	}
+
+	saveLanguage(language: Locale): Promise<void> {
+		return this.update((config) => {
+			config.language = language;
+		});
+	}
+
+	/** Turn the detector's heartbeat on, change it, or turn it off with `null`. */
+	saveHeartbeat(input: v.InferOutput<typeof heartbeatInput>): Promise<void> {
+		return this.update((config) => {
+			if (input) config.health = { ...config.health, ...input };
+			else delete config.health;
+		});
+	}
+
+	/** Replace all settings, `opened` as they were read, with those a person made of them. */
+	replace(input: unknown, opened: unknown): Promise<void> {
+		return this.enqueue(async () => {
+			const current = await this.load();
+			if (!isDeepStrictEqual(current, opened))
+				throw new UserError(
+					'Settings changed since you opened the editor. Reload the saved settings before applying your changes.'
+				);
+			await this.persist(current, forgetChangedPresets(normalizeConfig(input)));
+		});
+	}
+
+	/** Connect Agrigate, change its address or token, or turn it off with `null`. */
+	saveIdentityProvider(input: v.InferOutput<typeof providerInput>): Promise<void> {
+		return this.update((config) => {
+			config.providers = {
+				...config.providers,
+				agrigate: input && { url: input.url, token: input.token || null }
+			};
+		});
+	}
+
+	/**
+	 * Mark where an individual comes out of a place of the identity provider in a camera's picture,
+	 * pass `'auto'` to find it automatically on that camera (forcing a detector restart because the
+	 * detector reads `exits.json` only on startup), or pass `null` to turn this camera off.
+	 */
+	savePlace({ camera, place, exit }: v.InferInput<typeof placeInput>): Promise<void> {
+		return this.update((config) => {
+			const { exits, ...settings } = savedCamera(config, camera);
+			const marks = Object.entries({ ...exits?.agrigate, [place]: exit }).flatMap(([name, mark]) =>
+				mark === null ? [] : [[name, mark] as const]
+			);
+			config.cameras[camera] = {
+				...settings,
+				...(marks.length && { exits: { agrigate: Object.fromEntries(marks) } })
+			};
+		}, exit === 'auto');
+	}
+
+	saveReaderCameras({ kind, cameras }: v.InferOutput<typeof readerCamerasInput>): Promise<void> {
+		return this.update((config) => {
+			for (const id of cameras) savedCamera(config, id);
+			chooseReaderCameras(config, kind, cameras);
+		});
 	}
 
 	/**
@@ -293,23 +349,61 @@ export class ConfigurationStore {
 	 * Nothing is written when all of them already are.
 	 */
 	followPresets(presets: DetectorPreset[]): Promise<string[]> {
-		return this.enqueue(async () => {
-			const document = await this.load();
-			const updated = followPresets(document, presets);
-			if (updated.length) await this.persist(document);
-			return updated;
+		return this.update((config) => followPresets(config, presets));
+	}
+
+	/**
+	 * Without `autoUpdate` a kind that follows the preset already keeps the settings it has, now
+	 * and when the preset gets newer ones.
+	 */
+	saveIdentity(
+		preset: IdentityPreset,
+		{ id, mode, watched, autoUpdate }: v.InferOutput<typeof identityInput>
+	): Promise<void> {
+		return this.update((config) => {
+			for (const camera of Object.keys(watched ?? {})) savedCamera(config, camera);
+			applyIdentity(
+				config,
+				autoUpdate ? preset : presetAsFollowed(config, preset),
+				{ id, mode, auto_update: autoUpdate },
+				watched
+			);
 		});
 	}
 
-	deleteDetector(label: string): Promise<void> {
-		return this.update((document) => deleteDetector(document, label));
+	/** No longer follow this kind of individual. */
+	turnOffIdentity(kind: string): Promise<void> {
+		return this.update((config) => turnOffIdentity(config, kind));
 	}
 
-	saveTelegram(input: v.InferOutput<typeof telegramInput>): Promise<void> {
-		return this.update((document) => saveTelegram(document, input));
+	/** Give those that follow this preset its current settings; says whether they changed. */
+	followIdentity(preset: IdentityPreset): Promise<boolean> {
+		return this.update((config) => {
+			if (!newerIdentities(config, [preset]).length) return false;
+			applyIdentity(config, preset, config.individuals[preset.kind].preset!);
+			return true;
+		});
 	}
 
-	deleteTelegram(label: string): Promise<void> {
-		return this.update((document) => deleteTelegram(document, label));
+	/**
+	 * When the saved settings cannot be read, give identities that follow one of `presets` its
+	 * settings again; says whether that made them readable. A newer version may ask for other
+	 * identity settings than the one that saved them. The files as they were are kept beside them.
+	 */
+	refitIdentity(presets: () => Promise<IdentityPreset[]>): Promise<boolean> {
+		return this.enqueue(async () => {
+			try {
+				await this.load();
+				return false;
+			} catch (error) {
+				if (!(error instanceof UserError)) throw error;
+			}
+			const { settings, old } = await this.files.saved();
+			const config = refitIdentity(settings, await presets());
+			if (!config) return false;
+			await this.files.setAside(old ? 'version-1.0' : dated('invalid'));
+			await this.save(config);
+			return true;
+		});
 	}
 }

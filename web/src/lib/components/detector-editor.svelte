@@ -1,299 +1,157 @@
 <script lang="ts">
-	import { resolve } from '$app/paths';
-	import CategoryDot from '$lib/components/category-dot.svelte';
+	import CategoryDot from '#lib/components/category-dot.svelte';
 	import { onMount, untrack } from 'svelte';
-	import { readDetectorChoices, writeDetectorChoices } from '$lib/detector-draft-storage';
 	import { toast } from 'svelte-sonner';
-	import { Bell, BellRing, Plus } from '@lucide/svelte';
-	import CameraSelection from '$lib/components/camera-selection.svelte';
-	import ConfirmRemove from '$lib/components/confirm-remove.svelte';
-	import * as Dialog from '$lib/components/ui/dialog';
-	import NotificationEditor from '$lib/components/notification-editor.svelte';
-	import PhoneAlarmEditor from '$lib/components/phone-alarm-editor.svelte';
-	import LlmConnectionEditor from '$lib/components/llm-connection-editor.svelte';
-	import DetectorVerification from '$lib/components/detector-verification.svelte';
-	import SegmentedControl from '$lib/components/segmented-control.svelte';
-	import { getLlmConnections, canTestLlm } from '$lib/remote/llm.remote';
-	import { Button } from '$lib/components/ui/button';
-	import { Input } from '$lib/components/ui/input';
-	import { Checkbox } from '$lib/components/ui/checkbox';
-	import { Switch } from '$lib/components/ui/switch';
-	import * as Field from '$lib/components/ui/field';
-	import * as RadioGroup from '$lib/components/ui/radio-group';
-	import * as Alert from '$lib/components/ui/alert';
-	import {
-		chooseConnection,
-		choosePreset,
-		createDetectorDraft,
-		detectorChoices,
-		detectorDraftMeta,
-		followsPreset,
-		lacksQuestion,
-		questionPreset,
-		restoreDetectorChoices,
-		selectTelegram,
-		validDetectorDraft,
-		type DetectorEdit,
-		type DetectorEditProblem,
-		type DetectorOptions
-	} from '$lib/detector-editor';
-	import { detectorSettings, sameTelegram } from '$lib/configuration';
-	import { errorMessage, refresh } from '$lib/remote-calls';
-	import type { DetectorConfig, DetectorMeta, LlmConnection } from '$lib/schema';
+	import { Bell, BellRing } from '@lucide/svelte';
+	import CameraSelection from '#lib/components/camera-selection.svelte';
+	import ConfirmRemove from '#lib/components/confirm-remove.svelte';
+	import * as Dialog from '#lib/components/ui/dialog/index.ts';
+	import NotificationEditor from '#lib/components/notification-editor.svelte';
+	import PhoneAlarmEditor from '#lib/components/phone-alarm-editor.svelte';
+	import AiConnectionEditor from '#lib/components/ai-connection-editor.svelte';
+	import DetectorVerification from '#lib/components/detector-verification.svelte';
+	import ErrorAlert from '#lib/components/error-alert.svelte';
+	import SegmentedControl from '#lib/components/segmented-control.svelte';
+	import { Button } from '#lib/components/ui/button/index.ts';
+	import { Input } from '#lib/components/ui/input/index.ts';
+	import { Checkbox } from '#lib/components/ui/checkbox/index.ts';
+	import { Switch } from '#lib/components/ui/switch/index.ts';
+	import * as Field from '#lib/components/ui/field/index.ts';
+	import * as RadioGroup from '#lib/components/ui/radio-group/index.ts';
+	import { askThrough } from '#lib/ai-check.ts';
+	import { alertsTo, type WithId } from '#lib/configuration.ts';
+	import { readDraft, restoreDraft, writeDraft } from '#lib/detector-draft.ts';
+	import { choosePreset, newDetector } from '#lib/detector-editor.ts';
+	import { Attempt } from '#lib/hooks/attempt.svelte.ts';
+	import { refresh } from '#lib/remote-calls.ts';
+	import type { DetectorConfig } from '#lib/schema.ts';
+	import { version } from '#lib/version.ts';
+	import { getAlarm, getRecipients } from '#lib/remote/alerts.remote.ts';
+	import { getConnections } from '#lib/remote/ai-connections.remote.ts';
+	import { getCameras } from '#lib/remote/camera.remote.ts';
 	import {
 		deleteDetector,
 		getDetectorPreset,
 		getDetectors,
 		getDetectorPresets,
 		saveDetector
-	} from '$lib/remote/detector.remote';
-	import { getCameras } from '$lib/remote/camera.remote';
-	import { getPhoneAlarm, getTelegrams } from '$lib/remote/alerts.remote';
-	import { isPhoneAlarm, phoneAlarmExporter } from '$lib/phone-alarm';
+	} from '#lib/remote/detector.remote.ts';
 
 	let {
 		initial,
 		onDone,
 		onCancel,
-		pending = $bindable(false)
+		saving = new Attempt()
 	}: {
 		/** The saved detector to edit; without one, a detector is added. */
-		initial?: { detector: DetectorConfig; meta: DetectorMeta };
+		initial?: WithId<DetectorConfig> & { identity: boolean };
 		onDone: () => Promise<void>;
-		onCancel?: () => Promise<void>;
-		pending?: boolean;
+		onCancel: () => Promise<void>;
+		/** Shared with a page that shows more than this editor. */
+		saving?: Attempt;
 	} = $props();
-	// The pages key this editor by detector, so these starting values are read once.
-	const saved = untrack(() => initial);
-	const originalLabel = saved?.meta.label ?? '';
-	let label = $state(originalLabel);
-	let suggestedLabel = $state('');
-	let detector = $state(createDetectorDraft(saved?.detector));
-	let llmLabel = $state(saved?.meta.llmConnection ?? '');
-	let addingRecipient = $state(false);
-	let addingAlarm = $state(false);
-	let addingConnection = $state(false);
-	const choices = $derived(
+	const [cameras, recipients, { presets, warning }, connections, detectors, alarm] = $derived(
 		await Promise.all([
 			getCameras(),
-			getTelegrams(),
+			getRecipients(),
 			getDetectorPresets(),
-			getLlmConnections(),
-			canTestLlm(),
+			getConnections(),
 			getDetectors(),
-			getPhoneAlarm()
+			getAlarm()
 		])
 	);
-	const cameras = $derived(choices[0]);
-	const telegrams = $derived(choices[1]);
-	const presets = $derived(choices[2].presets);
-	const presetWarning = $derived(choices[2].warning);
-	const llms = $derived(choices[3]);
-	const canTest = $derived(choices[4]);
-	const existingDetectors = $derived(choices[5]);
-	const alarm = $derived(choices[6]);
-	let suggestValidator = $state(!saved);
-	untrack(() => {
-		if (!saved && cameras.length === 1) detector.detection.source = [cameras[0].source];
-	});
-	let keepDelivery = $state(Boolean(saved));
-	let error = $state('');
-	let preset = $state(saved?.meta.preset ?? '');
-	let mode = $state(saved?.meta.mode ?? '');
-	let autoUpdate = $state(saved?.meta.autoUpdate !== false);
-	let presetSettings = $state(saved ? JSON.stringify(detectorSettings(saved.detector)) : '');
-	const matchesPreset = $derived(followsPreset(detector, presetSettings));
-	const selectedPreset = $derived(
-		matchesPreset ? presets.find((item) => item.id === preset) : undefined
+	// The pages key this editor by detector, so these starting values are read once.
+	const { id, identity, ...opened } = untrack(
+		() => initial ?? { ...newDetector(), id: undefined, identity: false }
 	);
+	untrack(() => {
+		if (!id && cameras.length === 1) opened.cameras = { [cameras[0].id]: {} };
+	});
+	let detector = $state.raw<DetectorConfig>(opened);
+	/** What the dialog connects; kept while that closes. */
+	let connecting = $state<'ai' | 'telegram' | 'alarm'>('ai');
+	let connectOpen = $state(false);
+	const connectTitles = {
+		ai: 'Connect AI check',
+		telegram: 'Connect Telegram',
+		alarm: 'Connect ntfy'
+	};
+	function connect(what: typeof connecting) {
+		connecting = what;
+		connectOpen = true;
+	}
+	/** Until a person chose, a new detector's question is asked when there is one connection. */
+	let suggestCheck = $state(!id);
+	const selectedPreset = $derived(presets.find((item) => item.id === detector.preset?.id));
+	const mode = $derived(detector.preset?.mode ?? '');
 	const modeChoices = $derived([
 		{ value: '', label: 'Default' },
 		...(selectedPreset?.modes ?? []).map(({ id, name }) => ({ value: id, label: name }))
 	]);
-	const selectedChannels = $derived(detector.exporters.telegram ?? []);
-	const ringsAlarm = $derived(
-		(detector.exporters.webhook ?? []).some((item) => isPhoneAlarm(item, alarm.topic))
-	);
-	function setPhoneAlarm(ring: boolean) {
-		const others = (detector.exporters.webhook ?? []).filter(
-			(item) => !isPhoneAlarm(item, alarm.topic)
-		);
-		// Saving names the alarm after the detector, whatever the name is now.
-		detector.exporters.webhook = ring
-			? [...others, phoneAlarmExporter(alarm.topic, label)]
-			: others;
-		keepDelivery = true;
+	function deliver(exporters: Partial<DetectorConfig['exporters']>) {
+		detector = { ...detector, exporters: { ...detector.exporters, ...exporters } };
 	}
-	const options = $derived<DetectorOptions>({
-		cameras,
-		telegrams,
-		connections: llms,
-		presets,
-		usedLabels: existingDetectors
-			.filter(({ meta }) => meta.label !== originalLabel)
-			.map(({ meta }) => meta.label)
-	});
-	// The rule being edited, as one value for the functions that change it, and back again.
-	function edited(): DetectorEdit {
-		return {
-			label,
-			suggestedLabel,
-			detector: $state.snapshot(detector),
-			preset,
-			mode,
-			presetSettings,
-			connection: llmLabel
-		};
+	function alertRecipient(recipient: string, alerted: boolean) {
+		const others = detector.exporters.telegram.filter((alert) => alert.recipient !== recipient);
+		deliver({ telegram: alerted ? [...others, { recipient }] : others });
 	}
-	function show(edit: DetectorEdit) {
-		({ label, suggestedLabel, detector, preset, mode, presetSettings } = edit);
-		llmLabel = edit.connection;
-	}
-	const presetDetector = (id: string, presetMode: string) =>
-		getDetectorPreset({ id, mode: presetMode });
 
-	const draftKey = `detector-draft:${originalLabel || 'new'}`;
+	// A version may keep detectors in another form, so each has drafts of its own.
+	const draftKey = `detector-draft:${version}:${id ?? 'new'}`;
 	let draftLoaded = $state(false);
 	let restoredDraft = $state(false);
-	let initialChoices = '';
-	const draftChoices = () =>
-		detectorChoices(
-			{ label, preset, mode, detector, connection: llmLabel },
-			{ cameras, telegrams }
-		);
-
 	onMount(() => {
-		initialChoices = JSON.stringify(draftChoices());
-		async function restore() {
-			const draft = readDetectorChoices(draftKey);
-			if (!draft) return;
-			suggestValidator = false;
-			pending = true;
-			try {
-				const restored = await restoreDetectorChoices(
-					edited(),
-					draft,
-					options,
-					{ savedPreset: saved?.meta.preset, keepDelivery },
-					presetDetector
-				);
-				show(restored.edit);
-				keepDelivery = true;
-				if (restored.problem) showProblem(restored.problem);
-				restoredDraft = true;
-			} catch {
-				writeDetectorChoices(draftKey, null);
-			} finally {
-				pending = false;
-			}
+		const draft = readDraft(draftKey);
+		if (draft) {
+			const ids = (entries: { id: string }[]) => entries.map(({ id }) => id);
+			detector = restoreDraft(draft, opened, {
+				cameras: ids(cameras),
+				recipients: ids(recipients),
+				connections: ids(connections),
+				alarm: alarm.saved
+			});
+			suggestCheck = false;
+			restoredDraft = true;
 		}
-		void restore().finally(() => (draftLoaded = true));
+		draftLoaded = true;
 	});
 	$effect(() => {
-		if (!draftLoaded) return;
-		const choices = draftChoices();
-		writeDetectorChoices(draftKey, JSON.stringify(choices) === initialChoices ? null : choices);
+		if (draftLoaded) writeDraft(draftKey, detector === opened ? null : detector);
 	});
 	function forgetDraft() {
 		draftLoaded = false;
-		writeDetectorChoices(draftKey, null);
-	}
-
-	function showError(cause: unknown, fallback: string) {
-		error = errorMessage(cause, fallback);
-	}
-	function showProblem(problem: DetectorEditProblem) {
-		if (problem.kind === 'no-question') error = 'Choose a preset to use its AI check question.';
-		else if (problem.kind === 'preset') showError(problem.cause, 'The preset could not be loaded.');
-		else showError(problem.cause, 'Could not load the preset question.');
+		writeDraft(draftKey, null);
 	}
 
 	/** A preset is first chosen with its own settings, in none of its modes. */
-	async function loadPreset(id: string, presetMode = '') {
-		if (!id) return;
-		pending = true;
-		error = '';
-		try {
-			const chosen = { id, mode: presetMode, detector: await presetDetector(id, presetMode) };
-			show(
-				choosePreset(edited(), chosen, options, {
-					keepDelivery,
-					suggestConnection: suggestValidator
-				})
-			);
-		} catch (cause) {
-			showProblem({ kind: 'preset', cause });
-		} finally {
-			pending = false;
-		}
-	}
-
-	async function selectConnection(connection: LlmConnection) {
-		pending = true;
-		error = '';
-		try {
-			const template = questionPreset(edited(), presets);
-			const question = template ? await presetDetector(template, mode) : undefined;
-			show(chooseConnection(edited(), connection, question));
-			if (lacksQuestion(detector)) showProblem({ kind: 'no-question' });
-		} catch (cause) {
-			showProblem({ kind: 'question', cause });
-		} finally {
-			pending = false;
-		}
-	}
-
-	function validateSetup() {
-		if (detector.yolo && !detector.yolo.model.trim())
-			throw new Error('Choose a preset for this detector.');
-		if (detector.vlm?.some((step) => step.key != null && !step.prompt.trim())) {
-			throw new Error('Choose a preset that supplies an AI check question.');
-		}
-	}
-
-	async function save() {
-		pending = true;
-		error = '';
-		try {
-			validateSetup();
-			const valid = validDetectorDraft($state.snapshot(detector));
-			const savedLabel = label.trim();
-			const connection = llms.find(({ label }) => label === llmLabel);
-			await saveDetector({
-				original: originalLabel || undefined,
-				detector: valid,
-				meta: detectorDraftMeta(
-					valid,
-					savedLabel,
-					{ id: preset, mode, settings: presetSettings, autoUpdate },
-					connection
-				)
+	const loadPreset = (chosen: string, mode = '') =>
+		saving.run(async () => {
+			const preset = await getDetectorPreset({ id: chosen, mode });
+			detector = choosePreset(preset, {
+				detector,
+				added: !id,
+				presets,
+				names: detectors.filter((other) => other.id !== id).map(({ name }) => name),
+				suggested: suggestCheck && connections.length === 1 ? connections[0].id : undefined
 			});
+		}, 'The preset could not be loaded.');
+	const save = () =>
+		saving.run(async () => {
+			if (!id && !detector.preset) throw new Error('Choose a preset for this detector.');
+			const name = detector.name.trim();
+			await saveDetector({ id, detector: { ...detector, name } });
 			await refresh(getDetectors(), getCameras());
-			toast.success(`Detector '${savedLabel}' saved.`);
+			toast.success(`Detector '${name}' saved.`);
 			forgetDraft();
 			await onDone();
-		} catch (cause) {
-			showError(cause, 'The detector could not be saved.');
-		} finally {
-			pending = false;
-		}
-	}
-
-	async function remove() {
-		pending = true;
-		error = '';
-		try {
-			await deleteDetector({ label: originalLabel });
+		}, 'The detector could not be saved.');
+	const remove = (saved: string) =>
+		saving.run(async () => {
+			await deleteDetector(saved);
 			await refresh(getDetectors(), getCameras());
 			forgetDraft();
 			await onDone();
-		} catch (cause) {
-			showError(cause, 'The detector could not be removed.');
-		} finally {
-			pending = false;
-		}
-	}
+		}, 'The detector could not be removed.');
 </script>
 
 <div class="flex flex-col gap-6">
@@ -302,14 +160,10 @@
 			Your unsaved choices were restored. Review them before saving.
 		</p>
 	{/if}
-	{#if presetWarning}
-		<Alert.Root variant="destructive">
-			<Alert.Title>Monitoring presets are unavailable</Alert.Title>
-			<Alert.Description>
-				{presetWarning} You can still edit and save the current configuration.
-			</Alert.Description>
-		</Alert.Root>
-	{/if}
+	<ErrorAlert
+		title="Monitoring presets are unavailable"
+		message={warning && `${warning} You can still edit and save the current configuration.`}
+	/>
 	<form
 		class="flex flex-col gap-8"
 		onsubmit={(event) => {
@@ -324,9 +178,9 @@
 			</Field.Description>
 			{#if presets.length}
 				<RadioGroup.Root
-					value={matchesPreset ? preset : ''}
-					onValueChange={loadPreset}
-					disabled={pending || Boolean(presetWarning)}
+					value={selectedPreset?.id ?? ''}
+					onValueChange={(chosen) => void loadPreset(chosen)}
+					disabled={saving.pending || Boolean(warning)}
 					aria-label="Preset"
 					class="grid gap-3 sm:grid-cols-2"
 				>
@@ -351,8 +205,8 @@
 								label="Mode"
 								options={modeChoices}
 								value={mode}
-								onChange={(chosen) => loadPreset(preset, chosen)}
-								disabled={pending}
+								onChange={(mode) => void loadPreset(selectedPreset.id, mode)}
+								disabled={saving.pending}
 							/>
 						</div>
 					{/if}
@@ -362,15 +216,23 @@
 								Update automatically
 							</label>
 							<p class="text-sm text-muted-foreground">
-								When a newer model is published for this preset, this detector takes it by itself,
-								at start and once a day.
+								When a newer model is published for this preset, this detector takes it
+								automatically, at start and once a day.
 							</p>
 						</div>
-						<Switch id="detector-auto-update" bind:checked={autoUpdate} disabled={pending} />
+						<Switch
+							id="detector-auto-update"
+							checked={detector.preset?.auto_update !== false}
+							onCheckedChange={(auto_update) => {
+								if (detector.preset)
+									detector = { ...detector, preset: { ...detector.preset, auto_update } };
+							}}
+							disabled={saving.pending}
+						/>
 					</div>
 				</div>
 			{/if}
-			{#if !selectedPreset && (saved || preset)}
+			{#if !selectedPreset && id}
 				<p class="text-sm text-muted-foreground">
 					This detector uses its own settings and does not get new models automatically. Choosing a
 					preset replaces them.
@@ -379,37 +241,24 @@
 		</Field.Set>
 
 		<!-- A new detector is named after its preset; ask only once there is a name to change. -->
-		{#if originalLabel || preset || label || presetWarning}
+		{#if id || detector.preset}
 			<Field.Field class="max-w-md">
-				<Field.Label for="detector-label">Detector name</Field.Label>
+				<Field.Label for="detector-name">Detector name</Field.Label>
 				<Input
-					id="detector-label"
-					bind:value={label}
+					id="detector-name"
+					bind:value={() => detector.name, (name) => (detector = { ...detector, name })}
 					required
-					disabled={pending}
+					disabled={saving.pending}
 					placeholder="Example: Calving pen watch"
 				/>
 			</Field.Field>
 		{/if}
 
-		{#if cameras.length}
-			<CameraSelection
-				{cameras}
-				bind:selected={detector.detection.source}
-				bind:areas={detector.detection.areas}
-				disabled={pending}
-			/>
-		{:else}
-			<Alert.Root>
-				<Alert.Title>Add a camera first</Alert.Title>
-				<Alert.Description>
-					A detector watches cameras you have connected.
-					<Button href={resolve('/streams/add')} variant="outline" size="sm" class="mt-2">
-						<Plus data-icon="inline-start" aria-hidden="true" />Add cameras
-					</Button>
-				</Alert.Description>
-			</Alert.Root>
-		{/if}
+		<CameraSelection
+			{cameras}
+			bind:watched={() => detector.cameras, (cameras) => (detector = { ...detector, cameras })}
+			disabled={saving.pending}
+		/>
 
 		<Field.Set>
 			<Field.Legend>
@@ -418,23 +267,20 @@
 			<Field.Description>
 				Send a Telegram message with the footage when this detector sees something.
 			</Field.Description>
-			{#if telegrams.length}
+			{#if recipients.length}
 				<div class="panel divide-y overflow-hidden">
-					{#each telegrams as channel, index (channel.label)}
+					{#each recipients as recipient (recipient.id)}
 						<label
-							for={`channel-${index}`}
+							for={`alert-${recipient.id}`}
 							class="flex cursor-pointer items-center gap-3 px-4 py-3 transition-colors hover:bg-accent/60"
 						>
 							<Checkbox
-								id={`channel-${index}`}
-								disabled={pending}
-								checked={selectedChannels.some((item) => sameTelegram(item, channel))}
-								onCheckedChange={(checked) => {
-									detector.exporters.telegram = selectTelegram(selectedChannels, channel, checked);
-									keepDelivery = true;
-								}}
+								id={`alert-${recipient.id}`}
+								disabled={saving.pending}
+								checked={alertsTo(detector, recipient.id)}
+								onCheckedChange={(checked) => alertRecipient(recipient.id, checked)}
 							/>
-							<span class="text-sm font-medium">{channel.label}</span>
+							<span class="text-sm font-medium">{recipient.name}</span>
 						</label>
 					{/each}
 				</div>
@@ -442,10 +288,10 @@
 			<Button
 				variant="outline"
 				class="self-start"
-				disabled={pending}
-				onclick={() => (addingRecipient = true)}
+				disabled={saving.pending}
+				onclick={() => connect('telegram')}
 			>
-				<Bell data-icon="inline-start" aria-hidden="true" />{telegrams.length
+				<Bell data-icon="inline-start" aria-hidden="true" />{recipients.length
 					? 'Connect another phone or group'
 					: 'Connect Telegram'}
 			</Button>
@@ -465,9 +311,9 @@
 				>
 					<Checkbox
 						id="phone-alarm"
-						disabled={pending}
-						checked={ringsAlarm}
-						onCheckedChange={setPhoneAlarm}
+						disabled={saving.pending}
+						checked={detector.exporters.alarm}
+						onCheckedChange={(alarm) => deliver({ alarm })}
 					/>
 					<span class="flex flex-col">
 						<span class="text-sm font-medium">Ring the phone alarm</span>
@@ -478,8 +324,8 @@
 				<Button
 					variant="outline"
 					class="self-start"
-					disabled={pending}
-					onclick={() => (addingAlarm = true)}
+					disabled={saving.pending}
+					onclick={() => connect('alarm')}
 				>
 					<BellRing data-icon="inline-start" aria-hidden="true" />Connect ntfy
 				</Button>
@@ -488,105 +334,82 @@
 
 		<DetectorVerification
 			bind:detector
-			bind:connectionLabel={llmLabel}
-			connections={llms}
-			disabled={pending}
-			addConnection={() => (addingConnection = true)}
-			{selectConnection}
-			onChoose={() => (suggestValidator = false)}
+			{connections}
+			disabled={saving.pending}
+			addConnection={() => connect('ai')}
+			onChoose={() => (suggestCheck = false)}
 		/>
 
-		{#if error}
-			<Alert.Root variant="destructive">
-				<Alert.Title>Could not update detector</Alert.Title>
-				<Alert.Description>{error}</Alert.Description>
-			</Alert.Root>
-		{/if}
+		<ErrorAlert title="Could not update detector" message={saving.error} />
 		<div class="flex flex-wrap gap-3">
-			<Button type="submit" disabled={pending || !detector.detection.source.length}>
-				{pending ? 'Saving…' : 'Save detector'}
+			<Button type="submit" disabled={saving.pending || !Object.keys(detector.cameras).length}>
+				{saving.pending ? 'Saving…' : 'Save detector'}
 			</Button>
-			{#if onCancel}
-				<Button
-					onclick={async () => {
-						forgetDraft();
-						await onCancel?.();
-					}}
-					disabled={pending}
-					variant="outline">Cancel</Button
-				>
-			{/if}
+			<Button
+				onclick={async () => {
+					forgetDraft();
+					await onCancel();
+				}}
+				disabled={saving.pending}
+				variant="outline"
+			>
+				Cancel
+			</Button>
 		</div>
 
-		{#if originalLabel}
+		{#if id}
 			<ConfirmRemove
 				trigger="Remove this detector…"
-				title={`Remove “${originalLabel}”?`}
+				title={`Remove “${opened.name}”?`}
 				description="This stops this detector on all of its cameras. Other detectors, camera connections and saved recordings are kept. This cannot be undone."
 				keep="Keep detector"
 				confirm="Remove detector"
-				disabled={pending}
-				onConfirm={remove}
+				disabled={saving.pending}
+				onConfirm={() => remove(id)}
 			/>
 		{/if}
 	</form>
 </div>
 
-<Dialog.Root bind:open={addingConnection}>
+<Dialog.Root bind:open={connectOpen}>
 	<Dialog.Content class="max-h-[90dvh] overflow-y-auto sm:max-w-xl">
 		<Dialog.Header>
-			<Dialog.Title>Connect AI check</Dialog.Title>
+			<Dialog.Title>{connectTitles[connecting]}</Dialog.Title>
 			<Dialog.Description>
-				Your detector changes stay here until you save the detector.
+				{#if connecting === 'alarm'}
+					A loud alarm on your phone for each detection, also at night. Your detector changes stay
+					here until you save the detector.
+				{:else}
+					Your detector changes stay here until you save the detector.
+				{/if}
 			</Dialog.Description>
 		</Dialog.Header>
-		<LlmConnectionEditor
-			{canTest}
-			onSaved={async (connection) => {
-				await selectConnection(connection);
-				addingConnection = false;
-			}}
-			onCancel={() => (addingConnection = false)}
-		/>
-	</Dialog.Content>
-</Dialog.Root>
-
-<Dialog.Root bind:open={addingRecipient}>
-	<Dialog.Content class="max-h-[90dvh] overflow-y-auto sm:max-w-xl">
-		<Dialog.Header>
-			<Dialog.Title>Connect Telegram</Dialog.Title>
-			<Dialog.Description>
-				Your detector changes stay here until you save the detector.
-			</Dialog.Description>
-		</Dialog.Header>
-		<NotificationEditor
-			inline
-			onSaved={(recipient) => {
-				detector.exporters.telegram = selectTelegram(selectedChannels, recipient, true);
-				keepDelivery = true;
-				addingRecipient = false;
-			}}
-			onCancel={() => (addingRecipient = false)}
-		/>
-	</Dialog.Content>
-</Dialog.Root>
-
-<Dialog.Root bind:open={addingAlarm}>
-	<Dialog.Content class="max-h-[90dvh] overflow-y-auto sm:max-w-xl">
-		<Dialog.Header>
-			<Dialog.Title>Connect ntfy</Dialog.Title>
-			<Dialog.Description>
-				A loud alarm on your phone for each detection, also at night. Your detector changes stay
-				here until you save the detector.
-			</Dialog.Description>
-		</Dialog.Header>
-		<PhoneAlarmEditor
-			inline
-			onSaved={() => {
-				setPhoneAlarm(true);
-				addingAlarm = false;
-			}}
-			onCancel={() => (addingAlarm = false)}
-		/>
+		{#if connecting === 'ai'}
+			<AiConnectionEditor
+				onSaved={(connection) => {
+					detector = askThrough(detector, connection);
+					connectOpen = false;
+				}}
+				onCancel={() => (connectOpen = false)}
+			/>
+		{:else if connecting === 'telegram'}
+			<NotificationEditor
+				inline
+				onSaved={(recipient) => {
+					if (!alertsTo(detector, recipient)) alertRecipient(recipient, true);
+					connectOpen = false;
+				}}
+				onCancel={() => (connectOpen = false)}
+			/>
+		{:else}
+			<PhoneAlarmEditor
+				inline
+				onSaved={() => {
+					deliver({ alarm: true });
+					connectOpen = false;
+				}}
+				onCancel={() => (connectOpen = false)}
+			/>
+		{/if}
 	</Dialog.Content>
 </Dialog.Root>

@@ -1,4 +1,4 @@
-import type { RemoteQuery } from '@sveltejs/kit';
+import type { RemoteQuery } from '$app/server';
 import { createContext } from 'svelte';
 import { createSubscriber } from 'svelte/reactivity';
 import { afterNavigate } from '$app/navigation';
@@ -23,7 +23,6 @@ interface RuntimeMonitor {
 export const [useRuntimeStatus, provideRuntimeStatus] = createContext<RuntimeMonitor>();
 
 const UNAVAILABLE: RuntimeStatus = {
-	managed: false,
 	phase: 'stopped',
 	message: 'Status is unavailable.',
 	dataDirectory: '',
@@ -43,8 +42,9 @@ export function createRuntimeStatus(): RuntimeMonitor {
 		if (query.current && !query.error) lastCheckedAt = Date.now();
 	});
 	// Saving a camera or detector ends with a navigation; pick up the new count then.
-	afterNavigate(({ type }) => {
-		if (type !== 'enter') void count.refresh();
+	afterNavigate(({ type, shallow }) => {
+		if (shallow && type === 'goto') return;
+		if (type !== 'enter') void count.refresh().catch(() => undefined);
 	});
 	const subscribe = createSubscriber(() => {
 		let active = true;

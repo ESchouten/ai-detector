@@ -1,6 +1,6 @@
 <script lang="ts">
 	import { untrack } from 'svelte';
-	import { Button } from '$lib/components/ui/button';
+	import { Button } from '#lib/components/ui/button/index.ts';
 	let { initiallyOpen }: { initiallyOpen: boolean } = $props();
 	let open = $state(untrack(() => initiallyOpen));
 	let copied = $state('');
@@ -30,8 +30,10 @@
 			target="_blank"
 			rel="noreferrer"
 			variant="outline"
-			size="sm">Open BotFather</Button
+			size="sm"
 		>
+			Open BotFather
+		</Button>
 		<Button variant="outline" size="sm" onclick={copyCommand}>Copy /newbot</Button>
 	</div>
 	{#if copied}<p class="mt-2 text-sm text-muted-foreground" role="status">{copied}</p>{/if}

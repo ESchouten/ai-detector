@@ -124,8 +124,11 @@ export class DesktopInstance {
 		);
 	}
 
-	/** Retry the short bind-to-publication race; a wrong signature never opens a browser. */
-	async existing(port: number, quit = false, timeout = 5000): Promise<boolean> {
+	/**
+	 * Retry the short bind-to-publication race; a wrong signature never opens a browser.
+	 * Without a port it is the copy that published itself, wherever its dashboard moved to.
+	 */
+	async existing(port: number | undefined, quit = false, timeout = 5000): Promise<boolean> {
 		const deadline = Date.now() + timeout;
 		do {
 			let saved: SavedInstance | undefined;
@@ -146,9 +149,9 @@ export class DesktopInstance {
 		return false;
 	}
 
-	private readRecord(port: number): SavedInstance | undefined {
+	private readRecord(port?: number): SavedInstance | undefined {
 		const saved: SavedInstance = JSON.parse(readFileSync(this.file, 'utf8'));
-		if (saved.port === port) return saved;
+		if (port === undefined || saved.port === port) return saved;
 	}
 }
 

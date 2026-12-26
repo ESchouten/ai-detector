@@ -1,18 +1,44 @@
 <script lang="ts" module>
 	import { resolve } from '$app/paths';
-	import { CameraOverlays } from '$lib/camera-pictures';
-	const overlays = new CameraOverlays(() => resolve('/cameras/live'));
+	import type { LiveBox, LiveFrame } from '#lib/generated/contract.ts';
+	import { LiveStream } from '#lib/live-stream.ts';
+	/** What the cameras show now and what is found there, for every component that shows it. */
+	export const live = new LiveStream(async (query, signal) => {
+		const response = await fetch(`${resolve('cameras/live')}?${query}`, { signal });
+
+		if (!response.ok || !response.body)
+			throw new Error(/* @wc-ignore */ 'The live view is unavailable.');
+
+		return response.body;
+	});
 </script>
 
 <script lang="ts">
-	import { detectionBoxLabel, type CameraOverlayFrame } from '$lib/live-preview';
+	import { detectionBoxLabel } from '#lib/live-boxes.ts';
 	import DetectionBoxes from './detection-boxes.svelte';
-	let { id, label }: { id: string; label: string } = $props();
-	let frames = $state<CameraOverlayFrame[]>([]);
+	import IdentityPills from './identity-pills.svelte';
+
+	let {
+		id,
+		label,
+		onselect,
+		onpill,
+		selected
+	}: {
+		id: string;
+		label: string;
+		/** Makes the individuals buttons, for naming who they are. */
+		onselect?: (box: LiveBox) => void;
+		/** Makes only the names buttons, where a tap on the picture itself does something else. */
+		onpill?: (box: LiveBox) => void;
+		/** The sighting being named; its outline stands out. */
+		selected?: string;
+	} = $props();
+	let frames = $state.raw<LiveFrame[]>([]);
 	let width = $state(0);
 	let height = $state(0);
 	$effect(() =>
-		overlays.subscribe(id, (value) => {
+		live.onFrames(id, (value) => {
 			frames = value;
 		})
 	);
@@ -23,20 +49,23 @@
 	bind:clientWidth={width}
 	bind:clientHeight={height}
 >
-	{#each frames as frame (frame.ruleId)}
+	{#each frames as frame (frame.detector)}
 		{#if frame.boxes.length}
-			<svg
-				viewBox={`0 0 ${frame.image.width} ${frame.image.height}`}
-				preserveAspectRatio="xMidYMid meet"
-				class="absolute inset-0 size-full"
-				role="img"
-				aria-label={`${label} · ${frame.ruleLabel}: ${frame.boxes.map(detectionBoxLabel).join('; ')}`}
+			<div
+				class="absolute inset-0"
+				role={onselect || onpill ? 'group' : 'img'}
+				aria-label={`${label}: ${frame.boxes.map(detectionBoxLabel).join('; ')}`}
 			>
-				<DetectionBoxes
+				<DetectionBoxes {frame} {width} {height} />
+				<IdentityPills
 					{frame}
-					displayWidth={Math.min(width, (height * frame.image.width) / frame.image.height)}
+					{width}
+					{height}
+					onselect={onselect ?? onpill}
+					naming={onselect !== undefined}
+					{selected}
 				/>
-			</svg>
+			</div>
 		{/if}
 	{/each}
 </div>

@@ -1,7 +1,7 @@
 import { lanAddresses } from '../../../../desktop/network-addresses.ts';
 import QRCode from 'qrcode';
 import { fail } from '@sveltejs/kit';
-import { access, isLocalDashboard } from '$lib/server/access';
+import { access, isLocalDashboard } from '#lib/server/access.ts';
 import type { Actions, PageServerLoad } from './$types';
 
 export const load: PageServerLoad = async ({ locals, url }) => ({

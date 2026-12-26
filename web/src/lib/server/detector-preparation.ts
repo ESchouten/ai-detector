@@ -4,7 +4,8 @@ import { existsSync } from 'node:fs';
 import { rm } from 'node:fs/promises';
 import path from 'node:path';
 import { createInterface } from 'node:readline';
-import type { Config, LlmConnection } from '../schema.ts';
+import type { AiConnection, Config } from '../schema.ts';
+import { UserError } from '../user-error.ts';
 import { writeJson } from './json-file.ts';
 import { type DetectorLog, sanitizeTextForLogs as redact } from './logs.ts';
 import {
@@ -13,7 +14,6 @@ import {
 	prepareNvidiaRuntime,
 	type DetectorCommand
 } from './nvidia-runtime.ts';
-import { SetupError } from './setup-error.ts';
 
 export interface DetectorOptions {
 	executable: string;
@@ -30,34 +30,33 @@ export class DetectorPreparation {
 		this.log = log;
 		this.report = report;
 	}
-	async validate(config: unknown, signal?: AbortSignal): Promise<void> {
-		const file = path.join(this.options.dataDirectory, `check-${randomUUID()}.json`);
-		try {
-			await writeJson(file, config);
-			await this.runCheck(
-				this.options.executable,
-				['--config', file, '--check-config'],
-				30000,
-				signal
-			);
-		} finally {
-			await rm(file, { force: true });
-		}
+	validate(config: Config, signal?: AbortSignal): Promise<void> {
+		return this.checkFile('check', config, ['--check-config', '--config'], 30000, signal);
 	}
 
-	async testLlm(connection: LlmConnection, signal?: AbortSignal): Promise<void> {
-		const file = path.join(this.options.dataDirectory, `vlm-check-${randomUUID()}.json`);
-		const { model, key, url, headers } = connection;
+	/** The settings as saved. That writes no file: a full disk must not keep monitoring off. */
+	async validateSaved(signal: AbortSignal): Promise<void> {
+		const file = path.join(this.options.dataDirectory, 'config.json');
+		const args = ['--check-config', '--config', file];
+		await this.runCheck(this.options.executable, args, 30000, signal);
+	}
+
+	testConnection(connection: AiConnection, signal?: AbortSignal): Promise<void> {
+		return this.checkFile('vlm-check', connection, ['--test-vlm'], 45000, signal);
+	}
+
+	/** Runs the detector with these arguments and a temporary file that holds `value`. */
+	private async checkFile(
+		name: string,
+		value: unknown,
+		args: string[],
+		timeout: number,
+		signal?: AbortSignal
+	): Promise<void> {
+		const file = path.join(this.options.dataDirectory, `${name}-${randomUUID()}.json`);
 		try {
-			await writeJson(file, {
-				model,
-				key,
-				url,
-				headers,
-				prompt: /* @wc-ignore */ 'Connection test',
-				strategy: 'IMAGE'
-			});
-			await this.runCheck(this.options.executable, ['--test-vlm', file], 45000, signal);
+			await writeJson(file, value);
+			await this.runCheck(this.options.executable, [...args, file], timeout, signal);
 		} finally {
 			await rm(file, { force: true });
 		}
@@ -86,9 +85,9 @@ export class DetectorPreparation {
 					});
 				} catch (error) {
 					signal.throwIfAborted();
-					if (error instanceof SetupError && error.helpUrl) throw error;
+					if (error instanceof UserError && error.helpUrl) throw error;
 					this.log.append(`\nNVIDIA preparation failed: ${String(error)}\n`);
-					throw new SetupError(
+					throw new UserError(
 						'NVIDIA acceleration could not be prepared. Check your internet connection and graphics driver, then try again. Details are available below.'
 					);
 				}
@@ -102,9 +101,7 @@ export class DetectorPreparation {
 				path.join(this.options.dataDirectory, 'config.json'),
 				'--data-dir',
 				this.options.dataDirectory,
-				'--control-stdin',
-				'--status-json',
-				'--live-preview'
+				'--managed'
 			]
 		};
 	}
@@ -143,14 +140,14 @@ export class DetectorPreparation {
 				if (signal?.aborted) reject(signal.reason);
 				else if (startError)
 					reject(
-						new SetupError(
+						new UserError(
 							'Could not open the detector. Extract the complete download and keep its files together.'
 						)
 					);
 				else if (code === 0) resolve(output);
 				else
 					reject(
-						new SetupError(
+						new UserError(
 							redact(output.trim()) || 'The detector check did not finish. Please try again.'
 						)
 					);

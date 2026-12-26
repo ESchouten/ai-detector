@@ -1,86 +1,61 @@
 import { command, query } from '$app/server';
 import * as v from 'valibot';
-import { cameraConnectionInput } from '$lib/cameras';
-import { cameraInput } from '$lib/configuration';
+import type { CameraHistory } from '#lib/camera-history.ts';
+import { cameraConnectionInput } from '#lib/cameras.ts';
+import { cameraInput, withIds } from '#lib/configuration.ts';
 import {
 	cameraChecks,
 	discoverCameras as discover,
 	resolveCameraStream
-} from '$lib/server/cameras';
-import type { CameraHistory } from '$lib/camera-history';
-import { DATA_DIRECTORY } from '$lib/server/application-paths';
-import { managedDetector, watchHistory } from '$lib/server/detector-service';
-import { recordings } from '$lib/server/recordings';
-import { sourceKey } from '$lib/server/source-key';
-import { configuration } from '$lib/server/configuration';
-import { cameraSetupStatus } from '$lib/server/configuration/camera-setup';
-import { configurationAction } from '$lib/server/configuration/request';
+} from '#lib/server/cameras/index.ts';
+import { configuration } from '#lib/server/configuration/index.ts';
+import { watchHistory } from '#lib/server/detector-service.ts';
+import { recordings } from '#lib/server/recordings.ts';
 
 export const discoverCameras = command(() => discover());
 
 export const getCameraConnection = command(cameraConnectionInput, (input) =>
-	configurationAction(() => resolveCameraStream(input))
+	resolveCameraStream(input)
 );
 
+/** The cameras, each with the detectors that watch it. */
 export const getCameras = query(async () => {
-	const { app, config } = await configuration.read();
-	return app.streams.map((camera) => {
-		const { monitored, alerts } = cameraSetupStatus({ app, config }, camera.id);
-		return {
-			...camera,
-			label: camera.label ?? 'Camera',
-			monitored,
-			rules: app.detectors.filter((_, index) =>
-				config.detectors[index].detection.source.includes(camera.source)
-			),
-			alerts
-		};
-	});
+	const { cameras, detectors } = await configuration.read();
+	return withIds(cameras).map((camera) => ({
+		...camera,
+		detectors: withIds(detectors).filter((detector) => camera.id in detector.cameras)
+	}));
 });
 
-export const saveCamera = command(cameraInput, (input) =>
-	configurationAction(async () => {
-		const existing = input.id
-			? (await configuration.read()).app.streams.find((camera) => camera.id === input.id)
-			: undefined;
-		const verifiedAt =
-			input.checkId || !existing || existing.source !== input.source
-				? cameraChecks.assert(input.checkId, input.source)
-				: undefined;
-		return configuration.saveCamera(input, verifiedAt);
-	})
-);
+/** Another address is saved only once it showed a picture. */
+export const saveCamera = command(cameraInput, async ({ checkId, ...input }) => {
+	const { cameras } = await configuration.read();
+	if (!input.id || cameras[input.id]?.source !== input.source)
+		cameraChecks.assert(checkId, input.source);
+	return configuration.saveCamera(input);
+});
 
-export const removeCamera = command(v.string(), (id) =>
-	configurationAction(() => configuration.removeCamera(id))
-);
+export const removeCamera = command(v.string(), (id) => configuration.removeCamera(id));
 
 /** When each camera was watched and what it recorded, over the last hour, day or week. */
 export const getCameraHistory = query(v.picklist([1, 24, 168]), async (hours) => {
 	const to = new Date();
 	const from = new Date(to.getTime() - hours * 3600000);
-	const [{ app }, watched, detections] = await Promise.all([
+	const [{ cameras }, watched, detections] = await Promise.all([
 		configuration.read(),
 		watchHistory.read(from, to),
 		recordings.between(from, to)
 	]);
-	const cameras: CameraHistory[] = app.streams.map((camera) => {
-		const key = sourceKey(camera.source, DATA_DIRECTORY).slice(0, 12);
-		return {
-			id: camera.id,
-			label: camera.label ?? 'Camera',
-			stretches: watched.get(camera.id) ?? [],
-			detections: detections.filter((detection) => detection.camera === key)
-		};
-	});
-	const placed = new Set(cameras.flatMap((camera) => camera.detections));
 	return {
 		from: from.toISOString(),
 		to: to.toISOString(),
-		/** Without a detector of its own this server cannot tell when cameras were watched. */
-		recorded: managedDetector() !== null,
-		cameras,
-		/** Recordings of a camera that has since been removed or changed, or from before cameras were kept. */
-		others: detections.filter((detection) => !placed.has(detection))
+		cameras: withIds(cameras).map(({ id, name }): CameraHistory => ({
+			id,
+			name,
+			stretches: watched.get(id) ?? [],
+			detections: detections.filter(({ camera }) => camera === id)
+		})),
+		/** Of a camera that was removed, or from before recordings told their camera. */
+		others: detections.filter(({ camera }) => camera === null || !(camera in cameras))
 	};
 });

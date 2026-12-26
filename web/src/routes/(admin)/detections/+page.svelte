@@ -1,36 +1,44 @@
 <script lang="ts">
 	import { ArrowUp, CircleDashed, Film, ThumbsDown, ThumbsUp } from '@lucide/svelte';
-	import { Button } from '$lib/components/ui/button';
-	import * as Empty from '$lib/components/ui/empty';
-	import { Skeleton } from '$lib/components/ui/skeleton';
+	import * as v from 'valibot';
+	import { Button } from '#lib/components/ui/button/index.ts';
+	import * as Empty from '#lib/components/ui/empty/index.ts';
+	import { Skeleton } from '#lib/components/ui/skeleton/index.ts';
 	import {
 		getDetectionPage,
 		getTypes,
-		getRecordingPresets,
+		getCategories,
 		getDetectionReviews
-	} from '$lib/remote/detections.remote';
-	import { STAGES } from '$lib/schema';
+	} from '#lib/remote/detections.remote.ts';
+	import { getIndividualKinds } from '#lib/remote/identities.remote.ts';
+	import { individualNameInput } from '#lib/individuals.ts';
+	import { wordsFor, wordsForAll } from '#lib/kinds.ts';
+	import { STAGES } from '#lib/schema.ts';
 	import {
-		categoryName,
+		categoryOf,
 		detectionKey,
 		mergeDetections,
 		reviewedStage,
 		stageLabel,
-		type Detection,
-		type ManualReview
-	} from '$lib/detections';
+		type Detection
+	} from '#lib/detections.ts';
+	import type { ManualReview } from '#lib/generated/contract.ts';
+	import { errorMessage } from '#lib/remote-calls.ts';
 	import { resolve } from '$app/paths';
 	import { onMount, untrack } from 'svelte';
-	import ExportRecordings from '$lib/components/export-recordings.svelte';
-	import FilterChips from '$lib/components/filter-chips.svelte';
-	import MonitoringBanner from '$lib/components/monitoring-banner.svelte';
-	import PageHeader from '$lib/components/page-header.svelte';
-	import { dayHeading, plural } from '$lib/format';
+	import ExportRecordings from '#lib/components/export-recordings.svelte';
+	import FilterChips from '#lib/components/filter-chips.svelte';
+	import MonitoringBanner from '#lib/components/monitoring-banner.svelte';
+	import PageHeader from '#lib/components/page-header.svelte';
+	import ProviderBanner from '#lib/components/provider-banner.svelte';
+	import { dayHeading, plural } from '#lib/format.ts';
 	import { goto } from '$app/navigation';
 	import { page } from '$app/state';
-	import type { Action } from 'svelte/action';
+	import type { Attachment } from 'svelte/attachments';
+	import ExportIdentities from './export-identities.svelte';
+	import NamedIdentities from './named-identities.svelte';
 	import RecordingCard from './recording-card.svelte';
-	import RecordingViewer from '$lib/components/recording-viewer.svelte';
+	import RecordingViewer from '#lib/components/recording-viewer.svelte';
 	import { SvelteMap, SvelteURLSearchParams } from 'svelte/reactivity';
 
 	const PAGE_SIZE = 24;
@@ -43,15 +51,28 @@
 
 	const type = $derived(page.url.searchParams.get('type') || undefined);
 	const stage = $derived(STAGES.find((value) => value === page.url.searchParams.get('stage')));
-	const [types, recordingPresets] = $derived(
-		await Promise.all([getTypes(), getRecordingPresets()])
+	const individual = $derived.by(() => {
+		const parsed = v.safeParse(individualNameInput, page.url.searchParams.get('individual') ?? '');
+		return parsed.success ? parsed.output : undefined;
+	});
+	/** The kind of individual that is, since two kinds can share a name. */
+	const kind = $derived((individual && page.url.searchParams.get('kind')) || undefined);
+	const filters = $derived({ type, stage, individual, kind });
+	const filtered = $derived(Boolean(type || stage || individual));
+	// The named identities are listed beside the categories: `show=identities`. A category is a
+	// folder's name, which holds no slash.
+	const IDENTITIES = '/identities';
+	const identities = $derived(page.url.searchParams.get('show') === 'identities');
+	const [types, categories, kinds] = $derived(
+		await Promise.all([getTypes(), getCategories(), getIndividualKinds()])
 	);
+	const followed = $derived(kinds.filter(({ followed }) => followed));
 
 	let entries = $state<Detection[]>([]);
 	let isLoading = $state(true);
 	let hasMore = $state(true);
 	let nextOffset = $state(0);
-	let errorMessage = $state<string | null>(null);
+	let failure = $state<string | null>(null);
 	let requestVersion = 0;
 	let reviewVersion = 0;
 	let hasNewRecordings = $state(false);
@@ -98,7 +119,7 @@
 		nextOffset -= 1;
 	}
 
-	async function loadNextPage(reset = false, filters = { type, stage }) {
+	async function loadNextPage(reset = false) {
 		if (!reset && (isLoading || !hasMore)) {
 			return;
 		}
@@ -113,14 +134,10 @@
 		const version = requestVersion;
 
 		isLoading = true;
-		errorMessage = null;
+		failure = null;
 
 		try {
-			const query = getDetectionPage({
-				...filters,
-				offset: reset ? 0 : nextOffset,
-				limit: PAGE_SIZE
-			});
+			const query = getDetectionPage({ ...filters, offset: nextOffset, limit: PAGE_SIZE });
 			await query.refresh();
 			const result = await query;
 
@@ -129,15 +146,12 @@
 			}
 
 			archiveWarnings = result.warnings;
-			const current = new Set(entries.map(detectionKey));
-			entries = reset
-				? result.items
-				: [...entries, ...result.items.filter((entry) => !current.has(detectionKey(entry)))];
+			entries = mergeDetections(entries, result.items);
 			nextOffset = result.nextOffset;
 			hasMore = result.hasMore;
-		} catch (error) {
+		} catch (cause) {
 			if (version === requestVersion) {
-				errorMessage = error instanceof Error ? error.message : 'Failed to load recordings.';
+				failure = errorMessage(cause, 'Failed to load recordings.');
 			}
 		} finally {
 			if (version === requestVersion) {
@@ -145,6 +159,10 @@
 			}
 		}
 	}
+
+	/** Recordings do not move under someone who is watching or has scrolled down. */
+	const canAdd = (overlaps: boolean) =>
+		viewing === null && window.scrollY <= 80 && (overlaps || !entries.length);
 
 	async function refreshRecordings() {
 		if (isLoading || document.visibilityState !== 'visible') return;
@@ -161,7 +179,7 @@
 				await query.refresh();
 				reviews.push(...(await query));
 			}
-			const query = getDetectionPage({ type, stage, offset: 0, limit: PAGE_SIZE });
+			const query = getDetectionPage({ ...filters, offset: 0, limit: PAGE_SIZE });
 			await query.refresh();
 			const result = await query;
 			if (version !== requestVersion || reviewsVersion !== reviewVersion) return;
@@ -170,13 +188,10 @@
 			const current = new Set(entries.map(detectionKey));
 			const added = result.items.filter((item) => !current.has(detectionKey(item)));
 			refreshError = false;
-			if (!added.length) return;
-			const overlaps = result.items.some((item) => current.has(detectionKey(item)));
-			// Do not move recordings under someone who is watching or has scrolled down.
-			if (viewing !== null || window.scrollY > 80 || (entries.length > 0 && !overlaps)) {
-				hasNewRecordings = true;
-				return;
-			}
+			// The first page is what could not be loaded, and here it is.
+			if (!entries.length) failure = null;
+			hasNewRecordings = added.length > 0 && !canAdd(added.length < result.items.length);
+			if (!added.length || hasNewRecordings) return;
 			entries = mergeDetections(result.items, entries);
 			nextOffset += added.length;
 			hasMore ||= result.hasMore;
@@ -191,7 +206,7 @@
 		let active = true;
 		let timer: ReturnType<typeof setTimeout>;
 		async function refresh() {
-			await refreshRecordings();
+			if (!identities) await refreshRecordings();
 			if (active) timer = setTimeout(refresh, 10000);
 		}
 		timer = setTimeout(refresh, 10000);
@@ -201,43 +216,48 @@
 		};
 	});
 
-	async function updateSearchParams(type?: string, stage?: string) {
-		const searchParams = new SvelteURLSearchParams(page.url.searchParams);
-		for (const [name, value] of Object.entries({ type, stage })) {
+	async function updateSearchParams(
+		type?: string,
+		stage?: string,
+		show?: string,
+		individual?: string
+	) {
+		const searchParams = new SvelteURLSearchParams(page.url.search);
+		const filters = { type, stage, show, individual, kind: individual && kind };
+		for (const [name, value] of Object.entries(filters)) {
 			if (value) searchParams.set(name, value);
 			else searchParams.delete(name);
 		}
 		const search = searchParams.toString();
-		const next = resolve(`/detections${search ? `?${search}` : ''}`);
+		const next = resolve(`detections${search ? `?${search}` : ''}`);
+
 		if (next !== `${page.url.pathname}${page.url.search}`)
-			await goto(next, { replaceState: true, noScroll: true, keepFocus: true });
+			await goto(next, { replace: true, reset: false });
 	}
 
-	const infiniteTrigger: Action<HTMLDivElement> = (node) => {
-		const shouldLoadMore = () =>
-			window.scrollY > 0 || document.documentElement.scrollHeight <= window.innerHeight + 32;
-
+	const infiniteTrigger: Attachment = (node) => {
 		const observer = new IntersectionObserver(
 			([entry]) => {
-				if (entry?.isIntersecting && shouldLoadMore()) {
-					void loadNextPage();
-				}
+				if (entry?.isIntersecting) void loadNextPage();
 			},
 			{ rootMargin: '200px 0px' }
 		);
 
 		observer.observe(node);
 
-		return {
-			destroy() {
-				observer.disconnect();
-			}
-		};
+		return () => observer.disconnect();
 	};
 
 	$effect(() => {
-		const filters = { type, stage };
-		untrack(() => void loadNextPage(true, filters));
+		void filters;
+		if (identities) {
+			untrack(() => {
+				entries = [];
+				hasNewRecordings = false;
+				failure = null;
+				isLoading = false;
+			});
+		} else untrack(() => void loadNextPage(true));
 		return () => {
 			requestVersion += 1;
 		};
@@ -246,9 +266,16 @@
 
 <section class="page">
 	<PageHeader title="Recordings">
-		{#snippet actions()}<ExportRecordings {type} {stage} />{/snippet}
+		{#snippet actions()}
+			{#if identities}
+				<ExportIdentities />
+			{:else}
+				<ExportRecordings {...filters} category={type && categoryOf(categories, type).name} />
+			{/if}
+		{/snippet}
 	</PageHeader>
 	<MonitoringBanner />
+	<ProviderBanner />
 
 	{#if archiveWarnings}
 		<p role="status" class="flex flex-wrap items-center gap-3 text-sm text-danger-foreground">
@@ -256,27 +283,52 @@
 				'One recording could not be read. The others are shown below.',
 				'# recordings could not be read. The others are shown below.'
 			])}
-			<Button href={resolve('/logs/diagnostics')} variant="outline" size="sm" download
-				>Download diagnostics</Button
-			>
+
+			<Button href={resolve('logs/diagnostics')} variant="outline" size="sm" download>
+				Download diagnostics
+			</Button>
 		</p>
 	{/if}
 
 	<div class="flex flex-col gap-2.5 md:flex-row md:flex-wrap md:items-center md:justify-between">
-		{#if types.length > 1}
+		{#if followed.length || types.length > 1 || (!identities && individual)}
+			<div class="flex flex-col gap-2.5 md:flex-row md:flex-wrap md:items-center">
+				{#if followed.length || types.length > 1}
+					<FilterChips
+						label="Category"
+						value={identities ? IDENTITIES : type}
+						options={[
+							...types.map((value) => ({ value, label: categoryOf(categories, value).name })),
+							...(followed.length
+								? [{ value: IDENTITIES, label: wordsForAll(page.data.kinds, followed).title }]
+								: [])
+						]}
+						onChange={(value) =>
+							value === IDENTITIES
+								? updateSearchParams(undefined, undefined, 'identities')
+								: updateSearchParams(value, stage, undefined, individual)}
+					/>
+				{/if}
+				{#if !identities && individual}
+					<FilterChips
+						label="Individual"
+						value={individual}
+						options={[
+							{ value: individual, label: wordsFor(page.data.kinds, kind).called(individual) }
+						]}
+						onChange={() => updateSearchParams(type, stage)}
+					/>
+				{/if}
+			</div>
+		{/if}
+		{#if !identities}
 			<FilterChips
-				label="Category"
-				value={type}
-				options={types.map((value) => ({ value, label: categoryName(value) }))}
-				onChange={(value) => updateSearchParams(value, stage)}
+				label="Review result"
+				value={stage}
+				options={STAGES.map((value) => ({ value, label: stageLabel(value), ...stageIcons[value] }))}
+				onChange={(value) => updateSearchParams(type, value, undefined, individual)}
 			/>
 		{/if}
-		<FilterChips
-			label="Review result"
-			value={stage}
-			options={STAGES.map((value) => ({ value, label: stageLabel(value), ...stageIcons[value] }))}
-			onChange={(value) => updateSearchParams(type, value)}
-		/>
 	</div>
 
 	{#if hasNewRecordings}
@@ -292,7 +344,9 @@
 		</p>
 	{/if}
 
-	{#if entries.length === 0 && isLoading}
+	{#if identities}
+		<NamedIdentities />
+	{:else if entries.length === 0 && isLoading}
 		<div
 			class="grid gap-x-4 gap-y-7 sm:grid-cols-2 xl:grid-cols-3 2xl:grid-cols-4"
 			aria-busy="true"
@@ -305,20 +359,20 @@
 				</div>
 			{/each}
 		</div>
-	{:else if detectionsByDay.length === 0 && !errorMessage}
+	{:else if detectionsByDay.length === 0 && !failure}
 		<Empty.Root class="border border-dashed">
 			<Empty.Header>
 				<Empty.Media variant="icon"><Film aria-hidden="true" /></Empty.Media>
-				<Empty.Title
-					>{type || stage ? 'Nothing matches these filters' : 'No recordings yet'}</Empty.Title
-				>
+				<Empty.Title>
+					{filtered ? 'Nothing matches these filters' : 'No recordings yet'}
+				</Empty.Title>
 				<Empty.Description>
-					{type || stage
-						? 'Try another category or result.'
+					{filtered
+						? 'Try changing or clearing the filters.'
 						: 'When a detector sees something, the recording appears here and stays until you remove it.'}
 				</Empty.Description>
 			</Empty.Header>
-			{#if type || stage}
+			{#if filtered}
 				<Empty.Content>
 					<Button variant="outline" onclick={() => updateSearchParams()}>Show everything</Button>
 				</Empty.Content>
@@ -335,8 +389,9 @@
 					<div class="grid gap-x-4 gap-y-7 sm:grid-cols-2 xl:grid-cols-3 2xl:grid-cols-4">
 						{#each recordings as entry (detectionKey(entry))}
 							<RecordingCard
+								showRejectionSource={stage === 'rejected'}
 								{entry}
-								colorSeed={recordingPresets[entry.type]}
+								category={categoryOf(categories, entry.type)}
 								onOpen={() => (viewing = detectionKey(entry))}
 								onReview={reviewed}
 							/>
@@ -347,9 +402,9 @@
 		</div>
 	{/if}
 
-	{#if errorMessage}
+	{#if failure}
 		<div class="flex flex-wrap items-center gap-3">
-			<p class="text-sm font-medium text-danger-foreground">{errorMessage}</p>
+			<p class="text-sm font-medium text-danger-foreground">{failure}</p>
 			<Button type="button" size="sm" variant="outline" onclick={() => void loadNextPage()}>
 				Try again
 			</Button>
@@ -357,7 +412,7 @@
 	{/if}
 
 	{#if entries.length > 0}
-		<div use:infiniteTrigger class="flex min-h-12 items-center justify-center">
+		<div {@attach infiniteTrigger} class="flex min-h-12 items-center justify-center">
 			{#if isLoading}
 				<p class="text-sm text-muted-foreground">Loading more…</p>
 			{:else if !hasMore}
@@ -368,9 +423,10 @@
 </section>
 
 <RecordingViewer
+	showRejectionSource={stage === 'rejected'}
 	{entries}
 	bind:selected={viewing}
-	colorSeeds={recordingPresets}
+	{categories}
 	onReview={reviewed}
 	onRemove={removed}
 />

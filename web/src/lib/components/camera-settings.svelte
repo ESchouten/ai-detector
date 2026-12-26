@@ -1,72 +1,64 @@
 <script lang="ts">
-	import { errorMessage, refresh } from '$lib/remote-calls';
-	import { onDestroy, onMount, untrack } from 'svelte';
+	import { Attempt } from '#lib/hooks/attempt.svelte.ts';
+	import { errorMessage, refresh } from '#lib/remote-calls.ts';
+	import { onDestroy, untrack } from 'svelte';
 	import { resolve } from '$app/paths';
 	import { toast } from 'svelte-sonner';
-	import { Button } from '$lib/components/ui/button';
-	import { Input } from '$lib/components/ui/input';
-	import * as Field from '$lib/components/ui/field';
-	import * as Alert from '$lib/components/ui/alert';
-	import * as NativeSelect from '$lib/components/ui/native-select';
+	import { Button } from '#lib/components/ui/button/index.ts';
+	import { Input } from '#lib/components/ui/input/index.ts';
+	import * as Field from '#lib/components/ui/field/index.ts';
+	import * as NativeSelect from '#lib/components/ui/native-select/index.ts';
 	import CameraDiscovery from './camera-discovery.svelte';
 	import CameraPicture from './camera-picture.svelte';
 	import ConfirmRemove from './confirm-remove.svelte';
+	import ErrorAlert from './error-alert.svelte';
 	import Pill from './pill.svelte';
 	import CameraConnectionFields from './camera-connection-fields.svelte';
-	import type { StreamMeta } from '$lib/schema';
-	import { cameraUsername, checkCameraPicture } from '$lib/cameras';
+	import type { WithId } from '#lib/configuration.ts';
+	import type { Camera } from '#lib/schema.ts';
+	import { cameraUsername, checkCameraPicture, type DiscoveredCamera } from '#lib/cameras.ts';
 	import {
-		discoverCameras,
 		getCameraConnection,
 		getCameras,
 		removeCamera,
 		saveCamera
-	} from '$lib/remote/camera.remote';
-	import { getDetectors } from '$lib/remote/detector.remote';
+	} from '#lib/remote/camera.remote.ts';
+	import { getDetectors } from '#lib/remote/detector.remote.ts';
 
 	// Rename, reconnect or remove one saved camera. Its detectors are chosen under Detectors.
 	let {
 		initial,
 		onDone
 	}: {
-		initial: StreamMeta & { id: string; label: string; monitored: boolean };
+		initial: WithId<Camera> & { detectors: unknown[] };
 		onDone: () => Promise<void>;
 	} = $props();
-	let label = $state(untrack(() => initial.label));
+	let name = $state(untrack(() => initial.name));
 	let source = $state(untrack(() => initial.source));
-	let address = $state(untrack(() => initial.connection?.address ?? ''));
+	let address = $state(untrack(() => initial.onvif?.address ?? ''));
 	let username = $state(untrack(() => cameraUsername(initial.source)));
 	let password = $state('');
 	let streamUri = $state(untrack(() => initial.source));
 	let profiles = $state<{ token: string; name: string }[]>([]);
-	let profileToken = $state(untrack(() => initial.connection?.profileToken ?? ''));
-	let verifiedConnection: StreamMeta['connection'];
+	let profileToken = $state(untrack(() => initial.onvif?.profile ?? ''));
+	let onvif: Camera['onvif'];
 	let manualAddress = $state(false);
 	let changingConnection = $state(false);
-	let candidates = $state<Awaited<ReturnType<typeof discoverCameras>>['cameras']>([]);
-	let discoveryMessage = $state('');
+	let candidates = $state<DiscoveredCamera[]>([]);
 	let checking = $state(false);
-	let finding = $state(false);
-	let saving = $state(false);
-	let error = $state('');
+	const saving = new Attempt();
 	let errorPanel = $state<HTMLDivElement>();
 	$effect(() => {
-		if (error) errorPanel?.focus();
+		if (saving.error) errorPanel?.focus();
 	});
 	let check = $state<Awaited<ReturnType<typeof checkCameraPicture>>>();
 	let checkController: AbortController | undefined;
 	onDestroy(() => checkController?.abort());
 	const connectionChanged = $derived(changingConnection && !check);
-	const canSave = $derived(Boolean(label.trim()) && !connectionChanged);
-
-	onMount(() => {
-		// Imported cameras have not shown a picture in this installation yet.
-		if (!initial.setup?.pictureVerifiedAt) void connect();
-	});
 
 	function invalidateCheck() {
 		check = undefined;
-		error = '';
+		saving.error = '';
 	}
 	function connectionChangedInput() {
 		profiles = [];
@@ -78,91 +70,66 @@
 		manualAddress = false;
 		connectionChangedInput();
 	}
-	async function find() {
-		finding = true;
-		error = '';
-		try {
-			const result = await discoverCameras();
-			candidates = result.cameras;
-			discoveryMessage = result.message ?? '';
-		} catch (cause) {
-			if (!address) manualAddress = true;
-			discoveryMessage = errorMessage(
-				cause,
-				'Camera search failed. Check the network and try again.'
-			);
-		} finally {
-			finding = false;
-		}
-	}
 	async function connect() {
 		const controller = new AbortController();
 		checkController = controller;
 		checking = true;
 		invalidateCheck();
 		try {
-			const connection = !changingConnection
-				? { source, profiles, connection: initial.connection }
-				: await getCameraConnection(
-						manualAddress
-							? { streamUri }
-							: { address, username, password, ...(profileToken ? { profileToken } : {}) }
-					);
+			const connection = await getCameraConnection(
+				manualAddress
+					? { streamUri }
+					: {
+							address,
+							username,
+							password,
+							...(profileToken ? { profileToken } : {})
+						}
+			);
+
 			controller.signal.throwIfAborted();
 			profiles = connection.profiles;
-			verifiedConnection = connection.connection;
+			onvif = connection.onvif;
 			profileToken ||= profiles[0]?.token ?? '';
 			check = await checkCameraPicture(
 				connection.source,
 				controller.signal,
-				resolve('/camera-checks')
+				resolve('camera-checks')
 			);
 			source = check.source;
 		} catch (cause) {
 			if (controller.signal.aborted) return;
-			error = errorMessage(cause, 'Could not connect to the camera. Check its connection details.');
+			saving.error = errorMessage(
+				cause,
+				'Could not connect to the camera. Check its connection details.'
+			);
 		} finally {
 			checkController = undefined;
 			checking = false;
 		}
 	}
-	async function submit(event: SubmitEvent) {
-		event.preventDefault();
-		if (connectionChanged) {
-			await connect();
-			return;
-		}
-		saving = true;
-		error = '';
-		try {
+	async function save() {
+		await saving.run(async () => {
 			await saveCamera({
-				label,
-				source,
 				id: initial.id,
+				name,
+				source,
 				checkId: check?.checkId,
-				...(changingConnection ? { connection: verifiedConnection ?? null } : {})
+				...(changingConnection && { onvif: onvif ?? null })
 			});
 			await refresh(getCameras(), getDetectors());
 			toast.success('Camera saved.');
 			await onDone();
-		} catch (cause) {
-			error = errorMessage(cause, 'The camera could not be saved. Your choices are still here.');
-		} finally {
-			saving = false;
-		}
+		}, 'The camera could not be saved. Your choices are still here.');
+		// The check may have expired, so the camera can be connected again.
+		if (saving.error) check = undefined;
 	}
-	async function remove() {
-		saving = true;
-		try {
+	const remove = () =>
+		saving.run(async () => {
 			await removeCamera(initial.id);
 			await refresh(getCameras(), getDetectors());
 			await onDone();
-		} catch (cause) {
-			error = errorMessage(cause, 'Could not remove this camera.');
-		} finally {
-			saving = false;
-		}
-	}
+		}, 'Could not remove this camera.');
 </script>
 
 <div class="grid items-start gap-6 lg:grid-cols-[minmax(0,3fr)_minmax(20rem,2fr)]">
@@ -171,13 +138,13 @@
 			<div class="relative aspect-video overflow-hidden rounded-xl bg-media">
 				<img
 					src={check.previewUrl}
-					alt={`${label || 'Camera'} connection preview`}
+					alt={`${name || 'Camera'} connection preview`}
 					class="size-full object-contain"
 				/>
 				<div class="absolute top-2.5 left-2.5"><Pill tone="ok" role="status">Connected</Pill></div>
 			</div>
 		{:else if !changingConnection}
-			<CameraPicture id={initial.id} {label} monitored={initial.monitored}>
+			<CameraPicture id={initial.id} label={name} monitored={initial.detectors.length > 0}>
 				{#snippet caption()}{/snippet}
 			</CameraPicture>
 		{:else}
@@ -189,13 +156,20 @@
 		{/if}
 	</div>
 
-	<form onsubmit={submit} class="flex min-w-0 flex-col gap-6" aria-label="Camera settings">
+	<form
+		onsubmit={(event) => {
+			event.preventDefault();
+			void (connectionChanged ? connect() : save());
+		}}
+		class="flex min-w-0 flex-col gap-6"
+		aria-label="Camera settings"
+	>
 		<Field.Field>
 			<Field.Label for="camera-name">Camera name</Field.Label>
 			<Input
 				id="camera-name"
-				bind:value={label}
-				disabled={saving}
+				bind:value={name}
+				disabled={saving.pending}
 				required
 				placeholder="Example: Calving pen"
 			/>
@@ -204,19 +178,23 @@
 		{#if changingConnection}
 			<div class="panel flex flex-col gap-5 p-4">
 				<CameraDiscovery
-					{candidates}
-					{address}
-					{finding}
-					{discoveryMessage}
-					{manualAddress}
-					disabled={checking || saving}
-					onSearch={find}
-					onSelect={selectCamera}
-					onToggleManual={() => {
+					bind:cameras={candidates}
+					bind:chosen={() => (address ? [address] : []), ([chosen]) => selectCamera(chosen)}
+					disabled={checking || saving.pending}
+				/>
+				<Button
+					variant="ghost"
+					size="sm"
+					class="self-start"
+					aria-expanded={manualAddress}
+					disabled={checking || saving.pending}
+					onclick={() => {
 						manualAddress = !manualAddress;
 						connectionChangedInput();
 					}}
-				/>
+				>
+					{manualAddress ? 'Choose from the list instead' : 'Enter a stream URL instead'}
+				</Button>
 				{#if address && !manualAddress && !candidates.some((camera) => camera.address === address)}
 					<p class="text-sm break-all text-muted-foreground">Camera selected: {address}</p>
 				{/if}
@@ -226,13 +204,13 @@
 						bind:streamUri
 						bind:username
 						bind:password
-						disabled={checking || saving}
+						disabled={checking || saving.pending}
 						oninput={manualAddress ? connectionChangedInput : invalidateCheck}
 					/>
 				{/if}
 				<p class="text-sm text-muted-foreground">
 					Tip: give this camera a fixed address in your router (a DHCP reservation). When its
-					address changes anyway, AI Detector looks for it on the network by itself.
+					address changes anyway, AI Detector looks for it on the network automatically.
 				</p>
 				{#if !manualAddress && profiles.length > 1}
 					<Field.Field>
@@ -240,7 +218,7 @@
 						<NativeSelect.Root
 							id="camera-profile"
 							value={profileToken}
-							disabled={checking || saving}
+							disabled={checking || saving.pending}
 							onchange={(event) => {
 								profileToken = event.currentTarget.value;
 								void connect();
@@ -251,33 +229,23 @@
 							{/each}
 						</NativeSelect.Root>
 					</Field.Field>
-				{:else if !manualAddress && initial.connection?.profileToken && profileToken}
+				{:else if !manualAddress && initial.onvif?.profile && profileToken}
 					<Button
 						variant="outline"
 						size="sm"
 						class="self-start"
-						disabled={checking || saving}
-						onclick={connectionChangedInput}>Choose camera channel again</Button
+						disabled={checking || saving.pending}
+						onclick={connectionChangedInput}
 					>
+						Choose camera channel again
+					</Button>
 				{/if}
 			</div>
 		{/if}
 
-		{#if error}
+		{#if saving.error}
 			<div tabindex="-1" bind:this={errorPanel} class="outline-none">
-				<Alert.Root variant="destructive">
-					<Alert.Title>Camera needs attention</Alert.Title>
-					<Alert.Description>{error}</Alert.Description>
-					{#if !connectionChanged}
-						<Button
-							variant="outline"
-							size="sm"
-							class="col-start-2 mt-2 justify-self-start"
-							disabled={checking || saving}
-							onclick={connect}>Reconnect camera</Button
-						>
-					{/if}
-				</Alert.Root>
+				<ErrorAlert title="Camera needs attention" message={saving.error} />
 			</div>
 		{/if}
 
@@ -285,46 +253,51 @@
 			{#if connectionChanged}
 				<Button
 					type="submit"
-					disabled={checking || saving || !(manualAddress ? streamUri.trim() : address.trim())}
+					disabled={checking ||
+						saving.pending ||
+						!(manualAddress ? streamUri.trim() : address.trim())}
 				>
 					{checking ? 'Connecting…' : 'Connect camera'}
 				</Button>
 				<Button
 					variant="outline"
-					disabled={checking || saving}
+					disabled={checking || saving.pending}
 					onclick={() => {
 						changingConnection = false;
 						source = initial.source;
 						invalidateCheck();
-					}}>Keep current connection</Button
+					}}
 				>
+					Keep current connection
+				</Button>
 			{:else}
-				<Button type="submit" disabled={checking || saving || !canSave}>
-					{checking ? 'Connecting…' : saving ? 'Saving…' : 'Save changes'}
+				<Button type="submit" disabled={saving.pending || !name.trim()}>
+					{saving.pending ? 'Saving…' : 'Save changes'}
 				</Button>
 				{#if !changingConnection}
 					<Button
 						variant="outline"
-						disabled={checking || saving}
+						disabled={saving.pending}
 						onclick={() => {
 							changingConnection = true;
 							invalidateCheck();
-							manualAddress = !initial.connection;
-							if (!candidates.length) void find();
-						}}>Change connection</Button
+							manualAddress = !initial.onvif;
+						}}
 					>
-					<Button variant="outline" disabled={saving} onclick={onDone}>Cancel</Button>
+						Change connection
+					</Button>
+					<Button variant="outline" disabled={saving.pending} onclick={onDone}>Cancel</Button>
 				{/if}
 			{/if}
 		</div>
 
 		<ConfirmRemove
 			trigger="Remove this camera…"
-			title={`Remove “${initial.label}”?`}
+			title={`Remove “${initial.name}”?`}
 			description="Monitoring and alerts for this camera will stop. Its existing recordings stay on this computer."
 			keep="Keep camera"
 			confirm="Remove camera"
-			disabled={saving}
+			disabled={saving.pending}
 			onConfirm={remove}
 		/>
 	</form>

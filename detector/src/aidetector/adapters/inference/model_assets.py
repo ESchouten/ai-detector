@@ -1,24 +1,33 @@
-"""Resolve model paths and cache the models that are named by URL."""
+"""Find the file of a model, and download one that the settings name by a link."""
 
 import hashlib
 import logging
 import os
-import tempfile
 from contextlib import suppress
 from pathlib import Path, PurePosixPath
 from time import perf_counter
 from urllib.parse import urlsplit
 
 from aidetector.adapters.diagnostics import resource_label
-from aidetector.application.ports import ReportStatus, StatusEvent, ignore_status
+from aidetector.application.ports import (
+    ReportStatus,
+    StatusEvent,
+    StatusReason,
+    ignore_status,
+)
 
 logger = logging.getLogger(__name__)
-MODEL_DOWNLOADING = "Downloading the detection model. This may take a few minutes…"
-MODEL_DOWNLOAD_HELP = (
-    "The detection model could not be downloaded. Check this computer's internet "
-    "connection and try again. Your camera settings are saved. "
-    "If it still fails, the model download may be unavailable."
-)
+
+
+class ModelUnavailable(RuntimeError):
+    """There is no file of a model that the settings name."""
+
+    def __init__(
+        self, message: str, reason: StatusReason, detail: str | None = None
+    ) -> None:
+        super().__init__(message)
+        self.reason: StatusReason = reason
+        self.detail = detail
 
 
 def ultralytics_path(path: Path | str) -> str:
@@ -32,29 +41,29 @@ def ultralytics_path(path: Path | str) -> str:
     return str(path)
 
 
-def _download_failure(error: Exception) -> str:
+def _download_failure(error: Exception) -> ModelUnavailable:
     # The transport error's own text can contain credentials from the URL.
     import requests
-    from urllib3.exceptions import NameResolutionError
 
     if isinstance(error, requests.HTTPError) and error.response is not None:
-        return f"The model server returned HTTP {error.response.status_code}. Try again later or check the model URL."
-    if isinstance(error, requests.exceptions.SSLError):
-        return (
-            "The model server's HTTPS certificate could not be verified. "
-            "Check this computer's date and time and update AI Detector."
+        status = f"HTTP {error.response.status_code}"
+        return ModelUnavailable(
+            f"The model's server answered {status}", "model_refused", status
         )
-    if isinstance(error, requests.Timeout):
-        return "The connection to the model server timed out. Check the internet connection and try again."
-    refused = error.args[0] if error.args else None
-    if isinstance(getattr(refused, "reason", None), NameResolutionError):
-        return "The model server's address could not be resolved. Check the internet connection and model URL."
-    return (
-        "Check the model URL and this computer's internet connection, then try again."
+    if isinstance(error, requests.exceptions.SSLError):
+        return ModelUnavailable(
+            "The HTTPS certificate of the model's server could not be verified; "
+            "check this computer's date and time",
+            "model_untrusted",
+        )
+    return ModelUnavailable(
+        f"The model could not be downloaded ({type(error).__name__}); "
+        "check its link and this computer's internet connection",
+        "model_unreachable",
     )
 
 
-def _download(url: str, target: Path, report_status: ReportStatus) -> None:
+def _download(url: str, target: Path) -> None:
     # Keep offline path resolution and module imports free of the HTTP library.
     import requests
 
@@ -64,25 +73,34 @@ def _download(url: str, target: Path, report_status: ReportStatus) -> None:
             stream=True,
             # A stalled transfer ends; a slow one may take as long as it needs.
             timeout=(30, 300),
-            # requests has a variable of its own for this; the application has one.
-            verify=os.environ.get("SSL_CERT_FILE", True),
         ) as response:
             response.raise_for_status()
             with target.open("wb") as file:
                 for chunk in response.iter_content(2**20):
                     file.write(chunk)
-    except requests.exceptions.ChunkedEncodingError:
-        # The server sent less than it announced.
-        target.unlink(missing_ok=True)
     except requests.RequestException as error:
-        reason = _download_failure(error)
-        report_status(
-            StatusEvent(
-                "preparation_failed",
-                message=f"Model download failed. {reason} Your camera settings are saved.",
-            )
+        raise _download_failure(error) from None
+    if not target.stat().st_size:
+        raise ModelUnavailable("The model's server sent nothing", "model_unreachable")
+
+
+def _stock_model(path: Path, report_status: ReportStatus) -> str:
+    from ultralytics.utils.downloads import attempt_download_asset
+
+    path.parent.mkdir(parents=True, exist_ok=True)
+    report_status(StatusEvent("preparing", reason="downloading_model"))
+    # Told to be offline, the SDK gives a broken download up instead of going on with it.
+    os.environ.pop("YOLO_OFFLINE", None)
+    try:
+        found = attempt_download_asset(ultralytics_path(path))
+    except ConnectionError as error:
+        raise ModelUnavailable(str(error), "model_unreachable") from error
+    if not Path(found).is_file():
+        raise ModelUnavailable(
+            f"{path.name} is neither a file here nor a model of Ultralytics",
+            "model_missing",
         )
-        raise RuntimeError(f"Model download failed: {reason}") from None
+    return found
 
 
 def resolve_model_path(
@@ -91,15 +109,18 @@ def resolve_model_path(
     cache: Path,
     report_status: ReportStatus = ignore_status,
 ) -> str:
+    """The file of a model, which is there: a path from `directory`, the name of
+    a model of Ultralytics itself, or a link. What is downloaded is kept in
+    `cache`. Raises ModelUnavailable when there is none."""
     url = urlsplit(value)
     if url.scheme not in {"http", "https"}:
-        requested = (directory / Path(value).expanduser()).resolve()
-        if requested.exists() or Path(value).parent != Path("."):
-            return str(requested)
-        # Ultralytics recognizes stock weight names and downloads missing assets.
-        # Give it a managed destination instead of the process working directory.
-        cache.mkdir(parents=True, exist_ok=True)
-        return str(cache / Path(value).name)
+        path = (directory / Path(value).expanduser()).resolve()
+        if path.exists():
+            return str(path)
+        if Path(value).parent != Path("."):
+            raise ModelUnavailable(f"There is no model at {path}", "model_missing")
+        kept = cache / value
+        return str(kept) if kept.is_file() else _stock_model(kept, report_status)
     name = PurePosixPath(url.path).name
     if not name.endswith((".pt", ".onnx", ".engine")):
         raise ValueError("Model URLs must identify a .pt, .onnx, or .engine file")
@@ -109,27 +130,20 @@ def resolve_model_path(
     if target.exists():
         logger.info("Model cache hit: %s (%d bytes)", target, target.stat().st_size)
         return str(target)
-    report_status(StatusEvent("preparing", message=MODEL_DOWNLOADING))
-    with tempfile.TemporaryDirectory(dir=cache, prefix="download-") as temporary:
-        pending = Path(temporary) / name
-        started = perf_counter()
-        logger.info(
-            "Model download started: %s; cache=%s", resource_label(value), target
-        )
-        _download(value, pending, report_status)
-        if not pending.is_file() or not pending.stat().st_size:
-            report_status(
-                StatusEvent(
-                    "preparation_failed",
-                    message="The model download was incomplete. Your camera settings are saved; try again.",
-                )
-            )
-            raise RuntimeError("Model download did not produce a complete file")
+    report_status(StatusEvent("preparing", reason="downloading_model"))
+    # One name for every attempt, so that what a killed detector left is written over.
+    pending = cache / f"download-{name}"
+    started = perf_counter()
+    logger.info("Model download started: %s; cache=%s", resource_label(value), target)
+    try:
+        _download(value, pending)
         pending.replace(target)
-        logger.info(
-            "Model download complete: %s; %d bytes in %.2fs",
-            target,
-            target.stat().st_size,
-            perf_counter() - started,
-        )
+    finally:
+        pending.unlink(missing_ok=True)
+    logger.info(
+        "Model download complete: %s; %d bytes in %.2fs",
+        target,
+        target.stat().st_size,
+        perf_counter() - started,
+    )
     return str(target)

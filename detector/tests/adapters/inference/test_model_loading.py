@@ -10,14 +10,17 @@ import torch
 from ultralytics import YOLO
 from ultralytics.cfg import get_cfg
 
-from aidetector.adapters.inference.onnx import (
-    InferenceOptions,
-    ModelRequirements,
-    inference_runtime,
-)
+from aidetector.adapters.inference.onnx import ModelRequirements
+from aidetector.adapters.inference.runtime import Runtime, inference_runtime
 from aidetector.adapters.inference.yolo import open_detector
-from aidetector.configuration import OnnxConfig, YoloConfig
+from aidetector.configuration.detectors import YoloConfig
+from aidetector.configuration.settings import OnnxConfig
 from aidetector.domain.models import Frame
+
+
+def opened(detector):
+    [model] = detector.model.models.values()
+    return model
 
 
 @pytest.fixture
@@ -50,96 +53,114 @@ def model_sdk(monkeypatch):
             assert name == "predictor"
             return Predictor
 
-    monkeypatch.setattr("aidetector.adapters.inference.yolo.YOLO", Model)
+    monkeypatch.setattr("aidetector.adapters.inference.loading.YOLO", Model)
     return SimpleNamespace(created=created)
 
 
-def test_core_ml_model_is_prepared_once_and_loaded_instead_of_the_checkpoint(
-    model_sdk, monkeypatch, tmp_path
+def test_core_ml_model_is_loaded_instead_of_the_checkpoint(
+    model_sdk, monkeypatch, prepared
 ):
-    prepared = []
+    converted = []
 
-    def prepare_core_ml(config, cache, report_status):
-        prepared.append((config.model, cache))
-        return tmp_path / "model.mlpackage"
+    def to_core_ml(checkpoint, shape, models, report_status):
+        converted.append((checkpoint.model, shape))
+        return models.folder / "model.mlpackage"
 
+    monkeypatch.setattr("aidetector.adapters.inference.loading.to_core_ml", to_core_ml)
     monkeypatch.setattr(
-        "aidetector.adapters.inference.prepared_models.prepare_core_ml",
-        prepare_core_ml,
+        "aidetector.adapters.inference.loading.checkpoint_names",
+        lambda path, task, models: {0: "cow"},
     )
-    cache = tmp_path / "prepared"
-    with open_detector(
-        YoloConfig(model="weights.pt"),
-        OnnxConfig(),
-        ("camera-1", "camera-2"),
-        "default",
-        InferenceOptions(core_ml=True),
-        cache_directory=cache,
-    ) as detector:
-        assert prepared == [("weights.pt", cache)]
-        assert model_sdk.created == [str(tmp_path / "model.mlpackage")]
+    runtime = Runtime("core-ml", True, 20, prepared)
+    cameras = ("camera-1", "camera-2")
+    with open_detector(YoloConfig(model="weights.pt"), cameras, runtime) as detector:
+        # No throwaway square package is compiled or loaded before the first frame.
+        assert converted == []
+        assert model_sdk.created == []
+        assert detector.labels == frozenset({"cow"})
+        detector.model.by_shape([np.zeros((720, 1280, 3), dtype=np.uint8)])
+        assert converted == [("weights.pt", (384, 640))]
+        assert model_sdk.created == [str(prepared.folder / "model.mlpackage")]
         # The model itself is half precision; the SDK picks Core ML's processors.
-        assert detector.model.predictor.args.device is None
-        assert detector.model.predictor.args.quantize is None
+        assert opened(detector).predictor.args.device is None
+        assert opened(detector).predictor.args.quantize is None
 
 
 @pytest.mark.parametrize("suffix", ["onnx", "engine"])
-def test_exported_model_is_not_converted_for_core_ml(model_sdk, tmp_path, suffix):
-    with open_detector(
-        YoloConfig(model=f"weights.{suffix}"),
-        OnnxConfig(),
-        ("0",),
-        "default",
-        InferenceOptions(core_ml=True),
-        tmp_path,
-    ) as detector:
-        assert detector.model.model == f"weights.{suffix}"
-        assert detector.model.predictor.args.device is None
-        assert detector.model.predictor.args.quantize is None
+def test_exported_model_is_not_converted(model_sdk, prepared, suffix):
+    settings = YoloConfig(model=f"weights.{suffix}")
+    runtime = Runtime("core-ml", False, 20, prepared)
+    with open_detector(settings, ("0",), runtime) as detector:
+        assert opened(detector).model == f"weights.{suffix}"
+        assert opened(detector).predictor.args.quantize is None
 
 
 @pytest.mark.skipif(sys.platform != "darwin", reason="Core ML runs on a Mac")
 @pytest.mark.parametrize("tracking", [False, True])
-def test_real_checkpoint_runs_on_core_ml_on_a_mac(tmp_path, tracking):
+def test_real_checkpoint_runs_on_core_ml_on_a_mac(tmp_path, tracking, prepared):
     checkpoint = tmp_path / "fixture.pt"
     YOLO("yolo26n.yaml").save(checkpoint)
     settings = YoloConfig(model=str(checkpoint), imgsz=64, tracking=tracking)
     onnx = OnnxConfig()
     models = (ModelRequirements(str(checkpoint), image_size=64, batch_size=1),)
-    cache = tmp_path / "prepared"
     with (
-        inference_runtime(onnx, models, "default") as options,
-        open_detector(
-            settings, onnx, ("0",), "default", options, cache_directory=cache
-        ) as detector,
+        inference_runtime(onnx, models, "default", prepared) as runtime,
+        open_detector(settings, ("0",), runtime) as detector,
     ):
-        assert options.core_ml is True
-        predictor = detector.model.predictor
-        assert predictor.model.format == "coreml"
+        assert runtime.checkpoints == "core-ml"
+        assert detector.model.models == {}
         frame = Frame(datetime(2026, 1, 1), np.zeros((64, 64, 3), dtype=np.uint8))
         [observation] = detector.detect({"0": (frame,)})["0"]
-        assert detector.model.predictor is predictor
+        predictor = opened(detector).predictor
+        assert predictor.model.format == "coreml"
         assert observation.date == frame.date
         assert observation.image is frame.image
-        assert [path.name for path in cache.glob("*/*")] == ["model.mlpackage"]
-    assert detector.model.predictor is None
+        detector.detect({"0": (frame,)})
+        assert opened(detector).predictor is predictor
+        assert sorted(path.name for path in prepared.folder.glob("*/*")) == [
+            "model.mlpackage",
+            "names.json",
+        ]
+    assert opened(detector).predictor is None
+
+
+@pytest.mark.skipif(sys.platform != "darwin", reason="Core ML runs on a Mac")
+@pytest.mark.parametrize("tracking", [False, True])
+def test_real_checkpoint_switches_to_rectangular_core_ml_for_widescreen_frames(
+    tmp_path, tracking, prepared
+):
+    checkpoint = tmp_path / "fixture.pt"
+    YOLO("yolo26n.yaml").save(checkpoint)
+    settings = YoloConfig(model=str(checkpoint), imgsz=128, tracking=tracking)
+    onnx = OnnxConfig()
+    models = (ModelRequirements(str(checkpoint), image_size=128, batch_size=1),)
+    wide_frame = Frame(datetime(2026, 1, 1), np.zeros((72, 128, 3), dtype=np.uint8))
+    with (
+        inference_runtime(onnx, models, "default", prepared) as runtime,
+        open_detector(settings, ("0",), runtime) as detector,
+    ):
+        assert detector.model.models == {}
+        [observation] = detector.detect({"0": (wide_frame,)})["0"]
+        assert observation.date == wide_frame.date
+        assert opened(detector).predictor.model.format == "coreml"
+        assert opened(detector).predictor.model.imgsz == [96, 128]
+        # Only the widescreen package was compiled; no throwaway square package.
+        assert len(list(prepared.folder.glob("*/model.mlpackage"))) == 1
+    assert opened(detector).predictor is None
 
 
 @pytest.mark.parametrize("half", [False, True])
 def test_real_native_model_uses_the_requested_precision_without_downloading_weights(
-    tmp_path, half
+    tmp_path, half, prepared
 ):
     checkpoint = tmp_path / "fixture.pt"
     YOLO("yolo11n.yaml").save(checkpoint)
     with open_detector(
         YoloConfig(model=str(checkpoint), imgsz=64),
-        OnnxConfig(),
         ("0",),
-        "cuda",
-        InferenceOptions(half=half),
-        tmp_path,
+        Runtime("torch", half, 20, prepared),
     ) as detector:
-        model = detector.model
+        model = opened(detector)
         assert model.predictor.args.quantize == (16 if half else None)
         # The SDK keeps full precision on a processor, whatever was asked.
         fp16 = half and torch.cuda.is_available()
@@ -150,28 +171,27 @@ def test_real_native_model_uses_the_requested_precision_without_downloading_weig
     assert model.predictor is None
 
 
-def test_real_model_with_a_head_without_suppression_keeps_using_it(tmp_path):
+def test_real_model_with_a_head_without_suppression_keeps_using_it(tmp_path, prepared):
     checkpoint = tmp_path / "fixture.pt"
     YOLO("yolo26n.yaml").save(checkpoint)
     with open_detector(
         YoloConfig(model=str(checkpoint), imgsz=64),
-        OnnxConfig(),
         ("0",),
-        "cuda",
-        InferenceOptions(),
-        tmp_path,
+        Runtime("torch", False, 20, prepared),
     ) as detector:
-        predictor = detector.model.predictor
+        predictor = opened(detector).predictor
         assert predictor.model.end2end is True
         frame = Frame(datetime(2026, 1, 1), np.zeros((64, 64, 3), dtype=np.uint8))
         detector.detect({"0": (frame,)})
         # Left to itself the SDK builds a second backend with the other head, whose
         # confidences differ from the ones a model's thresholds were chosen with.
-        assert detector.model.predictor is predictor
-        assert detector.model.predictor.model.end2end is True
+        assert opened(detector).predictor is predictor
+        assert opened(detector).predictor.model.end2end is True
 
 
-def test_sdk_loads_a_foreign_checkpoint_path_and_pathlib_is_restored(tmp_path):
+def test_sdk_loads_a_foreign_checkpoint_path_and_pathlib_is_restored(
+    tmp_path, prepared
+):
     windows, posix = pathlib.WindowsPath, pathlib.PosixPath
     foreign_path = posix if os.name == "nt" else windows
 
@@ -189,19 +209,18 @@ def test_sdk_loads_a_foreign_checkpoint_path_and_pathlib_is_restored(tmp_path):
 
     with open_detector(
         YoloConfig(model=str(checkpoint), imgsz=64),
-        OnnxConfig(),
         ("0",),
-        "cuda",
-        InferenceOptions(),
-        tmp_path,
+        Runtime("torch", False, 20, prepared),
     ) as detector:
-        assert isinstance(detector.model.ckpt["training_path"], pathlib.Path)
+        assert isinstance(opened(detector).ckpt["training_path"], pathlib.Path)
         assert pathlib.WindowsPath is windows
         assert pathlib.PosixPath is posix
-    assert detector.model.predictor is None
+    assert opened(detector).predictor is None
 
 
-def test_failed_checkpoint_load_restores_both_path_classes(monkeypatch, tmp_path):
+def test_failed_checkpoint_load_restores_both_path_classes(
+    monkeypatch, tmp_path, prepared
+):
     windows, posix = pathlib.WindowsPath, pathlib.PosixPath
 
     def failed_load(*args, **kwargs):
@@ -209,16 +228,13 @@ def test_failed_checkpoint_load_restores_both_path_classes(monkeypatch, tmp_path
         pathlib.WindowsPath, pathlib.PosixPath = posix, windows
         raise OSError("Unreadable checkpoint")
 
-    monkeypatch.setattr("aidetector.adapters.inference.yolo.YOLO", failed_load)
+    monkeypatch.setattr("aidetector.adapters.inference.loading.YOLO", failed_load)
     with (
         pytest.raises(OSError, match="Unreadable checkpoint"),
         open_detector(
             YoloConfig(model="broken.pt"),
-            OnnxConfig(),
             ("0",),
-            "cuda",
-            InferenceOptions(),
-            tmp_path,
+            Runtime("torch", False, 20, prepared),
         ),
     ):
         pytest.fail("The broken checkpoint must fail startup")

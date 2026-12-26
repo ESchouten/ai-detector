@@ -1,19 +1,15 @@
 <script lang="ts">
-	import { untrack } from 'svelte';
 	import { toast } from 'svelte-sonner';
-	import { Button } from '$lib/components/ui/button';
-	import { Checkbox } from '$lib/components/ui/checkbox';
-	import * as Alert from '$lib/components/ui/alert';
-	import * as Field from '$lib/components/ui/field';
+	import { Button } from '#lib/components/ui/button/index.ts';
+	import { Checkbox } from '#lib/components/ui/checkbox/index.ts';
+	import * as Field from '#lib/components/ui/field/index.ts';
 	import ConfirmRemove from './confirm-remove.svelte';
-	import {
-		deletePhoneAlarm,
-		getPhoneAlarm,
-		savePhoneAlarm,
-		testPhoneAlarm
-	} from '$lib/remote/alerts.remote';
-	import { getDetectors } from '$lib/remote/detector.remote';
-	import { errorMessage, refresh } from '$lib/remote-calls';
+	import ErrorAlert from './error-alert.svelte';
+	import { Attempt } from '#lib/hooks/attempt.svelte.ts';
+	import { deleteAlarm, getAlarm, saveAlarm, testAlarm } from '#lib/remote/alerts.remote.ts';
+	import { getDetectors } from '#lib/remote/detector.remote.ts';
+	import { refresh } from '#lib/remote-calls.ts';
+	import { toggled } from '#lib/toggled.ts';
 
 	let {
 		inline = false,
@@ -25,63 +21,45 @@
 		onSaved: () => void | Promise<void>;
 		onCancel: () => void;
 	} = $props();
-	const alarm = await getPhoneAlarm();
-	const detectors = await getDetectors();
-	let detectorLabels = $state(
-		untrack(() => (!alarm.saved ? detectors.map(({ meta }) => meta.label) : alarm.detectorLabels))
-	);
+	const alarm = await getAlarm();
+	const detectors = (await getDetectors()).filter(({ identity }) => !identity);
+	const ringing = detectors.filter(({ exporters }) => exporters.alarm).map(({ id }) => id);
+	let selected = $state(alarm.saved ? ringing : detectors.map(({ id }) => id));
+	const saving = new Attempt();
 	let testing = $state(false);
 	let tested = $state(false);
-	let received = $state(untrack(() => alarm.saved));
-	let pending = $state(false);
-	let error = $state('');
+	let received = $state(alarm.saved);
 
 	async function test() {
 		testing = true;
-		error = '';
-		try {
-			await testPhoneAlarm({ topic: alarm.topic });
+		await saving.run(async () => {
+			await testAlarm({ topic: alarm.topic });
 			tested = true;
-		} catch (cause) {
-			error = errorMessage(cause, 'Could not send the test alarm.');
-		} finally {
-			testing = false;
-		}
+		}, 'Could not send the test alarm.');
+		testing = false;
 	}
-	async function save(event: SubmitEvent) {
-		event.preventDefault();
-		pending = true;
-		error = '';
-		try {
-			await savePhoneAlarm({
-				topic: alarm.topic,
-				detectorLabels: inline ? alarm.detectorLabels : detectorLabels
-			});
-			await refresh(getPhoneAlarm(), getDetectors());
+	const save = () =>
+		saving.run(async () => {
+			await saveAlarm({ topic: alarm.topic, detectors: inline ? ringing : selected });
+			await refresh(getAlarm(), getDetectors());
 			if (!inline) toast.success('Phone alarm saved.');
 			await onSaved();
-		} catch (cause) {
-			error = errorMessage(cause, 'Could not save the phone alarm. Your choices are still here.');
-		} finally {
-			pending = false;
-		}
-	}
-	async function remove() {
-		pending = true;
-		error = '';
-		try {
-			await deletePhoneAlarm();
-			await refresh(getPhoneAlarm(), getDetectors());
+		}, 'Could not save the phone alarm. Your choices are still here.');
+	const remove = () =>
+		saving.run(async () => {
+			await deleteAlarm();
+			await refresh(getAlarm(), getDetectors());
 			onCancel();
-		} catch (cause) {
-			error = errorMessage(cause, 'Could not remove the phone alarm.');
-		} finally {
-			pending = false;
-		}
-	}
+		}, 'Could not remove the phone alarm.');
 </script>
 
-<form class="flex flex-col gap-6" onsubmit={save}>
+<form
+	class="flex flex-col gap-6"
+	onsubmit={(event) => {
+		event.preventDefault();
+		void save();
+	}}
+>
 	<ol class={['flex flex-col gap-5 text-sm', !inline && 'panel p-5']}>
 		<li class="flex flex-col gap-1">
 			<span class="font-medium">Install the ntfy app on your phone.</span>
@@ -90,15 +68,19 @@
 					class="underline"
 					href="https://play.google.com/store/apps/details?id=io.heckel.ntfy"
 					target="_blank"
-					rel="noreferrer">Google Play</a
+					rel="noreferrer"
 				>
+					Google Play
+				</a>
 				·
 				<a
 					class="underline"
 					href="https://apps.apple.com/app/ntfy/id1625396347"
 					target="_blank"
-					rel="noreferrer">App Store</a
+					rel="noreferrer"
 				>
+					App Store
+				</a>
 			</span>
 		</li>
 		<li class="flex flex-col gap-2">
@@ -138,12 +120,12 @@
 		</li>
 		<li class="flex flex-col items-start gap-2">
 			<span class="font-medium">Send a test alarm.</span>
-			<Button type="button" variant="outline" onclick={test} disabled={testing || pending}>
+			<Button type="button" variant="outline" onclick={test} disabled={saving.pending}>
 				{testing ? 'Sending…' : tested ? 'Send again' : 'Send a test alarm'}
 			</Button>
 			{#if tested || !alarm.saved}
 				<label class="flex cursor-pointer items-center gap-3">
-					<Checkbox bind:checked={received} disabled={pending} />
+					<Checkbox bind:checked={received} disabled={saving.pending} />
 					<span>My phone rang</span>
 				</label>
 			{/if}
@@ -153,21 +135,18 @@
 		<Field.Set>
 			<Field.Legend>Which detectors ring the alarm?</Field.Legend>
 			<Field.Group class="gap-1">
-				{#each detectors as { meta }, index (meta.label)}
+				{#each detectors as { id, name } (id)}
 					<label
-						for={`alarm-${index}`}
+						for={`alarm-${id}`}
 						class="-mx-2 flex cursor-pointer items-center gap-3 rounded-lg px-2 py-2 hover:bg-accent"
 					>
 						<Checkbox
-							id={`alarm-${index}`}
-							checked={detectorLabels.includes(meta.label)}
-							disabled={pending}
-							onCheckedChange={(enabled) =>
-								(detectorLabels = enabled
-									? [...detectorLabels, meta.label]
-									: detectorLabels.filter((label) => label !== meta.label))}
+							id={`alarm-${id}`}
+							checked={selected.includes(id)}
+							disabled={saving.pending}
+							onCheckedChange={(enabled) => (selected = toggled(selected, id, enabled))}
 						/>
-						<span class="text-sm font-medium">{meta.label}</span>
+						<span class="text-sm font-medium">{name}</span>
 					</label>
 				{:else}
 					<Field.Description>
@@ -177,17 +156,14 @@
 			</Field.Group>
 		</Field.Set>
 	{/if}
-	{#if error}
-		<Alert.Root variant="destructive">
-			<Alert.Title>Phone alarm needs attention</Alert.Title>
-			<Alert.Description>{error}</Alert.Description>
-		</Alert.Root>
-	{/if}
+	<ErrorAlert title="Phone alarm needs attention" message={saving.error} />
 	<div class="flex flex-wrap gap-3">
-		<Button type="submit" disabled={pending || !received}>
-			{pending ? 'Saving…' : 'Save'}
+		<Button type="submit" disabled={saving.pending || !received}>
+			{saving.pending && !testing ? 'Saving…' : 'Save'}
 		</Button>
-		<Button type="button" variant="outline" onclick={onCancel} disabled={pending}>Cancel</Button>
+		<Button type="button" variant="outline" onclick={onCancel} disabled={saving.pending}>
+			Cancel
+		</Button>
 	</div>
 	{#if alarm.saved && !inline}
 		<ConfirmRemove
@@ -197,7 +173,7 @@
 			keep="Keep alarm"
 			confirm="Remove alarm"
 			onConfirm={remove}
-			disabled={pending}
+			disabled={saving.pending}
 		/>
 	{/if}
 </form>

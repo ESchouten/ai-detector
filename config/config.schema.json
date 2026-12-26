@@ -1,15 +1,388 @@
 {
   "$defs": {
+    "AgrigateConfig": {
+      "additionalProperties": false,
+      "description": "Agrigate, which reads who is at a place from a farm's own systems, such\nas its milking robots, and knows the cows of its herd.",
+      "properties": {
+        "url": {
+          "description": "Where it answers.",
+          "minLength": 1,
+          "pattern": "\\S",
+          "title": "Url",
+          "type": "string"
+        },
+        "token": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Its token, when it asks for one.",
+          "title": "Token"
+        }
+      },
+      "required": [
+        "url"
+      ],
+      "title": "AgrigateConfig",
+      "type": "object"
+    },
+    "AiConnectionConfig": {
+      "additionalProperties": false,
+      "description": "An AI model that can be asked about an event, and how to reach it.",
+      "properties": {
+        "name": {
+          "anyOf": [
+            {
+              "minLength": 1,
+              "pattern": "\\S",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Name"
+        },
+        "model": {
+          "anyOf": [
+            {
+              "minLength": 1,
+              "pattern": "\\S",
+              "type": "string"
+            },
+            {
+              "items": {
+                "minLength": 1,
+                "pattern": "\\S",
+                "type": "string"
+              },
+              "minItems": 1,
+              "type": "array"
+            }
+          ],
+          "description": "The service and the name of the model there, such as \"gemini/gemini-3.8-flash\", or several to try in this order.",
+          "title": "Model"
+        },
+        "key": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "The provider's API key; none for a service that asks for none.",
+          "title": "Key"
+        },
+        "url": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Where the service answers, for one that the model's name does not begin with: any that takes chat completions as OpenAI does.",
+          "title": "Url"
+        },
+        "headers": {
+          "additionalProperties": {
+            "type": "string"
+          },
+          "title": "Headers",
+          "type": "object"
+        }
+      },
+      "required": [
+        "model"
+      ],
+      "title": "AiConnectionConfig",
+      "type": "object"
+    },
+    "AlarmConfig": {
+      "additionalProperties": false,
+      "description": "The alarm that a detector can ring on phones, through ntfy.",
+      "properties": {
+        "topic": {
+          "description": "The ntfy topic the phones listen to. Whoever knows it can read and ring the alarm.",
+          "pattern": "^[-_A-Za-z0-9]{1,64}$",
+          "title": "Topic",
+          "type": "string"
+        },
+        "outages": {
+          "default": false,
+          "description": "Also tell the phones, without ringing them, when a camera is no longer watched.",
+          "title": "Outages",
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "topic"
+      ],
+      "title": "AlarmConfig",
+      "type": "object"
+    },
+    "CameraConfig": {
+      "additionalProperties": false,
+      "description": "A camera. Its recordings, the names given on it and whatever is found\nout about it are kept under its ID, so they stay with it when its address\nchanges.",
+      "properties": {
+        "name": {
+          "anyOf": [
+            {
+              "minLength": 1,
+              "pattern": "\\S",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Name"
+        },
+        "source": {
+          "description": "Its stream address or the index of a camera on this computer, or an image or video file.",
+          "minLength": 1,
+          "pattern": "\\S",
+          "title": "Source",
+          "type": "string"
+        },
+        "exits": {
+          "additionalProperties": {
+            "patternProperties": {
+              "\\S": {
+                "anyOf": [
+                  {
+                    "items": {
+                      "maximum": 1,
+                      "minimum": 0,
+                      "type": "number"
+                    },
+                    "maxItems": 2,
+                    "minItems": 2,
+                    "type": "array"
+                  },
+                  {
+                    "const": "auto",
+                    "type": "string"
+                  }
+                ]
+              }
+            },
+            "propertyNames": {
+              "minLength": 1
+            },
+            "type": "object"
+          },
+          "description": "Per identity provider, the places it knows that this camera sees individuals come out of, and where: a point as x, y fractions of the picture's width and height, or 'auto' to find that point by itself (`individuals.places.finding`). The individual first seen with its outline over that point gets the name that the provider gave it at the place.",
+          "propertyNames": {
+            "const": "agrigate"
+          },
+          "title": "Exits",
+          "type": "object"
+        },
+        "readers": {
+          "default": [],
+          "description": "The readers (`individuals.readers`) that read this camera's pictures. The models of one that reads no camera are not opened.",
+          "items": {
+            "pattern": "^[a-z][a-z0-9-]*$",
+            "type": "string"
+          },
+          "title": "Readers",
+          "type": "array"
+        },
+        "onvif": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/OnvifConfig"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "device": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/DeviceConfig"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        }
+      },
+      "required": [
+        "source"
+      ],
+      "title": "CameraConfig",
+      "type": "object"
+    },
+    "DepartureConfig": {
+      "additionalProperties": false,
+      "description": "When an individual has come out of a place where an identity provider\nsays who is, and whether the provider's word is about it.",
+      "properties": {
+        "inside_min": {
+          "description": "Seconds a track must still be followed after its outline came over the exit before it counts as having come out.",
+          "exclusiveMinimum": 0,
+          "title": "Inside Min",
+          "type": "number"
+        },
+        "named_max": {
+          "description": "Seconds before it came over the exit from which the provider's word counts.",
+          "exclusiveMinimum": 0,
+          "title": "Named Max",
+          "type": "number"
+        },
+        "appeared_max": {
+          "description": "Seconds after it was first seen within which one whose box stays over the exit until its outline reaches it counts as first seen there; an individual that steps out is often first seen just beside it or momentarily split by gate bars.",
+          "minimum": 0,
+          "title": "Appeared Max",
+          "type": "number"
+        },
+        "early_max": {
+          "description": "Seconds one that came out waits for the place to say that it let it out; the camera may see it leave before the place says so.",
+          "minimum": 0,
+          "title": "Early Max",
+          "type": "number"
+        },
+        "repeat_max": {
+          "description": "Seconds within which another refusal of the same individual cancels the previous refused track's naming and pictures, since it never left the place.",
+          "minimum": 0,
+          "title": "Repeat Max",
+          "type": "number"
+        }
+      },
+      "required": [
+        "inside_min",
+        "named_max",
+        "appeared_max",
+        "early_max",
+        "repeat_max"
+      ],
+      "title": "DepartureConfig",
+      "type": "object"
+    },
+    "DetectionConfig": {
+      "additionalProperties": false,
+      "properties": {
+        "interval": {
+          "default": 0,
+          "minimum": 0,
+          "title": "Interval",
+          "type": "number"
+        },
+        "frame_retention": {
+          "default": 15,
+          "exclusiveMinimum": 0,
+          "title": "Frame Retention",
+          "type": "integer"
+        },
+        "frames_width": {
+          "default": 1280,
+          "minimum": 2,
+          "title": "Frames Width",
+          "type": "integer"
+        }
+      },
+      "title": "DetectionConfig",
+      "type": "object"
+    },
     "DetectorConfig": {
       "additionalProperties": false,
       "properties": {
+        "name": {
+          "anyOf": [
+            {
+              "minLength": 1,
+              "pattern": "\\S",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Name"
+        },
+        "preset": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/PresetConfig"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "kind": {
+          "anyOf": [
+            {
+              "pattern": "^[a-z0-9][a-z0-9-]{0,31}$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "The kind of individual it is about, such as cow. Its recordings and webhooks say so.",
+          "title": "Kind"
+        },
+        "facts": {
+          "default": [],
+          "description": "What a message on Telegram tells of an individual, and of each that a doubtful one resembles, in this order: IDs of the connected system, such as inseminated. What that system does not know is left out.",
+          "items": {
+            "minLength": 1,
+            "pattern": "\\S",
+            "type": "string"
+          },
+          "title": "Facts",
+          "type": "array"
+        },
+        "cameras": {
+          "additionalProperties": false,
+          "description": "The cameras it watches, by their IDs.",
+          "minProperties": 1,
+          "patternProperties": {
+            "^[a-z0-9][a-z0-9-]{0,31}$": {
+              "$ref": "#/$defs/WatchedConfig"
+            }
+          },
+          "title": "Cameras",
+          "type": "object"
+        },
         "detection": {
-          "$ref": "#/$defs/SourceConfig"
+          "$ref": "#/$defs/DetectionConfig"
         },
         "yolo": {
           "anyOf": [
             {
               "$ref": "#/$defs/YoloConfig"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "dino": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/DinoConfig"
             },
             {
               "type": "null"
@@ -47,9 +420,124 @@
         }
       },
       "required": [
-        "detection"
+        "cameras"
       ],
       "title": "DetectorConfig",
+      "type": "object"
+    },
+    "DeviceConfig": {
+      "additionalProperties": false,
+      "description": "What tells a camera apart from others when its address changes.",
+      "properties": {
+        "mac": {
+          "anyOf": [
+            {
+              "pattern": "^[0-9a-f]{2}(:[0-9a-f]{2}){5}$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Mac"
+        },
+        "serial": {
+          "anyOf": [
+            {
+              "minLength": 1,
+              "pattern": "\\S",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "The serial number it gives over ONVIF.",
+          "title": "Serial"
+        }
+      },
+      "title": "DeviceConfig",
+      "type": "object"
+    },
+    "DinoConfig": {
+      "additionalProperties": false,
+      "description": "Check an event's boxes locally with an image model, before any VLM.\n\nA model trained on the detector's classes judges the boxes by itself. Any\nmodel's embeddings compare them with previous manual reviews from the same\ncamera and recordings folder.",
+      "properties": {
+        "model": {
+          "minLength": 1,
+          "pattern": "\\S",
+          "title": "Model",
+          "type": "string"
+        },
+        "size": {
+          "default": 224,
+          "exclusiveMinimum": 0,
+          "title": "Size",
+          "type": "integer"
+        },
+        "mode": {
+          "default": "observe",
+          "enum": [
+            "observe",
+            "filter"
+          ],
+          "title": "Mode",
+          "type": "string"
+        },
+        "confidence": {
+          "anyOf": [
+            {
+              "maximum": 1,
+              "minimum": 0,
+              "type": "number"
+            },
+            {
+              "minProperties": 1,
+              "patternProperties": {
+                "\\S": {
+                  "maximum": 1,
+                  "minimum": 0,
+                  "type": "number"
+                }
+              },
+              "propertyNames": {
+                "minLength": 1
+              },
+              "type": "object"
+            }
+          ],
+          "default": 0.5,
+          "description": "The model's score from which a box counts as real, for every class it shares with the detector or per class. A class left out of a map is not judged.",
+          "title": "Confidence"
+        },
+        "examples_min": {
+          "default": 3,
+          "maximum": 32,
+          "minimum": 1,
+          "title": "Examples Min",
+          "type": "integer"
+        },
+        "similarity_min": {
+          "default": 0.85,
+          "maximum": 1,
+          "minimum": 0,
+          "title": "Similarity Min",
+          "type": "number"
+        },
+        "margin_min": {
+          "default": 0.05,
+          "maximum": 1,
+          "minimum": 0,
+          "title": "Margin Min",
+          "type": "number"
+        }
+      },
+      "required": [
+        "model"
+      ],
+      "title": "DinoConfig",
       "type": "object"
     },
     "DiskConfig": {
@@ -160,6 +648,12 @@
           "default": [],
           "title": "Telegram"
         },
+        "alarm": {
+          "default": false,
+          "description": "Ring the phones that listen to the `alarm`.",
+          "title": "Alarm",
+          "type": "boolean"
+        },
         "webhook": {
           "anyOf": [
             {
@@ -180,6 +674,140 @@
         }
       },
       "title": "ExportersConfig",
+      "type": "object"
+    },
+    "FindingConfig": {
+      "additionalProperties": false,
+      "description": "How the point where an individual comes out of a place is found, on a\ncamera whose exit for that place is set to `\"auto\"`: there the individuals\na place lets out are first seen, time and again, and seldom anyone else.",
+      "properties": {
+        "columns": {
+          "description": "The picture is laid out in this many columns of cells; an individual first seen counts in its cell and the eight around it.",
+          "exclusiveMinimum": 0,
+          "title": "Columns",
+          "type": "integer"
+        },
+        "rows": {
+          "description": "And in this many rows.",
+          "exclusiveMinimum": 0,
+          "title": "Rows",
+          "type": "integer"
+        },
+        "before": {
+          "description": "Seconds before the place lets an individual out from which one first seen may be it; the camera may see it leave before the place says so.",
+          "minimum": 0,
+          "title": "Before",
+          "type": "number"
+        },
+        "after": {
+          "description": "Seconds after the place identifies the next until which one first seen may be the one it let out.",
+          "minimum": 0,
+          "title": "After",
+          "type": "number"
+        },
+        "waited_max": {
+          "description": "Seconds after it let one out until which that one may be first seen, where the place identifies no next one sooner.",
+          "exclusiveMinimum": 0,
+          "title": "Waited Max",
+          "type": "number"
+        },
+        "lived_min": {
+          "description": "Seconds a track must be followed to count as an individual first seen.",
+          "minimum": 0,
+          "title": "Lived Min",
+          "type": "number"
+        },
+        "let_out_min": {
+          "description": "How many individuals the place must have let out before its exit is looked for.",
+          "exclusiveMinimum": 0,
+          "title": "Let Out Min",
+          "type": "integer"
+        },
+        "share_min": {
+          "description": "An exit's cell had an individual first seen in at least this share of the times the place let one out.",
+          "maximum": 1,
+          "minimum": 0,
+          "title": "Share Min",
+          "type": "number"
+        },
+        "contrast_min": {
+          "description": "And individuals are first seen there at least this many times as often in those times as in the rest of the time.",
+          "exclusiveMinimum": 0,
+          "title": "Contrast Min",
+          "type": "number"
+        },
+        "recent_min": {
+          "description": "The exit is also looked for among the last individuals the place let out alone, from this many on: a camera that saw none of them come out for a night finds it the next day all the same.",
+          "exclusiveMinimum": 0,
+          "title": "Recent Min",
+          "type": "integer"
+        },
+        "recent_max": {
+          "description": "And among at most this many of them; no more are kept.",
+          "exclusiveMinimum": 0,
+          "title": "Recent Max",
+          "type": "integer"
+        },
+        "found_min": {
+          "description": "How many times in a row, each after the place let another one out, the exit must be found before it counts.",
+          "exclusiveMinimum": 0,
+          "title": "Found Min",
+          "type": "integer"
+        },
+        "moved_max": {
+          "description": "And it lies at most this far from where it was found the time before, as a fraction of the picture's width and height.",
+          "maximum": 1,
+          "minimum": 0,
+          "title": "Moved Max",
+          "type": "number"
+        }
+      },
+      "required": [
+        "columns",
+        "rows",
+        "before",
+        "after",
+        "waited_max",
+        "lived_min",
+        "let_out_min",
+        "share_min",
+        "contrast_min",
+        "recent_min",
+        "recent_max",
+        "found_min",
+        "moved_max"
+      ],
+      "title": "FindingConfig",
+      "type": "object"
+    },
+    "FloorConfig": {
+      "additionalProperties": false,
+      "description": "When tracks on two cameras that both see the same floor show the same\nindividual: they are at the same places there, and look alike. Where that\nfloor lies in the two pictures is found from the tracks that look most\nalike.",
+      "properties": {
+        "near_max": {
+          "description": "How far from the one a track on the other camera may be to be at the same place, in sizes of its box: the square root of its area.",
+          "exclusiveMinimum": 0,
+          "title": "Near Max",
+          "type": "number"
+        },
+        "sure_min": {
+          "description": "How sure it must be that two tracks are the same individual, and how much surer than of anyone else either may be. One place where they are together adds at most 2, and what they look like at most 6.",
+          "exclusiveMinimum": 0,
+          "title": "Sure Min",
+          "type": "number"
+        },
+        "size": {
+          "description": "How large an individual is on a camera's picture, in metres: the square root of the area of its box. The map of the floor is drawn to this scale.",
+          "exclusiveMinimum": 0,
+          "title": "Size",
+          "type": "number"
+        }
+      },
+      "required": [
+        "near_max",
+        "sure_min",
+        "size"
+      ],
+      "title": "FloorConfig",
       "type": "object"
     },
     "HealthcheckConfig": {
@@ -250,6 +878,168 @@
       "title": "HealthcheckConfig",
       "type": "object"
     },
+    "IdentityPresetConfig": {
+      "additionalProperties": false,
+      "properties": {
+        "id": {
+          "minLength": 1,
+          "pattern": "\\S",
+          "title": "Id",
+          "type": "string"
+        },
+        "mode": {
+          "anyOf": [
+            {
+              "minLength": 1,
+              "pattern": "\\S",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "The preset's mode, such as low-power.",
+          "title": "Mode"
+        },
+        "version": {
+          "description": "Names the settings that the preset gave.",
+          "minLength": 1,
+          "pattern": "\\S",
+          "title": "Version",
+          "type": "string"
+        },
+        "auto_update": {
+          "default": true,
+          "description": "Take the preset's newer settings by itself.",
+          "title": "Auto Update",
+          "type": "boolean"
+        },
+        "detector": {
+          "anyOf": [
+            {
+              "pattern": "^[a-z0-9][a-z0-9-]{0,31}$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "The detector that the preset brought with it.",
+          "title": "Detector"
+        }
+      },
+      "required": [
+        "id",
+        "version"
+      ],
+      "title": "IdentityPresetConfig",
+      "type": "object"
+    },
+    "IndividualsConfig": {
+      "additionalProperties": false,
+      "description": "Follow individuals of tracked classes and say who each is, in every detector.",
+      "properties": {
+        "preset": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/IdentityPresetConfig"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "model": {
+          "anyOf": [
+            {
+              "minLength": 1,
+              "pattern": "\\S",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "ONNX embedding model that recognises individuals, as a path or an http(s) URL ending in .onnx. Without one, an individual has the name a person or a provider gave it for as long as it is tracked.",
+          "title": "Model"
+        },
+        "labels": {
+          "anyOf": [
+            {
+              "minLength": 1,
+              "pattern": "\\S",
+              "type": "string"
+            },
+            {
+              "items": {
+                "minLength": 1,
+                "pattern": "\\S",
+                "type": "string"
+              },
+              "type": "array"
+            }
+          ],
+          "description": "Detection classes whose tracked objects are individuals. An object of any of them has the first one, so the classes that a model takes such an individual for by mistake can follow it.",
+          "title": "Labels"
+        },
+        "precision": {
+          "default": 0.99,
+          "description": "Share of names that must be right when the installation sets its naming threshold from its own named sightings.",
+          "exclusiveMinimum": 0,
+          "maximum": 1,
+          "title": "Precision",
+          "type": "number"
+        },
+        "floor": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/FloorConfig"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Go on with an individual from one camera to another where both see the same floor, which is found by itself."
+        },
+        "places": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/PlacesConfig"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Name the individuals that come out of the places marked on a camera (`exits`), where an identity provider says who is. Without it nobody is named there."
+        },
+        "readers": {
+          "description": "Read the name each individual carries on itself, such as the number on its tag, and name it so, on the cameras that ask for it (`readers`); each reader by a name of its own, such as ear-tag, under which it names.",
+          "patternProperties": {
+            "^[a-z][a-z0-9-]*$": {
+              "$ref": "#/$defs/ReaderConfig"
+            }
+          },
+          "title": "Readers",
+          "type": "object"
+        },
+        "pictures": {
+          "$ref": "#/$defs/PicturesConfig",
+          "description": "Which pictures are kept of an individual that came by a name, and the model that says how alike two of them are."
+        }
+      },
+      "required": [
+        "labels",
+        "pictures"
+      ],
+      "title": "IndividualsConfig",
+      "type": "object"
+    },
     "OnnxConfig": {
       "additionalProperties": false,
       "properties": {
@@ -282,6 +1072,166 @@
       "title": "OnnxConfig",
       "type": "object"
     },
+    "OnvifConfig": {
+      "additionalProperties": false,
+      "description": "Where a camera answers ONVIF, the language most cameras tell their\nstream addresses in.",
+      "properties": {
+        "address": {
+          "description": "Without login details.",
+          "minLength": 1,
+          "pattern": "\\S",
+          "title": "Address",
+          "type": "string"
+        },
+        "profile": {
+          "anyOf": [
+            {
+              "minLength": 1,
+              "pattern": "\\S",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "The token of the stream profile that was chosen.",
+          "title": "Profile"
+        }
+      },
+      "required": [
+        "address"
+      ],
+      "title": "OnvifConfig",
+      "type": "object"
+    },
+    "PicturesConfig": {
+      "additionalProperties": false,
+      "description": "Which pictures are kept of an individual that came by a name, as a\nmodel sees them that says how alike two pictures are.",
+      "properties": {
+        "model": {
+          "description": "ONNX embedding model that says how alike two pictures are, as a path or an http(s) URL ending in .onnx. It need not know the individuals; the numbers below belong to it.",
+          "minLength": 1,
+          "pattern": "\\S",
+          "title": "Model",
+          "type": "string"
+        },
+        "size": {
+          "anyOf": [
+            {
+              "exclusiveMinimum": 0,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Side, in pixels, of the square pictures the model is given, for a model that takes pictures of any size.",
+          "title": "Size"
+        },
+        "visit": {
+          "$ref": "#/$defs/VisitConfig"
+        },
+        "alike_max": {
+          "description": "A picture is kept when it is less like every picture kept under its name than this, as cosine likeness, so the pictures of a name differ.",
+          "maximum": 1,
+          "minimum": 0,
+          "title": "Alike Max",
+          "type": "number"
+        }
+      },
+      "required": [
+        "model",
+        "visit",
+        "alike_max"
+      ],
+      "title": "PicturesConfig",
+      "type": "object"
+    },
+    "PlacesConfig": {
+      "additionalProperties": false,
+      "description": "How an individual gets the name that an identity provider gave it at a\nplace, such as a milking robot, as it comes out of there.",
+      "properties": {
+        "departure": {
+          "$ref": "#/$defs/DepartureConfig"
+        },
+        "finding": {
+          "$ref": "#/$defs/FindingConfig"
+        }
+      },
+      "required": [
+        "departure",
+        "finding"
+      ],
+      "title": "PlacesConfig",
+      "type": "object"
+    },
+    "PresetConfig": {
+      "additionalProperties": false,
+      "description": "The preset that settings come from. The web application gives them its\nnewer settings, for as long as they are still the ones it gave.",
+      "properties": {
+        "id": {
+          "minLength": 1,
+          "pattern": "\\S",
+          "title": "Id",
+          "type": "string"
+        },
+        "mode": {
+          "anyOf": [
+            {
+              "minLength": 1,
+              "pattern": "\\S",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "The preset's mode, such as low-power.",
+          "title": "Mode"
+        },
+        "version": {
+          "description": "Names the settings that the preset gave.",
+          "minLength": 1,
+          "pattern": "\\S",
+          "title": "Version",
+          "type": "string"
+        },
+        "auto_update": {
+          "default": true,
+          "description": "Take the preset's newer settings by itself.",
+          "title": "Auto Update",
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "id",
+        "version"
+      ],
+      "title": "PresetConfig",
+      "type": "object"
+    },
+    "ProvidersConfig": {
+      "additionalProperties": false,
+      "description": "The other systems of this installation that know its individuals. The web\napplication follows them and passes on to the detector what they say.",
+      "properties": {
+        "agrigate": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/AgrigateConfig"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        }
+      },
+      "title": "ProvidersConfig",
+      "type": "object"
+    },
     "QuietHours": {
       "additionalProperties": false,
       "description": "A daily period, in this computer's local time; it may run past midnight.",
@@ -304,10 +1254,31 @@
       "title": "QuietHours",
       "type": "object"
     },
-    "SourceConfig": {
+    "ReaderConfig": {
       "additionalProperties": false,
+      "description": "Read the name an individual carries on itself in characters, such as\nthe number on the tag it wears, which is then its name.",
       "properties": {
-        "source": {
+        "finder": {
+          "description": "Text detector of Ultralytics that finds the words in a camera's picture, such as yolo26m-text.pt, as a path or an http(s) URL ending in .pt.",
+          "minLength": 1,
+          "pattern": "\\S",
+          "title": "Finder",
+          "type": "string"
+        },
+        "reader": {
+          "description": "Recognition model of PP-OCR that reads a word, such as PP-OCRv6_medium_rec.onnx, as a path or an http(s) URL ending in .onnx.",
+          "minLength": 1,
+          "pattern": "\\S",
+          "title": "Reader",
+          "type": "string"
+        },
+        "size": {
+          "description": "Pixels of its longer side at which a picture is shown to the finder.",
+          "exclusiveMinimum": 0,
+          "title": "Size",
+          "type": "integer"
+        },
+        "pattern": {
           "anyOf": [
             {
               "minLength": 1,
@@ -315,66 +1286,122 @@
               "type": "string"
             },
             {
-              "items": {
-                "minLength": 1,
-                "pattern": "\\S",
-                "type": "string"
-              },
-              "minItems": 1,
-              "type": "array",
-              "uniqueItems": true
+              "type": "null"
             }
           ],
-          "title": "Source"
+          "default": null,
+          "description": "Regular expression that the whole of a read has to match to count; its first group, when it has one, is the name, so (\\d{4})\\d? takes four digits and leaves out a check digit after them. Every read counts unless given.",
+          "title": "Pattern"
         },
         "interval": {
-          "default": 0,
+          "description": "Seconds between two looks at a camera's picture.",
           "minimum": 0,
           "title": "Interval",
           "type": "number"
         },
-        "frame_retention": {
-          "default": 15,
+        "height_min": {
+          "description": "Pixels high the characters of a word have to stand in the picture; smaller ones read as noise.",
           "exclusiveMinimum": 0,
-          "title": "Frame Retention",
+          "title": "Height Min",
           "type": "integer"
         },
-        "frames_width": {
-          "default": 1280,
-          "minimum": 2,
-          "title": "Frames Width",
+        "reach": {
+          "description": "How far outside an individual's outline a word may be and still hang on it, in heights of the word: a tag hangs from an ear, and an outline may leave it out. Every other individual's outline has to be more than this further from the word.",
+          "minimum": 0,
+          "title": "Reach",
+          "type": "number"
+        },
+        "finder_confidence": {
+          "description": "How sure the finder must be of a word.",
+          "maximum": 1,
+          "minimum": 0,
+          "title": "Finder Confidence",
+          "type": "number"
+        },
+        "confidence": {
+          "description": "How sure the reader must be of the character of a name it is least sure of, for the read to count.",
+          "maximum": 1,
+          "minimum": 0,
+          "title": "Confidence",
+          "type": "number"
+        },
+        "reads_min": {
+          "description": "Pictures a name must be read on so, to be the individual's name.",
+          "exclusiveMinimum": 0,
+          "title": "Reads Min",
           "type": "integer"
         },
-        "areas": {
-          "description": "Per source, the area a detection's box centre must lie in to count.",
-          "patternProperties": {
-            "\\S": {
-              "description": "Polygon corners as x, y fractions of the picture's width and height.",
-              "items": {
-                "items": {
-                  "maximum": 1,
-                  "minimum": 0,
-                  "type": "number"
-                },
-                "maxItems": 2,
-                "minItems": 2,
-                "type": "array"
-              },
-              "minItems": 3,
-              "type": "array"
-            }
-          },
-          "propertyNames": {
-            "minLength": 1
-          },
-          "title": "Areas",
-          "type": "object"
+        "kept_max": {
+          "description": "The tallest words read on a track that are kept as pictures, to train a reader with.",
+          "exclusiveMinimum": 0,
+          "title": "Kept Max",
+          "type": "integer"
         }
       },
       "required": [
-        "source"
+        "finder",
+        "reader",
+        "size",
+        "interval",
+        "height_min",
+        "reach",
+        "finder_confidence",
+        "confidence",
+        "reads_min",
+        "kept_max"
       ],
-      "title": "SourceConfig",
+      "title": "ReaderConfig",
+      "type": "object"
+    },
+    "RecipientConfig": {
+      "additionalProperties": false,
+      "description": "A person, group or channel on Telegram, and the bot that writes to it.",
+      "properties": {
+        "name": {
+          "anyOf": [
+            {
+              "minLength": 1,
+              "pattern": "\\S",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Name"
+        },
+        "token": {
+          "description": "The bot's token.",
+          "minLength": 1,
+          "pattern": "\\S",
+          "title": "Token",
+          "type": "string"
+        },
+        "chat": {
+          "minLength": 1,
+          "pattern": "\\S",
+          "title": "Chat",
+          "type": "string"
+        },
+        "quiet": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/QuietHours"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Alerts in this period arrive without sound."
+        }
+      },
+      "required": [
+        "token",
+        "chat"
+      ],
+      "title": "RecipientConfig",
       "type": "object"
     },
     "TelegramConfig": {
@@ -459,16 +1486,10 @@
           "title": "Video Crf",
           "type": "integer"
         },
-        "token": {
-          "minLength": 1,
-          "pattern": "\\S",
-          "title": "Token",
-          "type": "string"
-        },
-        "chat": {
-          "minLength": 1,
-          "pattern": "\\S",
-          "title": "Chat",
+        "recipient": {
+          "description": "Whom to alert: one of `recipients`.",
+          "pattern": "^[a-z0-9][a-z0-9-]{0,31}$",
+          "title": "Recipient",
           "type": "string"
         },
         "alert_every": {
@@ -476,18 +1497,6 @@
           "exclusiveMinimum": 0,
           "title": "Alert Every",
           "type": "integer"
-        },
-        "quiet": {
-          "anyOf": [
-            {
-              "$ref": "#/$defs/QuietHours"
-            },
-            {
-              "type": "null"
-            }
-          ],
-          "default": null,
-          "description": "Alerts in this period arrive without sound."
         },
         "timeout": {
           "default": 30,
@@ -497,80 +1506,34 @@
         }
       },
       "required": [
-        "token",
-        "chat"
+        "recipient"
       ],
       "title": "TelegramConfig",
       "type": "object"
     },
     "VLMConfig": {
       "additionalProperties": false,
-      "if": {
-        "properties": {
-          "key": {
-            "type": "string"
-          }
-        },
-        "required": [
-          "key"
-        ]
-      },
+      "description": "A question to an AI model about an event, whose answer decides whether\nthe event counts.",
       "properties": {
+        "connection": {
+          "anyOf": [
+            {
+              "pattern": "^[a-z0-9][a-z0-9-]{0,31}$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Whom to ask: one of `ai_connections`. Without one the question waits and nothing is asked.",
+          "title": "Connection"
+        },
         "prompt": {
           "minLength": 1,
           "pattern": "\\S",
           "title": "Prompt",
           "type": "string"
-        },
-        "model": {
-          "anyOf": [
-            {
-              "minLength": 1,
-              "pattern": "\\S",
-              "type": "string"
-            },
-            {
-              "items": {
-                "minLength": 1,
-                "pattern": "\\S",
-                "type": "string"
-              },
-              "type": "array"
-            }
-          ],
-          "default": [],
-          "title": "Model"
-        },
-        "key": {
-          "anyOf": [
-            {
-              "type": "string"
-            },
-            {
-              "type": "null"
-            }
-          ],
-          "default": null,
-          "title": "Key"
-        },
-        "url": {
-          "anyOf": [
-            {
-              "type": "string"
-            },
-            {
-              "type": "null"
-            }
-          ],
-          "default": null,
-          "title": "Url"
-        },
-        "headers": {
-          "additionalProperties": {
-            "type": "string"
-          },
-          "title": "Headers",
-          "type": "object"
         },
         "strategy": {
           "default": "VIDEO",
@@ -603,26 +1566,126 @@
       "required": [
         "prompt"
       ],
-      "then": {
-        "properties": {
-          "model": {
-            "anyOf": [
-              {
-                "minLength": 1,
-                "type": "string"
-              },
-              {
-                "minItems": 1,
-                "type": "array"
-              }
-            ]
-          }
-        },
-        "required": [
-          "model"
-        ]
-      },
       "title": "VLMConfig",
+      "type": "object"
+    },
+    "VisitConfig": {
+      "additionalProperties": false,
+      "description": "Which pictures are taken of an individual while it is followed, after\nit came by a name.",
+      "properties": {
+        "time_max": {
+          "description": "Seconds it is followed after it came by a name.",
+          "exclusiveMinimum": 0,
+          "title": "Time Max",
+          "type": "number"
+        },
+        "interval": {
+          "description": "Seconds between two pictures.",
+          "minimum": 0,
+          "title": "Interval",
+          "type": "number"
+        },
+        "same_min": {
+          "description": "A picture that is less like every picture taken before it than this, as cosine likeness, is taken to show another individual, which the tracker went on with: it and those after it are not kept. The model that recognises says how alike they are, and without one the pictures' model.",
+          "maximum": 1,
+          "minimum": 0,
+          "title": "Same Min",
+          "type": "number"
+        },
+        "area_min": {
+          "description": "Share of the camera's picture that its box has to cover.",
+          "maximum": 1,
+          "minimum": 0,
+          "title": "Area Min",
+          "type": "number"
+        },
+        "edge_area_min": {
+          "description": "That share for a box that touches an edge of the camera's picture; one that touches two is never kept.",
+          "maximum": 1,
+          "minimum": 0,
+          "title": "Edge Area Min",
+          "type": "number"
+        },
+        "covered_max": {
+          "description": "Share of its box that may lie inside the outlines of others on a picture; one without an outline counts with its box.",
+          "maximum": 1,
+          "minimum": 0,
+          "title": "Covered Max",
+          "type": "number"
+        },
+        "lost_max": {
+          "description": "Seconds after a track was lost in which a new one may be taken to show the same individual, with its name and its pictures: a tracker may give an individual a new number. Only with a model that recognises.",
+          "minimum": 0,
+          "title": "Lost Max",
+          "type": "number"
+        },
+        "lost_same_min": {
+          "description": "How alike the most alike pictures of the two have to be for it, as the model that recognises sees them, as cosine likeness. It asks more than `same_min`: a track says by itself that it is still the same individual, and a new one does not.",
+          "maximum": 1,
+          "minimum": 0,
+          "title": "Lost Same Min",
+          "type": "number"
+        },
+        "lost_distance_max": {
+          "description": "How far from where the one was lost the other may appear, between their boxes' centres, as a share of the picture's diagonal.",
+          "maximum": 1,
+          "minimum": 0,
+          "title": "Lost Distance Max",
+          "type": "number"
+        },
+        "end_away": {
+          "description": "Seconds out of sight after which the following ends.",
+          "exclusiveMinimum": 0,
+          "title": "End Away",
+          "type": "number"
+        }
+      },
+      "required": [
+        "time_max",
+        "interval",
+        "same_min",
+        "area_min",
+        "edge_area_min",
+        "covered_max",
+        "lost_max",
+        "lost_same_min",
+        "lost_distance_max",
+        "end_away"
+      ],
+      "title": "VisitConfig",
+      "type": "object"
+    },
+    "WatchedConfig": {
+      "additionalProperties": false,
+      "description": "How a detector watches one of its cameras.",
+      "properties": {
+        "area": {
+          "anyOf": [
+            {
+              "description": "Polygon corners as x, y fractions of the picture's width and height.",
+              "items": {
+                "items": {
+                  "maximum": 1,
+                  "minimum": 0,
+                  "type": "number"
+                },
+                "maxItems": 2,
+                "minItems": 2,
+                "type": "array"
+              },
+              "minItems": 3,
+              "type": "array"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "The part of the picture that a detection's box centre must lie in to count.",
+          "title": "Area"
+        }
+      },
+      "title": "WatchedConfig",
       "type": "object"
     },
     "WebhookConfig": {
@@ -847,21 +1910,74 @@
           "title": "Confidence"
         },
         "tracking": {
+          "anyOf": [
+            {
+              "type": "boolean"
+            },
+            {
+              "minProperties": 1,
+              "patternProperties": {
+                "\\S": {
+                  "type": "boolean"
+                }
+              },
+              "propertyNames": {
+                "minLength": 1
+              },
+              "type": "object"
+            }
+          ],
           "default": false,
-          "title": "Tracking",
-          "type": "boolean"
+          "description": "Follow every class, or say per class: a class set to true is followed for the live view and identities and starts no events, and the other classes start events without being followed.",
+          "title": "Tracking"
         },
         "time_max": {
+          "anyOf": [
+            {
+              "exclusiveMinimum": 0,
+              "type": "number"
+            },
+            {
+              "minProperties": 1,
+              "patternProperties": {
+                "\\S": {
+                  "exclusiveMinimum": 0,
+                  "type": "number"
+                }
+              },
+              "propertyNames": {
+                "minLength": 1
+              },
+              "type": "object"
+            }
+          ],
           "default": 60,
-          "exclusiveMinimum": 0,
-          "title": "Time Max",
-          "type": "number"
+          "description": "One value, or a value per class; a class left out has the default. Classes with different values make events of their own.",
+          "title": "Time Max"
         },
         "timeout": {
+          "anyOf": [
+            {
+              "minimum": 0,
+              "type": "number"
+            },
+            {
+              "minProperties": 1,
+              "patternProperties": {
+                "\\S": {
+                  "minimum": 0,
+                  "type": "number"
+                }
+              },
+              "propertyNames": {
+                "minLength": 1
+              },
+              "type": "object"
+            }
+          ],
           "default": 5,
-          "minimum": 0,
-          "title": "Timeout",
-          "type": "number"
+          "description": "One value, or a value per class; a class left out has the default. Classes with different values make events of their own.",
+          "title": "Timeout"
         },
         "cooldown": {
           "anyOf": [
@@ -893,10 +2009,28 @@
           "type": "number"
         },
         "frames_min": {
+          "anyOf": [
+            {
+              "exclusiveMinimum": 0,
+              "type": "integer"
+            },
+            {
+              "minProperties": 1,
+              "patternProperties": {
+                "\\S": {
+                  "exclusiveMinimum": 0,
+                  "type": "integer"
+                }
+              },
+              "propertyNames": {
+                "minLength": 1
+              },
+              "type": "object"
+            }
+          ],
           "default": 3,
-          "exclusiveMinimum": 0,
-          "title": "Frames Min",
-          "type": "integer"
+          "description": "One value, or a value per class; a class left out has the default. Classes with different values make events of their own.",
+          "title": "Frames Min"
         },
         "imgsz": {
           "default": 640,
@@ -913,6 +2047,7 @@
     }
   },
   "additionalProperties": false,
+  "description": "All that a person sets. What only the web application uses, such as names\nand presets, is here too, so that nothing has to be kept in step.",
   "properties": {
     "$schema": {
       "anyOf": [
@@ -926,13 +2061,90 @@
       "default": null,
       "title": "$Schema"
     },
-    "detectors": {
-      "items": {
-        "$ref": "#/$defs/DetectorConfig"
+    "language": {
+      "anyOf": [
+        {
+          "minLength": 1,
+          "pattern": "\\S",
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "description": "Language of the web application, such as nl.",
+      "title": "Language"
+    },
+    "cameras": {
+      "additionalProperties": false,
+      "description": "Every camera by its ID, whether or not a detector watches it.",
+      "patternProperties": {
+        "^[a-z0-9][a-z0-9-]{0,31}$": {
+          "$ref": "#/$defs/CameraConfig"
+        }
       },
-      "minItems": 1,
+      "title": "Cameras",
+      "type": "object"
+    },
+    "detectors": {
+      "additionalProperties": false,
+      "minProperties": 1,
+      "patternProperties": {
+        "^[a-z0-9][a-z0-9-]{0,31}$": {
+          "$ref": "#/$defs/DetectorConfig"
+        }
+      },
       "title": "Detectors",
-      "type": "array"
+      "type": "object"
+    },
+    "recipients": {
+      "additionalProperties": false,
+      "description": "Who detectors can alert (`exporters.telegram`).",
+      "patternProperties": {
+        "^[a-z0-9][a-z0-9-]{0,31}$": {
+          "$ref": "#/$defs/RecipientConfig"
+        }
+      },
+      "title": "Recipients",
+      "type": "object"
+    },
+    "alarm": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/AlarmConfig"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null
+    },
+    "ai_connections": {
+      "additionalProperties": false,
+      "description": "Whom detectors can ask about an event (`vlm`).",
+      "patternProperties": {
+        "^[a-z0-9][a-z0-9-]{0,31}$": {
+          "$ref": "#/$defs/AiConnectionConfig"
+        }
+      },
+      "title": "Ai Connections",
+      "type": "object"
+    },
+    "providers": {
+      "$ref": "#/$defs/ProvidersConfig",
+      "description": "What else knows the individuals, such as who is at the places marked on a camera (`exits`). It takes the web application."
+    },
+    "individuals": {
+      "additionalProperties": false,
+      "description": "Per kind of individual, such as cow, how to follow those on the cameras of every detector that tracks and outlines them, and say who each is. A name belongs to a kind: cow 412 is not goat 412.",
+      "patternProperties": {
+        "^[a-z0-9][a-z0-9-]{0,31}$": {
+          "$ref": "#/$defs/IndividualsConfig"
+        }
+      },
+      "title": "Individuals",
+      "type": "object"
     },
     "onnx": {
       "$ref": "#/$defs/OnnxConfig"
@@ -950,6 +2162,7 @@
     }
   },
   "required": [
+    "cameras",
     "detectors"
   ],
   "title": "Config",

@@ -7,15 +7,20 @@ requires-python = ">=3.12"
 dependencies = [
     "certifi>=2026.6.17",
     "imageio-ffmpeg>=0.6.0",
-    "litellm>=1.81.6",
     # coremltools, which converts models on a Mac, fails on NumPy 2.4. Every
     # platform keeps the same version.
     "numpy>=1.26,<2.4",
-    "opencv-python>=5",
-    "openai>=2,<3",
+    # 5.1 enlarges pictures less exactly on ARM processors, which moves every
+    # box a little and gave more wrong names in a full barn.
+    "opencv-python>=5,<5.1",
+    # Draws the labels on pictures, with the letters of every script.
+    "pillow>=12",
+    "psutil>=7",
     "pydantic>=2.12.5",
     "requests>=2.32",
-    "ultralytics>=8.4.80,<9",
+    # The tracker as rewritten in 8.4.244 loses who is who in a full barn: a
+    # number goes over to another cow almost three times as often.
+    "ultralytics>=8.4.243,<8.4.244",
     "lap>=0.5.12",
 ]
 
@@ -30,7 +35,6 @@ default = [
     "coremltools>=9.0; sys_platform == 'darwin'",
 ]
 nvidia = [
-    "filelock>=3.29.4",
     "torch",
     "torchvision",
     "onnx>=1.20.1",
@@ -38,16 +42,6 @@ nvidia = [
     "onnxruntime-gpu>=1.24.1; sys_platform != 'win32'",
     # Built with CUDA 13 from this release on, as PyTorch is on Windows.
     "onnxruntime-gpu>=1.27; sys_platform == 'win32'",
-]
-# Windows with an NVIDIA driver older than CUDA 13's branch 580.
-nvidia-cuda12 = [
-    "filelock>=3.29.4",
-    "torch; sys_platform == 'win32'",
-    "torchvision; sys_platform == 'win32'",
-    "onnx>=1.20.1",
-    "onnxslim>=0.1.87",
-    # Later releases are built with CUDA 12.8 and refuse PyTorch's CUDA 12.6.
-    "onnxruntime-gpu>=1.20,<1.21; sys_platform == 'win32'",
 ]
 windowsml = [
     "onnx>=1.20.1",
@@ -58,40 +52,31 @@ windowsml = [
 ]
 
 [tool.uv]
-required-version = "==0.12.19"
+required-version = "==0.14.0"
 conflicts = [
     [
         { extra = "default" },
         { extra = "nvidia" },
-        { extra = "nvidia-cuda12" },
         { extra = "windowsml" },
     ],
 ]
 
 [tool.uv.sources]
-tensorrt-cu12-libs = { index = "nvidia" }
 tensorrt-cu13-libs = { index = "nvidia" }
 torch = [
     { index = "pytorch-cpu", extra = "default", marker = "sys_platform == 'linux'" },
     { index = "pytorch-cu132", extra = "nvidia", marker = "sys_platform == 'win32'" },
     { index = "pypi", extra = "nvidia", marker = "sys_platform != 'win32'" },
-    { index = "pytorch-cu126", extra = "nvidia-cuda12", marker = "sys_platform == 'win32'" },
 ]
 torchvision = [
     { index = "pytorch-cpu", extra = "default", marker = "sys_platform == 'linux'" },
     { index = "pytorch-cu132", extra = "nvidia", marker = "sys_platform == 'win32'" },
     { index = "pypi", extra = "nvidia", marker = "sys_platform != 'win32'" },
-    { index = "pytorch-cu126", extra = "nvidia-cuda12", marker = "sys_platform == 'win32'" },
 ]
 
 [[tool.uv.index]]
 name = "pytorch-cu132"
 url = "https://download.pytorch.org/whl/cu132"
-explicit = true
-
-[[tool.uv.index]]
-name = "pytorch-cu126"
-url = "https://download.pytorch.org/whl/cu126"
 explicit = true
 
 [[tool.uv.index]]
@@ -114,25 +99,21 @@ requires = ["hatchling"]
 build-backend = "hatchling.build"
 
 [project.scripts]
-main = "aidetector.cli:main"
 aidetector = "aidetector.cli:main"
 generate-schema = "aidetector.schema:main"
 
 [dependency-groups]
 # Optional Windows optimization, installed after the working CUDA environment.
-tensorrt-cuda13 = [
+tensorrt = [
     "tensorrt-cu13==10.16.1.11; sys_platform == 'win32'",
     "tensorrt-cu13-libs==10.16.1.11; sys_platform == 'win32'",
-]
-tensorrt-cuda12 = [
-    "tensorrt-cu12==10.16.1.11; sys_platform == 'win32'",
-    "tensorrt-cu12-libs==10.16.1.11; sys_platform == 'win32'",
 ]
 dev = [
     "ruff>=0.14.14",
     "ty>=0.0.14",
     "pyinstaller>=6.18.0",
     "pytest>=9.1.1",
+    "pytest-xdist>=3.8",
     "trustme>=1.2.1",
     "opencv-stubs>=0.1.1",
     "jsonschema>=4.23",

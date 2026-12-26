@@ -57,8 +57,6 @@ class ReleaseConfigTest(unittest.TestCase):
         self.assertEqual(release["channel"], "preview")
         self.assertEqual(release["version"], "0.0.42")
         self.assertTrue(release["release_url"].endswith("test-run-123456"))
-        # Retrying a failed run keeps its identity rather than making another release.
-        self.assertEqual(release, self.config("refs/heads/rework-stars"))
 
     def test_release_candidates_are_previews_under_their_own_name(self):
         candidate = self.config("refs/tags/v1.0.0-rc.0", run_number=44)
@@ -74,6 +72,13 @@ class ReleaseConfigTest(unittest.TestCase):
         )
         self.assertEqual(self.config("refs/tags/v1.2.3")["name"], "1.2.3")
         self.assertEqual(self.config("refs/tags/test-first")["name"], "0.0.42")
+
+    def test_no_two_builds_of_a_branch_say_they_are_the_same(self):
+        builds = [self.config("refs/heads/next", run_number=run) for run in (42, 43)]
+        self.assertEqual([one["reference"] for one in builds], ["0.0.42", "0.0.43"])
+        self.assertEqual(self.config("refs/tags/v1.2.3")["reference"], "v1.2.3")
+        candidate = self.config("refs/tags/v1.0.0-rc.0")
+        self.assertEqual(candidate["reference"], "1.0.0-rc.0")
 
     def test_unrelated_refs_and_malformed_versions_are_rejected(self):
         for ref in (

@@ -6,27 +6,22 @@ import type { CameraRuntimeStatus, RuntimeStatus } from '../src/lib/runtime.ts';
 
 const camera: CameraRuntimeStatus = {
 	id: 'camera-1',
-	label: 'Barn',
-	sourceKey: 'source-1',
+	name: 'Barn',
 	state: 'monitoring',
 	lastFrameAt: null
 };
 const runtime: RuntimeStatus = {
-	managed: true,
 	phase: 'running',
 	message: 'Monitoring 2 cameras.',
 	dataDirectory: '/data',
 	readiness: 'monitoring',
-	cameras: [camera, { ...camera, id: 'camera-2', label: 'Yard' }]
+	cameras: [camera, { ...camera, id: 'camera-2', name: 'Yard' }]
 };
 const scope = { stale: false, configured: true };
 
 test('healthy monitoring is quiet and counts only cameras that are analysed and recorded', () => {
 	const summary = monitoringSummary(runtime, scope);
-	assert.deepEqual(
-		{ tone: summary.tone, attention: summary.attention, action: summary.action },
-		{ tone: 'ok', attention: false, action: 'pause' }
-	);
+	assert.deepEqual([summary.tone, summary.action], ['ok', 'pause']);
 	assert.equal(summary.detail, 'Watching 2 cameras.');
 	const one = monitoringSummary(
 		{ ...runtime, cameras: [camera, { ...camera, recordingError: 'Disk full' }] },
@@ -37,14 +32,14 @@ test('healthy monitoring is quiet and counts only cameras that are analysed and 
 
 test('every state in which cameras are not protected asks for attention with its next step', () => {
 	const paused = monitoringSummary({ ...runtime, phase: 'stopped', readiness: 'idle' }, scope);
-	assert.deepEqual([paused.label, paused.attention, paused.action], ['Paused', true, 'start']);
+	assert.deepEqual([paused.label, paused.tone, paused.action], ['Paused', 'warn', 'start']);
 	const failed = monitoringSummary(
 		{ ...runtime, phase: 'failed', readiness: 'failed', message: 'The model could not load.' },
 		scope
 	);
 	assert.deepEqual(
-		[failed.tone, failed.attention, failed.action, failed.detail],
-		['bad', true, 'retry', 'The model could not load.']
+		[failed.tone, failed.action, failed.detail],
+		['bad', 'retry', 'The model could not load.']
 	);
 	const offline = monitoringSummary(
 		{
@@ -55,8 +50,8 @@ test('every state in which cameras are not protected asks for attention with its
 		scope
 	);
 	assert.deepEqual(
-		[offline.label, offline.attention, offline.detail],
-		['Needs attention', true, '1 camera offline.']
+		[offline.label, offline.tone, offline.detail],
+		['Needs attention', 'warn', '1 camera offline.']
 	);
 	const delivery = monitoringSummary(
 		{ ...runtime, readiness: 'degraded', issues: ['Cow Catcher · telegram-1: Chat not found.'] },
@@ -80,8 +75,8 @@ test('starting and stopping are in progress, not problems', () => {
 		scope
 	);
 	assert.deepEqual(
-		[checking.tone, checking.attention, checking.action, checking.detail],
-		['busy', false, 'cancel', 'Optimizing model…']
+		[checking.tone, checking.action, checking.detail],
+		['busy', 'cancel', 'Optimizing model…']
 	);
 	assert.equal(monitoringSummary({ ...runtime, phase: 'starting' }, scope).action, null);
 	assert.equal(
@@ -106,8 +101,8 @@ test('a detector that keeps stopping is a problem in every step of its next atte
 			scope
 		);
 		assert.deepEqual(
-			[summary.tone, summary.label, summary.detail, summary.attention, summary.action],
-			['bad', 'Monitoring stopped', failing, true, 'pause'],
+			[summary.tone, summary.label, summary.detail, summary.action],
+			['bad', 'Monitoring stopped', failing, 'pause'],
 			phase
 		);
 	}
@@ -118,22 +113,14 @@ test('a detector that keeps stopping is a problem in every step of its next atte
 	);
 });
 
-test('a lost connection outranks the last known state; missing detectors and external detectors are not alarms', () => {
+test('a lost connection outranks the last known state; missing detectors are not alarms', () => {
 	const stale = monitoringSummary(runtime, { stale: true, configured: true });
-	assert.deepEqual([stale.label, stale.attention, stale.action], ['Connection lost', true, null]);
+	assert.deepEqual([stale.label, stale.tone, stale.action], ['Connection lost', 'warn', null]);
 	const viewing = monitoringSummary(
 		{ ...runtime, phase: 'stopped', readiness: 'idle', cameras: [] },
 		{ stale: false, configured: false }
 	);
-	assert.deepEqual([viewing.label, viewing.attention], ['Live view only', false]);
-	const external = monitoringSummary(
-		{ ...runtime, managed: false, phase: 'stopped', readiness: 'idle', cameras: [] },
-		scope
-	);
-	assert.deepEqual(
-		[external.label, external.attention, external.action],
-		['Runs separately', false, null]
-	);
+	assert.deepEqual([viewing.label, viewing.tone], ['Live view only', 'idle']);
 });
 
 test('camera badges distinguish connection, processing and recording problems', () => {
@@ -172,10 +159,6 @@ test('paused and unknown status never claim monitoring or an old camera failure'
 		tone: 'neutral'
 	});
 	assert.equal(cameraStatusBadge(camera, runtime, true).label, 'Status unavailable');
-	assert.equal(
-		cameraStatusBadge(camera, { ...runtime, managed: false }, false).label,
-		'Status unavailable'
-	);
 	assert.equal(
 		cameraStatusBadge(undefined, { ...runtime, readiness: 'preparing' }, false).label,
 		'Preparing'

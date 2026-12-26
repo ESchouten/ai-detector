@@ -4,6 +4,7 @@ config.**.json
 yolo11**
 yolo26**
 app.json
+!/web/tests/fixtures/version-1-0/*.json
 /application-dist/
 !web/src/routes/(admin)/detections
 

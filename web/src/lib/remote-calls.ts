@@ -1,8 +1,9 @@
-import { isHttpError, type RemoteQuery } from '@sveltejs/kit';
+import { isHttpError } from '@sveltejs/kit';
+import type { RemoteQuery } from '$app/server';
 
-/** Remote commands throw SvelteKit HttpError; local failures use ordinary Error. */
+/** What the server told the person, or else what went wrong here; `fallback` for a fault there. */
 export function errorMessage(cause: unknown, fallback: string): string {
-	if (isHttpError(cause)) return cause.body.message;
+	if (isHttpError(cause)) return cause.status < 500 ? cause.body.message : fallback;
 	return cause instanceof Error ? cause.message : fallback;
 }
 

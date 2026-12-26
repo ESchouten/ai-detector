@@ -1,5 +1,5 @@
 import type { InlineKeyboardMarkup } from 'grammy/types';
-import type { Configuration } from '../schema.ts';
+import type { Recipient } from '../schema.ts';
 import type { DetectionArchive } from './archive.ts';
 import {
 	answerTelegramReview,
@@ -9,20 +9,10 @@ import {
 } from './telegram.ts';
 import { webLog } from './web-log.ts';
 
-export function telegramConnections({
-	config,
-	app
-}: Configuration): { token: string; chat: string }[] {
-	return [
-		...app.telegrams,
-		...config.detectors.flatMap((detector) => detector.exporters?.telegram ?? [])
-	];
-}
-
 /** Only a connected bot/chat can change a recording. The callback identifies the event, not a file path. */
 export async function reviewTelegramDetection(
 	archive: DetectionArchive,
-	connections: { token: string; chat: string }[],
+	recipients: Pick<Recipient, 'token' | 'chat'>[],
 	token: string,
 	update: TelegramUpdate,
 	signal?: AbortSignal
@@ -34,13 +24,12 @@ export async function reviewTelegramDetection(
 	const approved = stage === 'approved';
 	const chat = callback.message?.chat;
 	const allowed =
-		!callback.from.is_bot &&
 		chat &&
-		connections.some(
-			(connection) =>
-				connection.token === token &&
-				(connection.chat === String(chat.id) ||
-					(chat.username && connection.chat.toLowerCase() === '@' + chat.username.toLowerCase()))
+		recipients.some(
+			(recipient) =>
+				recipient.token === token &&
+				(recipient.chat === String(chat.id) ||
+					(chat.username && recipient.chat.toLowerCase() === '@' + chat.username.toLowerCase()))
 		);
 	let answer: string;
 	let saved = false;

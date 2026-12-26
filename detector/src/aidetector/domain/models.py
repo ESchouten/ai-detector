@@ -1,16 +1,21 @@
 from __future__ import annotations
 
+from bisect import bisect_left
 from collections.abc import Callable, Mapping, Sequence
-from dataclasses import dataclass, replace
+from dataclasses import dataclass, field, replace
 from datetime import datetime
 from enum import StrEnum
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, Literal
 
 if TYPE_CHECKING:
     import numpy as np
     from numpy.typing import NDArray
 
-type CompressImage = Callable[[NDArray[np.uint8]], bytes]
+type Pixels = NDArray[np.uint8]
+"""A picture's borrowed read-only uint8 H×W×3 BGR pixels."""
+
+type CompressImage = Callable[[Pixels], Callable[[], bytes]]
+"""Starts to compress a picture; what it returns waits for the JPEG."""
 
 
 @dataclass(frozen=True)
@@ -24,6 +29,9 @@ class BoundingBox:
     label: str | None = None
     confidence: float | None = None
     track_id: int | None = None
+    # The object's outline from a segmentation model, as image-space points;
+    # only for classes whose pictures are kept to recognise individuals.
+    outline: tuple[tuple[int, int], ...] = ()
 
     @classmethod
     def enclosing(cls, boxes: Sequence[BoundingBox]) -> BoundingBox | None:
@@ -37,8 +45,39 @@ class BoundingBox:
         )
 
 
+Point = tuple[float, float]
+
 Area = Sequence[Sequence[float]]
 """Polygon corners as x, y fractions of a picture's width and height."""
+
+Place = tuple[float, float, float, float]
+"""A box as fractions of its picture's width and height, so that detectors
+that analyse the same camera at different sizes can compare theirs."""
+
+# How long before or after a moment a tracked object was seen about then.
+NEARBY = 1.0
+
+
+def place_at(places: Sequence[tuple[datetime, Place]], date: datetime) -> Place | None:
+    """Where a tracked object was at a moment, from where it was seen in time
+    order: on the way between where it was within `NEARBY` seconds before and
+    after, or where it was at the one of the two that is that near."""
+    index = bisect_left(places, date, key=lambda place: place[0])
+    near = [
+        place
+        for place in places[max(index - 1, 0) : index + 1]
+        if abs((place[0] - date).total_seconds()) <= NEARBY
+    ]
+    if len(near) < 2:
+        return near[0][1] if near else None
+    (earlier, start), (later, end) = near
+    share = (date - earlier) / (later - earlier)
+    return (
+        start[0] + (end[0] - start[0]) * share,
+        start[1] + (end[1] - start[1]) * share,
+        start[2] + (end[2] - start[2]) * share,
+        start[3] + (end[3] - start[3]) * share,
+    )
 
 
 def inside(area: Area, x: float, y: float) -> bool:
@@ -55,7 +94,7 @@ class Frame:
     """Source timestamp and borrowed read-only uint8 H×W×3 BGR pixels."""
 
     date: datetime
-    image: NDArray[np.uint8]
+    image: Pixels
 
 
 @dataclass(frozen=True)
@@ -63,16 +102,16 @@ class Observation:
     """A frame with class scores and display boxes; context may be unscored.
 
     Image pixels follow Frame's borrowed read-only uint8 H×W×3 BGR contract.
-    While held in an event window, non-best observations may store compressed
-    JPEG bytes in ``encoded_image`` (with ``image=None``).
+    While held in an event window, non-best observations may store in
+    ``encoded_image`` what gives their JPEG (with ``image=None``).
     Class scores are also borrowed read-only.
     """
 
     date: datetime
-    image: NDArray[np.uint8] | None
+    image: Pixels | None
     confidence: Mapping[str, float]
     boxes: tuple[BoundingBox, ...] = ()
-    encoded_image: bytes | None = None
+    encoded_image: Callable[[], bytes] | None = None
 
     @property
     def enclosing_box(self) -> BoundingBox | None:
@@ -82,15 +121,15 @@ class Observation:
     def score(self) -> float:
         return max(self.confidence.values(), default=0.0)
 
-    def with_encoded_image(self, encoded: bytes) -> Observation:
+    def with_encoded_image(self, encoded: Callable[[], bytes]) -> Observation:
         return replace(self, image=None, encoded_image=encoded)
 
 
 @dataclass(frozen=True)
 class DetectionEvent:
-    """A completed, nonempty sequence from one source, ordered by source time."""
+    """A completed, nonempty sequence from one camera, ordered by source time."""
 
-    source: str
+    camera: str
     observations: tuple[Observation, ...]
 
     @property
@@ -118,9 +157,66 @@ class ValidationStatus(StrEnum):
 
 
 @dataclass(frozen=True)
+class DinoRule:
+    """Identify the model and thresholds used when the event occurred.
+
+    `confidence` holds, per class the model judges for this detector, the
+    score from which a box counts as real. It is empty for a model that only
+    gives embeddings.
+    """
+
+    model_key: str | None
+    mode: Literal["observe", "filter"]
+    confidence: Mapping[str, float]
+    examples_min: int
+    similarity_min: float
+    margin_min: float
+
+
+@dataclass(frozen=True)
+class DinoSample:
+    """One box of a sampled observation, timed from the start of the event.
+
+    `scores` are the model's for the classes it judges, empty when it cannot
+    judge a box of this label. The similarities are to the camera's reviewed
+    recordings, absent when they were not compared.
+    """
+
+    offset_seconds: float
+    label: str
+    scores: Mapping[str, float] = field(default_factory=dict)
+    positive_similarity: float | None = None
+    negative_similarity: float | None = None
+
+
+@dataclass(frozen=True)
+class DinoReview:
+    """Independent advice, kept even when it did not decide delivery.
+
+    `source` says what the decision rests on: the camera's reviewed
+    recordings, or else the model's own class scores.
+    """
+
+    decision: Literal[
+        "likely_false", "likely_real", "uncertain", "learning", "unavailable"
+    ]
+    filtered: bool = False
+    source: Literal["model", "reviews"] | None = None
+    label: str | None = None
+    positives: int = 0
+    negatives: int = 0
+    frames: int = 0
+    positive_similarity: float | None = None
+    negative_similarity: float | None = None
+    rule: DinoRule | None = None
+    samples: tuple[DinoSample, ...] = ()
+
+
+@dataclass(frozen=True)
 class ValidationResult:
     status: ValidationStatus
     error: str | None = None
+    dino: DinoReview | None = None
 
     @property
     def validated(self) -> bool | None:
@@ -132,9 +228,70 @@ class ValidationResult:
 
 
 @dataclass(frozen=True)
+class Candidate:
+    """A named individual and how much a tracked object resembles it."""
+
+    name: str
+    score: float
+
+
+@dataclass(frozen=True)
+class Individual:
+    """One tracked object of an event, compared with the named individuals of
+    its kind.
+
+    Candidates are ordered best first and can be empty even with named
+    sightings. An explicit name takes priority; automatic recognition
+    requires positive similarity and a positive margin reaching the
+    installation's threshold. `sighting` names the saved pictures of this
+    track that a person can name. `places` are where it was during the event,
+    in time order.
+    """
+
+    track_id: int
+    kind: str
+    label: str
+    sighting: str
+    candidates: tuple[Candidate, ...] = ()
+    recognised: bool = False
+    places: tuple[tuple[datetime, Place], ...] = ()
+
+    @property
+    def name(self) -> str | None:
+        return self.candidates[0].name if self.recognised else None
+
+    @property
+    def names(self) -> tuple[str, ...]:
+        """Its name, or while it has none, the names it resembles, likeliest
+        first: a guess."""
+        names = tuple(candidate.name for candidate in self.candidates)
+        return names[:1] if self.recognised else names
+
+
+@dataclass(frozen=True)
+class Identification:
+    """The individuals of an event, or why they could not be recognised."""
+
+    individuals: tuple[Individual, ...] = ()
+    error: str | None = None
+
+
+@dataclass(frozen=True)
 class EventResult:
-    """An event and its verification outcome, independent of delivery."""
+    """An event of a detector and its verification outcome, independent of
+    delivery.
+
+    `kind` is the kind of individual the detector is about, and
+    `identification` is None when no individuals were looked for.
+    """
 
     event: DetectionEvent
     validation: ValidationResult
     id: str
+    detector: str
+    kind: str | None = None
+    identification: Identification | None = None
+
+    @property
+    def individuals(self) -> tuple[Individual, ...]:
+        return () if self.identification is None else self.identification.individuals

@@ -1,23 +1,20 @@
 <script lang="ts">
-	import { onMount } from 'svelte';
-	import { badgeHue } from '$lib/badge-colors';
-	import { axisTicks, watchedTime, type WatchState } from '$lib/camera-history';
-	import FilterChips from '$lib/components/filter-chips.svelte';
-	import { categoryName, detectionKey, type Detection } from '$lib/detections';
-	import { percent, timeOfDay, weekday } from '$lib/format';
-	import { getCameraHistory } from '$lib/remote/camera.remote';
-	import { getRecordingPresets } from '$lib/remote/detections.remote';
-	import RecordingViewer from '$lib/components/recording-viewer.svelte';
+	import { badgeHue } from '#lib/badge-colors.ts';
+	import { axisTicks, watchedTime, type WatchState } from '#lib/camera-history.ts';
+	import FilterChips from '#lib/components/filter-chips.svelte';
+	import { categoryOf, detectionKey, type Detection } from '#lib/detections.ts';
+	import { percent, timeOfDay, weekday } from '#lib/format.ts';
+	import { keepFresh } from '#lib/hooks/keep-fresh.ts';
+	import { getCameraHistory } from '#lib/remote/camera.remote.ts';
+	import { getCategories } from '#lib/remote/detections.remote.ts';
+	import RecordingViewer from '#lib/components/recording-viewer.svelte';
 
 	// When each camera was really watched, with what it recorded on the same line: a gap in the
 	// green is time nothing would have been noticed.
 	let hours = $state<1 | 24 | 168>(24);
-	const colorSeeds = await getRecordingPresets();
+	const categories = await getCategories();
 	const history = $derived(await getCameraHistory(hours));
-	onMount(() => {
-		const timer = setInterval(() => void getCameraHistory(hours).refresh(), 60000);
-		return () => clearInterval(timer);
-	});
+	keepFresh(60, () => [getCameraHistory(hours)]);
 
 	const from = $derived(Date.parse(history.from));
 	const span = $derived(Date.parse(history.to) - from);
@@ -25,13 +22,18 @@
 	const rows = $derived([
 		...history.cameras,
 		...(history.others.length
-			? [{ id: '', label: 'Other recordings', stretches: [], detections: history.others }]
+			? [{ id: '', name: 'Other recordings', stretches: [], detections: history.others }]
 			: [])
 	]);
 
 	// Reviews and deletions made in the viewer show at once; the next refresh confirms them.
 	let reviewed = $state<Record<string, Detection>>({});
 	let removed = $state<string[]>([]);
+	$effect(() => {
+		void history;
+		reviewed = {};
+		removed = [];
+	});
 	const shown = (detections: Detection[]) =>
 		detections
 			.filter((detection) => !removed.includes(detectionKey(detection)))
@@ -81,30 +83,22 @@
 			]}
 			onChange={(value) => (hours = value === '1' ? 1 : value === '168' ? 168 : 24)}
 		/>
-		{#if history.recorded}
-			<ul class="flex flex-wrap gap-x-4 gap-y-1 text-xs text-muted-foreground">
-				{#each Object.values(states) as state (state.label)}
-					<li class="flex items-center gap-1.5">
-						<span class={['size-3 rounded-sm', state.class]} aria-hidden="true"></span>{state.label}
-					</li>
-				{/each}
-			</ul>
-		{/if}
+		<ul class="flex flex-wrap gap-x-4 gap-y-1 text-xs text-muted-foreground">
+			{#each Object.values(states) as state (state.label)}
+				<li class="flex items-center gap-1.5">
+					<span class={['size-3 rounded-sm', state.class]} aria-hidden="true"></span>{state.label}
+				</li>
+			{/each}
+		</ul>
 	</div>
-	{#if !history.recorded}
-		<p class="text-sm text-muted-foreground">
-			This installation runs its detector separately, so it does not know when cameras were watched.
-			Recordings are shown.
-		</p>
-	{/if}
 
 	<ul class="flex flex-col gap-4">
 		{#each rows as row (row.id)}
-			{@const watched = watchedTime(row.stretches)}
+			{const watched = $derived(watchedTime(row.stretches))}
 			<li class="grid gap-x-4 gap-y-1.5 md:grid-cols-[11rem_minmax(0,1fr)] md:items-center">
 				<div class="flex min-w-0 items-baseline justify-between gap-3 md:flex-col md:gap-0">
-					<p class="min-w-0 truncate text-sm font-semibold">{row.label}</p>
-					{#if history.recorded && row.id}
+					<p class="min-w-0 truncate text-sm font-semibold">{row.name}</p>
+					{#if row.id}
 						<p class="shrink-0 text-xs text-muted-foreground">
 							{watched ? `Watched ${duration(watched)}` : 'Not watched'}
 						</p>
@@ -126,14 +120,17 @@
 						></div>
 					{/each}
 					{#each shown(row.detections) as detection (detectionKey(detection))}
-						{@const label = `${moment(detection.start)} · ${categoryName(detection.type)} · ${percent(detection.confidence)}`}
+						{const category = $derived(categoryOf(categories, detection.type))}
+						{const label = $derived(
+							`${moment(detection.start)} · ${category.name} · ${percent(detection.confidence)}`
+						)}
 						<button
 							type="button"
 							class={[
 								'absolute inset-y-1.5 min-w-1.5 rounded-sm bg-category-foreground ring-1 ring-background outline-none hover:inset-y-0.5 focus-visible:ring-[3px] focus-visible:ring-ring/70',
 								detection.stage === 'rejected' && 'opacity-40'
 							]}
-							style={`left: ${place(detection.start)}%; width: ${(detection.duration * 100000) / span}%; --badge-hue: ${badgeHue(colorSeeds[detection.type] ?? detection.type)}`}
+							style={`left: ${place(detection.start)}%; width: ${(detection.duration * 100000) / span}%; --badge-hue: ${badgeHue(category.seed)}`}
 							title={label}
 							aria-label={`Play recording: ${label}`}
 							onclick={() => (selected = detectionKey(detection))}
@@ -158,7 +155,7 @@
 <RecordingViewer
 	{entries}
 	bind:selected
-	{colorSeeds}
+	{categories}
 	onReview={(entry) => (reviewed[detectionKey(entry)] = entry)}
 	onRemove={(entry) => removed.push(detectionKey(entry))}
 />

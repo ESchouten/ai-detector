@@ -4,25 +4,22 @@ import { mkdir, readdir, rm, stat } from 'node:fs/promises';
 import path from 'node:path';
 import { promisify } from 'node:util';
 import type { CameraConnectionResult } from '../../cameras.ts';
+import { UserError } from '../../user-error.ts';
 import { getCameraInputArgs } from '../ffmpeg.ts';
-import {
-	CameraConnectionError,
-	cameraSoftwareMissing,
-	cameraStorageFailure,
-	connectionFailure
-} from './connection.ts';
+import { cameraSoftwareMissing, cameraStorageFailure, connectionFailure } from './connection.ts';
 import { serialQueue } from '../serial.ts';
 import { webLog } from '../web-log.ts';
 
 const execute = promisify(execFile);
 const LIFETIME_MS = 15 * 60 * 1000;
-const MAX_CHECKS = 16;
+const PICTURE = 'picture.jpg';
 type Check = { source: string; checkedAt: number; directory: string };
 
-async function recordCameraTest(
+/** Saves a picture two seconds into the stream, by when it shows what the camera sees. */
+async function takePicture(
 	source: string,
 	executable: string,
-	directory: string,
+	picture: string,
 	signal?: AbortSignal
 ): Promise<void> {
 	try {
@@ -38,41 +35,16 @@ async function recordCameraTest(
 				'-map',
 				'0:v:0',
 				'-an',
+				'-vf',
+				'fps=12,scale=640:-2',
 				// A live stream may start between keyframes. Count decoded frames, not input time.
 				'-frames:v',
 				'24',
-				'-vf',
-				'fps=12,scale=640:-2',
-				'-c:v',
-				'libx264',
-				'-preset',
-				'ultrafast',
-				'-pix_fmt',
-				'yuv420p',
-				'-movflags',
-				'+faststart',
-				'-fs',
-				'10485760',
-				path.join(directory, 'recording.mp4')
+				'-update',
+				'1',
+				picture
 			],
 			{ timeout: 25000, killSignal: 'SIGKILL', maxBuffer: 64 * 1024, windowsHide: true, signal }
-		);
-		// Decode the recorded result too: a successful camera connection alone is not enough.
-		await execute(
-			executable,
-			[
-				'-hide_banner',
-				'-loglevel',
-				'error',
-				'-nostdin',
-				'-y',
-				'-i',
-				path.join(directory, 'recording.mp4'),
-				'-frames:v',
-				'1',
-				path.join(directory, 'picture.jpg')
-			],
-			{ timeout: 5000, killSignal: 'SIGKILL', maxBuffer: 64 * 1024, windowsHide: true, signal }
 		);
 	} catch (cause) {
 		signal?.throwIfAborted();
@@ -83,7 +55,7 @@ async function recordCameraTest(
 		);
 		if (failure.code === 'ENOENT') throw cameraSoftwareMissing();
 		if (failure.killed)
-			throw new CameraConnectionError(
+			throw new UserError(
 				'The camera check took too long. Try again or choose another camera channel.'
 			);
 		// execFile's message includes the command and credentials. Only actual diagnostics classify the failure.
@@ -91,7 +63,7 @@ async function recordCameraTest(
 	}
 }
 
-/** Short-lived setup recordings, isolated from real detections and addressed without credentials. */
+/** Short-lived pictures of cameras that are being added, addressed without credentials. */
 export class CameraChecks {
 	private readonly checks = new Map<string, Check>();
 	private readonly enqueue = serialQueue();
@@ -102,12 +74,9 @@ export class CameraChecks {
 		this.now = now;
 	}
 
-	/** Checks run one at a time; setup connects several cameras at once, so the others wait. */
-	check(source: string, executable: string, signal?: AbortSignal): Promise<CameraConnectionResult> {
-		return this.enqueue(() => this.record(source, executable, signal));
-	}
-
-	private async record(
+	/** Checks may run beside each other, as setup connects two cameras at a time; what they remove
+	 * from the folder waits its turn, so none looks at what another is taking away. */
+	async check(
 		source: string,
 		executable: string,
 		signal?: AbortSignal
@@ -115,14 +84,14 @@ export class CameraChecks {
 		const id = randomUUID();
 		const directory = path.join(this.directory, id);
 		try {
-			await this.prune();
+			await this.enqueue(() => this.prune());
 			await mkdir(directory, { recursive: true, mode: 0o700 });
-			await recordCameraTest(source, executable, directory, signal);
+			await takePicture(source, executable, path.join(directory, PICTURE), signal);
 			this.checks.set(id, { source, checkedAt: this.now(), directory });
-			return { source, checkId: id, previewUrl: `/camera-checks/${id}/picture.jpg` };
+			return { source, checkId: id, previewUrl: `/camera-checks/${id}/${PICTURE}` };
 		} catch (cause) {
 			try {
-				await rm(directory, { recursive: true, force: true });
+				await this.enqueue(() => rm(directory, { recursive: true, force: true }));
 			} catch (cleanupError) {
 				webLog.warn('Could not remove an incomplete camera check', cleanupError);
 			}
@@ -130,31 +99,31 @@ export class CameraChecks {
 		}
 	}
 
-	assert(id: string | undefined, source: string): string {
+	/** Refuses to save an address that has not just shown a picture. */
+	assert(id: string | undefined, source: string): void {
 		const check = id ? this.checks.get(id) : undefined;
 		if (!check || check.source !== source || this.now() - check.checkedAt >= LIFETIME_MS)
-			throw new CameraConnectionError(
+			throw new UserError(
 				'Check the camera picture again before saving. The previous check has expired or the camera address changed.'
 			);
-		return new Date(check.checkedAt).toISOString();
 	}
 
-	file(id: string, resource: 'picture.jpg' | 'recording.mp4'): string | null {
+	picture(id: string): string | null {
 		const check = this.checks.get(id);
 		if (!check || this.now() - check.checkedAt >= LIFETIME_MS) return null;
-		return path.join(check.directory, resource);
+		return path.join(check.directory, PICTURE);
 	}
 
 	private async prune(): Promise<void> {
 		await mkdir(this.directory, { recursive: true, mode: 0o700 });
 		const cutoff = this.now() - LIFETIME_MS;
 		for (const [id, check] of this.checks) {
-			if (check.checkedAt <= cutoff || this.checks.size >= MAX_CHECKS) {
+			if (check.checkedAt <= cutoff) {
 				await rm(check.directory, { recursive: true, force: true });
 				this.checks.delete(id);
 			}
 		}
-		// Also clean expired recordings left by an earlier application session.
+		// Also clean expired pictures left by an earlier application session.
 		for (const entry of await readdir(this.directory, { withFileTypes: true })) {
 			if (
 				!entry.isDirectory() ||

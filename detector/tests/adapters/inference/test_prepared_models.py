@@ -1,222 +1,164 @@
-from pathlib import Path
+import os
+from threading import Event
 
-import onnx
 import pytest
 
-from aidetector.adapters.inference import prepared_models
-from aidetector.adapters.inference.onnx import InferenceOptions
-from aidetector.adapters.inference.prepared_models import prepare_core_ml, prepare_onnx
-from aidetector.configuration import OnnxConfig, YoloConfig
-from tests.support.onnx_model import write_detection_model
+from aidetector.adapters.inference.prepared_models import PreparedModels, content_key
+
+
+class Workshop:
+    """Makes models, and remembers which."""
+
+    def __init__(self, folder):
+        self.folder = folder
+        self.made = []
+        self.reports = []
+        self.reported = Event()
+        self.stop = Event()
+
+    def models(self):
+        """As every start of monitoring opens them."""
+
+        def report(event):
+            self.reports.append((event.kind, list(self.made)))
+            self.reported.set()
+
+        return PreparedModels(self.folder, report, self.stop)
+
+    def make(self, name, error=None):
+        def made(folder):
+            self.made.append(name)
+            (folder / "model").write_text(name)
+            if error is not None:
+                raise error
+
+        return made
 
 
 @pytest.fixture
-def prepared_checkpoint(tmp_path, monkeypatch):
-    source = tmp_path / "input.pt"
-    source.write_bytes(b"checkpoint-one")
-    calls = []
-
-    class Model:
-        def __init__(self, checkpoint, task):
-            self.path = Path(checkpoint)
-            assert self.path.read_bytes().startswith(b"checkpoint-")
-
-        def export(self, **arguments):
-            calls.append(arguments)
-            if arguments["format"] == "coreml":
-                # A Core ML package is a directory.
-                output = self.path.with_suffix(".mlpackage")
-                output.mkdir()
-                (output / "Manifest.json").write_bytes(b"{}")
-                return str(output)
-            output = self.path.with_suffix(".onnx")
-            write_detection_model(output)
-            return str(output)
-
-    monkeypatch.setattr("aidetector.adapters.inference.prepared_models.YOLO", Model)
-    return source, calls
+def workshop(tmp_path):
+    return Workshop(tmp_path / "prepared")
 
 
-def test_identical_checkpoint_reuses_prepared_model_without_export_or_source_mutation(
-    tmp_path, prepared_checkpoint
+def test_a_needed_model_is_made_once_and_only_published_complete(workshop):
+    models = workshop.models()
+    with pytest.raises(RuntimeError, match="broken"):
+        models.needed("a", workshop.make("a", RuntimeError("broken")))
+    assert list(workshop.folder.iterdir()) == []
+    for _ in range(2):
+        folder = models.needed("a", workshop.make("a"))
+        assert (folder / "model").read_text() == "a"
+    assert workshop.made == ["a", "a"]
+
+
+def test_faster_models_are_made_one_by_one_after_the_start_and_used_from_the_next(
+    workshop,
 ):
-    source, calls = prepared_checkpoint
-    original = source.read_bytes()
-    config = YoloConfig(model=str(source), imgsz=64)
-    progress = []
-    first = prepare_onnx(
-        config, OnnxConfig(), 1, InferenceOptions(), tmp_path / "cache", progress.append
-    )
-    assert len(progress) == 1
-    assert "Preparing the model" in progress[0].message
-    progress.clear()
-    second = prepare_onnx(
-        config, OnnxConfig(), 1, InferenceOptions(), tmp_path / "cache", progress.append
-    )
-    assert progress == []
-    assert first == second
-    assert len(calls) == 1
-    assert first.is_file()
-    assert source.read_bytes() == original
-    assert not source.with_suffix(".onnx").exists()
-    assert not list((tmp_path / "cache").glob("preparing-*"))
-    assert not first.with_suffix(".pt").exists()
+    models = workshop.models()
+    # Two detectors that share a model ask for the same one.
+    for name in ("a", "b", "a"):
+        assert models.faster(name, workshop.make(name)) is None
+    assert workshop.made == []
+    models.start()
+    assert workshop.reported.wait(10)
+    models.close()
+    assert workshop.reports == [("models_ready", ["a", "b"])]
+
+    models = workshop.models()
+    for name in ("a", "b"):
+        folder = models.faster(name, workshop.make(name))
+        assert (folder / "model").read_text() == name
+    models.start()
+    models.close()
+    assert len(workshop.made) == 2
+    assert len(workshop.reports) == 1
 
 
-def test_conversion_passes_the_onnx_format_and_settings_to_the_sdk(
-    tmp_path, prepared_checkpoint
-):
-    source, calls = prepared_checkpoint
-    prepare_onnx(
-        YoloConfig(model=str(source), imgsz=128),
-        OnnxConfig(opset=19),
-        2,
-        InferenceOptions(half=True),
-        tmp_path / "cache",
-    )
-    assert calls == [
-        {
-            "format": "onnx",
-            "batch": 2,
-            "dynamic": True,
-            "quantize": 16,
-            "imgsz": 128,
-            "simplify": True,
-            "opset": 19,
-            "nms": False,
-        }
-    ]
+def test_a_faster_model_can_be_made_before_monitoring_starts(workshop):
+    models = workshop.models()
+    assert models.faster("a", workshop.make("a"), now=True).is_dir()
+    failing = workshop.make("b", OSError("disk full"))
+    assert models.faster("b", failing, now=True) is None
+    models.start()
+    models.close()
+    assert workshop.made == ["a", "b"]
+    assert workshop.reports == []
 
 
-def test_stock_download_failure_is_reported_and_not_misclassified_as_ready(
-    tmp_path, monkeypatch
-):
-    def unavailable(_model):
-        raise ConnectionError("Offline")
+@pytest.mark.parametrize("other_works", [True, False])
+def test_a_model_that_fails_is_tried_again_after_a_day(workshop, caplog, other_works):
+    failing = workshop.make("a", TimeoutError("took too long"))
+    other = workshop.make("b", None if other_works else RuntimeError("broken"))
+    models = workshop.models()
+    models.faster("a", failing)
+    models.faster("b", other)
+    models.start()
+    if other_works:
+        assert workshop.reported.wait(10)
+    models.close()
+    assert workshop.reports == ([("models_ready", ["a", "b"])] if other_works else [])
 
-    monkeypatch.setattr(
-        "aidetector.adapters.inference.prepared_models.attempt_download_asset",
-        unavailable,
-    )
-    progress = []
-    with pytest.raises(ConnectionError):
-        prepare_onnx(
-            YoloConfig(model="yolo11n.pt"),
-            OnnxConfig(),
-            1,
-            InferenceOptions(),
-            tmp_path / "cache",
-            progress.append,
-        )
-    assert [event.kind for event in progress] == ["preparing", "preparation_failed"]
-    assert "internet" in progress[-1].message
-    assert not (tmp_path / "cache").exists()
+    models = workshop.models()
+    assert models.faster("a", failing, now=True) is None
+    assert workshop.made == ["a", "b"]
+    assert "failed less than a day ago: took too long" in caplog.text
+    os.utime(workshop.folder / "a.failed", (0, 0))
+    assert models.faster("a", workshop.make("a"), now=True).is_dir()
+    assert not (workshop.folder / "a.failed").exists()
 
 
-@pytest.mark.parametrize(
-    "change", ["weights", "size", "batch", "precision", "opset", "task", "sdk"]
-)
-def test_changed_model_or_conversion_contract_never_reuses_an_incompatible_export(
-    tmp_path, prepared_checkpoint, monkeypatch, change
-):
-    source, calls = prepared_checkpoint
-    config = YoloConfig(model=str(source), imgsz=64)
-    onnx = OnnxConfig()
-    options = InferenceOptions()
-    cache = tmp_path / "cache"
-    first = prepare_onnx(config, onnx, 1, options, cache)
-    batch = 1
-    if change == "weights":
-        source.write_bytes(b"checkpoint-two")
-    elif change == "size":
-        config = config.model_copy(update={"imgsz": 128})
-    elif change == "batch":
-        batch = 2
-    elif change == "precision":
-        options = InferenceOptions(half=True)
-    elif change == "opset":
-        onnx = OnnxConfig(opset=19)
-    elif change == "task":
-        config = config.model_copy(update={"task": "segment"})
-    else:
-        monkeypatch.setattr(
-            "aidetector.adapters.inference.prepared_models.ultralytics.__version__",
-            "future-version",
-        )
-    second = prepare_onnx(config, onnx, batch, options, cache)
-    assert first != second
-    assert first.is_file() and second.is_file()
-    assert len(calls) == 2
+def test_an_attempt_that_ends_the_process_counts_as_failed(workshop):
+    class Ended(BaseException):
+        pass
+
+    with pytest.raises(Ended):
+        workshop.models().faster("a", workshop.make("a", Ended()), now=True)
+    assert workshop.models().faster("a", workshop.make("a"), now=True) is None
 
 
-def test_interrupted_export_is_not_published_and_can_be_retried(
-    tmp_path, prepared_checkpoint, monkeypatch
-):
-    source, calls = prepared_checkpoint
-    export = prepared_models.YOLO.export
+def test_a_cancelled_attempt_is_repeated_at_the_next_start(workshop):
+    started = Event()
 
-    def fail(self, **arguments):
-        self.path.with_suffix(".onnx").write_bytes(b"partial")
-        raise OSError("Disk write interrupted")
+    def make(folder):
+        started.set()
+        workshop.stop.wait(10)
+        raise KeyboardInterrupt
 
-    monkeypatch.setattr(prepared_models.YOLO, "export", fail)
-    cache = tmp_path / "cache"
-    config = YoloConfig(model=str(source))
-    with pytest.raises(OSError, match="interrupted"):
-        prepare_onnx(config, OnnxConfig(), 1, InferenceOptions(), cache)
-    assert list(cache.iterdir()) == []
-    monkeypatch.setattr(prepared_models.YOLO, "export", export)
-    assert prepare_onnx(config, OnnxConfig(), 1, InferenceOptions(), cache).is_file()
-    assert len(calls) == 1
+    models = workshop.models()
+    models.faster("a", make)
+    models.faster("b", workshop.make("b"))
+    models.start()
+    assert started.wait(10)
+    models.close()
+    assert list(workshop.folder.iterdir()) == []
+    assert workshop.made == workshop.reports == []
+    assert workshop.models().faster("a", workshop.make("a"), now=True).is_dir()
 
 
-@pytest.mark.parametrize("half", [False, True])
-def test_export_with_missing_input_is_rejected_without_publishing_cache(
-    tmp_path, prepared_checkpoint, monkeypatch, half
-):
-    source, _ = prepared_checkpoint
-    export = prepared_models.YOLO.export
-
-    def broken_export(self, **arguments):
-        output = export(self, **arguments)
-        graph = onnx.load(output)
-        graph.graph.node.append(
-            onnx.helper.make_node("Identity", ["missing_input"], ["broken_output"])
-        )
-        onnx.save(graph, output)
-        return output
-
-    monkeypatch.setattr(prepared_models.YOLO, "export", broken_export)
-    cache = tmp_path / "cache"
-    with pytest.raises((onnx.checker.ValidationError, RuntimeError)):
-        prepare_onnx(
-            YoloConfig(model=str(source)),
-            OnnxConfig(),
-            1,
-            InferenceOptions(half=half),
-            cache,
-        )
-    assert list(cache.iterdir()) == []
+def test_a_model_that_does_not_open_waits_a_day_and_is_made_again(workshop, caplog):
+    models = workshop.models()
+    folder = models.faster("a", workshop.make("a"), now=True)
+    models.reject(folder, "made for another driver")
+    assert "made for another driver" in caplog.text
+    assert models.faster("a", workshop.make("a"), now=True) is None
+    os.utime(workshop.folder / "a.failed", (0, 0))
+    assert models.faster("a", workshop.make("again"), now=True) == folder
+    assert (folder / "model").read_text() == "again"
 
 
-def test_core_ml_package_is_reused_and_kept_apart_from_onnx_and_other_converters(
-    tmp_path, prepared_checkpoint, monkeypatch
-):
-    source, calls = prepared_checkpoint
-    monkeypatch.setattr(prepared_models, "version", lambda _name: "9.0")
-    config = YoloConfig(model=str(source), imgsz=64)
-    cache = tmp_path / "cache"
-    first = prepare_core_ml(config, cache)
-    assert prepare_core_ml(config, cache) == first
-    assert first.name == "model.mlpackage"
-    assert (first / "Manifest.json").is_file()
-    assert not first.with_suffix(".pt").exists()
-    assert calls == [
-        {"format": "coreml", "batch": 1, "quantize": 16, "imgsz": 64, "nms": False}
-    ]
-    assert prepare_onnx(config, OnnxConfig(), 1, InferenceOptions(), cache).parent != (
-        first.parent
-    )
-    monkeypatch.setattr(prepared_models, "version", lambda _name: "9.1")
-    assert prepare_core_ml(config, cache) != first
-    assert len(calls) == 3
+def test_another_version_of_the_application_tries_a_failed_model_at_once(workshop):
+    failing = workshop.make("a", RuntimeError("no memory\nleft"))
+    for version, tries in ("0.0.1", 1), ("0.0.1", 1), ("0.0.2", 2), ("0.0.2", 2):
+        models = PreparedModels(workshop.folder, version=version)
+        assert models.faster("a", failing, now=True) is None
+        assert len(workshop.made) == tries
+
+
+def test_a_key_names_the_contents_and_what_the_model_is_made_with(tmp_path):
+    source = tmp_path / "model.pt"
+    source.write_bytes(b"one")
+    first = content_key({"size": 640, "gpu": "a"}, source)
+    assert content_key({"gpu": "a", "size": 640}, source) == first
+    assert content_key({"gpu": "b", "size": 640}, source) != first
+    source.write_bytes(b"two")
+    assert content_key({"size": 640, "gpu": "a"}, source) != first

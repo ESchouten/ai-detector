@@ -1,18 +1,19 @@
+import { strFromU8, unzipSync } from 'fflate';
+import { calendarDay } from '../format.ts';
+import { UserError } from '../user-error.ts';
 import type { ConfigurationStore } from './configuration/store.ts';
+import { fromVersion10, isVersion10 } from './configuration/version-1-0.ts';
 import { zipDownload } from './zip-download.ts';
 
 export async function backupSettings(
 	configuration: ConfigurationStore,
 	request: Request
 ): Promise<Response> {
-	// Read both documents through the settings queue, so a save cannot split the snapshot.
-	const { config, app } = await configuration.read();
-	delete app.devices;
+	const config = await configuration.read();
 	return zipDownload(
-		`AI-Detector-settings-${new Date().toISOString().slice(0, 10)}.zip`,
+		`AI-Detector-settings-${calendarDay(new Date())}.zip`,
 		[
 			{ name: 'config.json', content: JSON.stringify(config, null, 2) + '\n' },
-			{ name: 'app.json', content: JSON.stringify(app, null, 2) + '\n' },
 			{
 				name: 'README.txt',
 				content: `AI Detector settings backup
@@ -20,18 +21,30 @@ export async function backupSettings(
 Includes cameras, detectors and alert settings, including saved passwords and
 tokens. Keep this ZIP private.
 
-To restore into a new installation, extract the ZIP, open Settings, choose
-Use existing setup and select the extracted folder. Review the imported setup
-before starting monitoring. Existing setups are never overwritten by import.
+To restore it, choose Restore a backup in Settings, or in the first step of
+setting up a new installation.
 
-Recordings, downloaded models, local video sources, custom preset files,
-computer startup preferences and connected-device access are not included.
-Keep any local model or video files referenced by config.json alongside this
-backup, at their original relative paths, or update those paths before
-importing on another computer.
+Recordings, models, own presets and connected devices are not included.
 `
 			}
 		],
 		request
 	);
+}
+
+/**
+ * The settings in a backup, still to be checked. Version 1.0 kept them in two files, and some
+ * browsers unpack what they download, so config.json by itself is a backup too.
+ */
+export function settingsInBackup(backup: Uint8Array): unknown {
+	let config: unknown, app: unknown;
+	try {
+		const zipped = strFromU8(backup.subarray(0, 2)) === 'PK';
+		const files = zipped ? unzipSync(backup) : { 'config.json': backup };
+		config = JSON.parse(strFromU8(files['config.json']));
+		if ('app.json' in files) app = JSON.parse(strFromU8(files['app.json']));
+	} catch (cause) {
+		throw new UserError('This file is not a settings backup of AI Detector.', { cause });
+	}
+	return isVersion10({ config, app }) ? fromVersion10({ config, app }) : config;
 }

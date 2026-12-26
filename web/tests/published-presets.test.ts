@@ -1,10 +1,20 @@
 import assert from 'node:assert/strict';
+import { createHash } from 'node:crypto';
+import { mkdir, readdir, readFile, writeFile } from 'node:fs/promises';
+import path from 'node:path';
 import { test, type TestContext } from 'node:test';
+import { presetFromFile } from '../src/lib/server/configuration/preset-files.ts';
 import {
-	modelAvailable,
+	detectorModels,
+	downloadModels,
+	identityModels,
+	modelFolder,
+	modelsAvailable,
 	publishedPresets,
 	withPublished
 } from '../src/lib/server/configuration/published-presets.ts';
+import { cowIndividuals, detectorOn, readerRules } from './support/configuration.ts';
+import { temporaryDirectory } from './support/files.ts';
 
 const folder = 'https://presets.example.test/folder';
 const signal = () => AbortSignal.timeout(5000);
@@ -35,7 +45,7 @@ test('published presets come from a folder listing, without what this version ca
 		},
 		[`${folder}/later.json`]: { yolo: { model: 'next.pt', an_option_of_tomorrow: true } }
 	});
-	const presets = await publishedPresets(folder, signal());
+	const presets = await publishedPresets(folder, presetFromFile, signal());
 	assert.deepEqual(
 		presets.map(({ id, name, detector }) => ({ id, name, model: detector.yolo?.model })),
 		[
@@ -46,7 +56,7 @@ test('published presets come from a folder listing, without what this version ca
 			}
 		]
 	);
-	assert.deepEqual(presets[0].detector.detection.source, []);
+	assert.deepEqual(presets[0].detector.cameras, {});
 	assert.deepEqual(
 		asked.map(({ url }) => url),
 		[folder, `${folder}/cow-catcher.json`, `${folder}/later.json`]
@@ -55,15 +65,15 @@ test('published presets come from a folder listing, without what this version ca
 
 test('a folder that cannot be read is an error, so that nothing is changed on a guess', async (t) => {
 	publish(t, { [`${folder}/empty`]: { message: 'API rate limit exceeded' } });
-	await assert.rejects(publishedPresets(folder, signal()), /answered 404/);
-	await assert.rejects(publishedPresets(`${folder}/empty`, signal()));
+	await assert.rejects(publishedPresets(folder, presetFromFile, signal()), /answered 404/);
+	await assert.rejects(publishedPresets(`${folder}/empty`, presetFromFile, signal()));
 });
 
 test('a published preset replaces the bundled one of the same name, and the others stay', () => {
 	const preset = (id: string, model: string) => ({
 		id,
 		name: id,
-		detector: { detection: { source: [] }, yolo: { model } }
+		detector: detectorOn([], { yolo: { model } })
 	});
 	assert.deepEqual(
 		withPublished(
@@ -78,19 +88,66 @@ test('a published preset replaces the bundled one of the same name, and the othe
 	);
 });
 
-test('a model counts as available only when its address answers; a bare name is not checked', async (t) => {
+test('models count as available only when every address answers; a bare name is not checked', async (t) => {
 	const model = 'https://models.example.test/cowcatcherV18.pt';
+	const directory = await temporaryDirectory(t, 'detector-models-');
 	const asked = publish(t, { [model]: new Response('weights') });
-	const detector = (name: string) => ({ detection: { source: [] }, yolo: { model: name } });
-	assert.equal(await modelAvailable(detector(model), signal()), true);
+	const available = (...models: string[]) => modelsAvailable(models, signal(), directory);
+	assert.equal(await available(model), true);
 	assert.equal(asked[0].headers.Range, 'bytes=0-0');
-	assert.equal(
-		await modelAvailable(detector('https://models.example.test/gone.pt'), signal()),
-		false
-	);
+	assert.equal(await available(model, 'https://models.example.test/gone.pt'), false);
 	t.mock.method(globalThis, 'fetch', async () => {
 		throw new TypeError('fetch failed');
 	});
-	assert.equal(await modelAvailable(detector(model), signal()), false);
-	assert.equal(await modelAvailable(detector('yolo11n.pt'), signal()), true);
+	assert.equal(await available(model), false);
+	assert.equal(await available('yolo11n.pt'), true);
+});
+
+test('an identity preset names its own models, those of its readers and those of its detector', () => {
+	const base = cowIndividuals({
+		model: 'herd.onnx',
+		readers: { 'ear-tag': { finder: 'words.pt', reader: 'reader.onnx', ...readerRules } }
+	});
+	const individuals = { ...base, pictures: { ...base.pictures, model: 'likeness.onnx' } };
+	const detector = detectorOn([], { yolo: { model: 'seg.pt' }, dino: { model: 'dino.pt' } });
+	assert.deepEqual(identityModels({ individuals, detector }), [
+		'herd.onnx',
+		'likeness.onnx',
+		'words.pt',
+		'reader.onnx',
+		'seg.pt',
+		'dino.pt'
+	]);
+	assert.deepEqual(detectorModels(detector), ['seg.pt', 'dino.pt']);
+});
+
+test('cached URL models count as available offline without network probes', async (t) => {
+	const directory = await temporaryDirectory(t, 'detector-cached-models-');
+	const model = 'https://models.example.test/herd.onnx';
+	const key = createHash('sha256').update(model).digest('hex').slice(0, 16);
+	await mkdir(path.join(directory, 'models', key), { recursive: true });
+	await writeFile(path.join(directory, 'models', key, 'herd.onnx'), 'weights');
+	const asked = publish(t, {});
+	assert.equal(await modelsAvailable([model], signal(), directory), true);
+	assert.equal(asked.length, 0);
+});
+
+test('new models are downloaded once to where the detector looks, and nothing stays of half of one', async (t) => {
+	const directory = await temporaryDirectory(t, 'detector-new-models-');
+	const model = 'https://models.example.test/herd.onnx';
+	const broken = 'https://models.example.test/broken.onnx';
+	const half = new ReadableStream({
+		start: (body) => body.enqueue(new TextEncoder().encode('half')),
+		pull: (body) => body.error(new TypeError('terminated'))
+	});
+	const asked = publish(t, { [model]: new Response('weights'), [broken]: new Response(half) });
+	const download = (...models: string[]) => downloadModels(models, signal(), directory);
+	const kept = (model: string) => path.join(directory, 'models', modelFolder(model));
+	assert.equal(await download('yolo11n.pt', model), true);
+	assert.equal(await readFile(path.join(kept(model), 'herd.onnx'), 'utf8'), 'weights');
+	assert.equal(await download(model), true);
+	assert.equal(asked.length, 1);
+	assert.equal(await download(model, broken), false);
+	assert.deepEqual(await readdir(kept(broken)), []);
+	assert.equal(await download('https://models.example.test/gone.onnx'), false);
 });

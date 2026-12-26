@@ -42,11 +42,11 @@ module.exports = {
 			name: 'shared-models-stay-independent',
 			severity: 'error',
 			from: {
-				path: '^src/lib/((schema|runtime|detections|live-preview|locales)\\.ts$|generated/)'
+				path: '^src/lib/((schema|runtime|detections|individuals|live-boxes|locales)\\.ts$|generated/)'
 			},
 			to: {
 				pathNot:
-					'^src/lib/((schema|runtime|detections|live-preview|locales)\\.ts$|generated/)|(?:^|/)node_modules/valibot/'
+					'^src/lib/((schema|runtime|detections|individuals|live-boxes|locales)\\.ts$|generated/)|(?:^|/)node_modules/valibot/'
 			}
 		},
 		{
@@ -55,7 +55,7 @@ module.exports = {
 			from: {},
 			to: {
 				couldNotResolve: true,
-				path: '^(src/|\\$lib/|\\.\\.?/)',
+				path: '^(src/|#lib/|\\.\\.?/)',
 				// SvelteKit generates each route's ./$types during check/build.
 				pathNot: '\\$types$'
 			}
@@ -64,7 +64,6 @@ module.exports = {
 	options: {
 		doNotFollow: { path: 'node_modules' },
 		tsConfig: { fileName: 'tsconfig.json' },
-		webpackConfig: { fileName: 'tools/dependency-resolution.mjs' },
 		tsPreCompilationDeps: true,
 		exclude: { path: '\\.svelte-kit/' },
 		enhancedResolveOptions: {

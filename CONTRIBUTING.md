@@ -21,17 +21,14 @@ flowchart TB
         App[("app.json")]
         Detector["Python detector"]
         Archive[("detections/<br/>Metadata, pictures and video")]
-        Live[("live/<br/>Latest analysed boxes")]
 
-        Web -->|saves settings| Config
-        Web <-->|names, recipients, connections| App
+        Web <-->|settings| Config
+        Web <-->|notes about this computer| App
         Config -->|read at start| Detector
         Detector -->|recordings| Archive
-        Detector -->|boxes| Live
         Archive -->|recordings and reviews| Web
-        Live -->|boxes over live pictures| Web
-        Web -.->|starts and stops| Detector
-        Detector -.->|status records| Web
+        Web -.->|starts and stops, who is where| Detector
+        Detector -.->|status, live pictures and boxes| Web
     end
 
     User <-->|HTTP| Web
@@ -43,14 +40,12 @@ flowchart TB
     Web <-->|pairing, review buttons| Telegram
     Web -->|test alarm, outage notices| Ntfy["ntfy"]
     Web -->|newer presets, daily| GitHub["Presets on GitHub"]
+    Farm["Outside system, such as Agrigate"] -->|who is where| Web
 ```
 
-The dotted arrows are the managed process: the web application starts the detector and reads the status records it prints. The detector offers no HTTP API; the settings files, `detections/`, `live/` and those records are the contract between the two. Model downloads and health checks are left out. Update the diagram when a process boundary or one of these exchanges changes.
+The dotted arrows are the managed process: the web application starts the detector, and the two talk over its [output and input](detector/ARCHITECTURE.md#the-connection-with-the-application). The detector offers no HTTP API; `config.json`, the folders `detections/` and `individuals/` and those messages are the contract between the two. Model downloads and health checks are left out. Update the diagram when a process boundary or one of these exchanges changes.
 
-| Installation | Who starts and stops the detector? | Applying settings |
-| --- | --- | --- |
-| Complete application download, or the container image | The web application, through `ManagedDetector` | The running detector is restarted when settings are saved. |
-| The web server and the detector started separately, as in development | Whoever started the detector | The detector must be restarted after a configuration change. |
+The web application starts and stops the detector, through `ManagedDetector`, and restarts it when settings that it uses are saved. The detector also [runs by itself](detector/README.md#run-it) on a `config.json` written by hand.
 
 ## Local setup
 
@@ -63,13 +58,13 @@ pnpm --dir web install --frozen-lockfile
 
 Then run the checks in the table at the top for the part you changed. Native Windows tray tests and the .NET SDK commands are described in the distribution guide. Tests use temporary files and generated media; they do not need farm cameras or notification credentials.
 
-Run the web app with a disposable data folder while developing setup or configuration changes:
+Run the web app with a disposable data folder. It starts the detector you installed above:
 
 ```sh
 AIDETECTOR_DATA_DIR=/tmp/ai-detector-development pnpm --dir web dev
 ```
 
-Without a configured detector executable the web app is a frontend for separately managed detection. To exercise managed startup, set `AIDETECTOR_EXECUTABLE` to a built detector. Never use real notification destinations in automated tests.
+Never use real notification destinations in automated tests.
 
 To build a complete desktop preview with the same stages used in CI, follow the [single-command build](distribution/README.md#local-builds-and-tests).
 
@@ -82,6 +77,7 @@ To build a complete desktop preview with the same stages used in CI, follow the 
 | `config/` | Generated shared schemas, bundled presets and configuration guidance |
 | `distribution/` | Build stages, native launchers, installers, toolchain pins and packaging tests |
 | `ruff.toml` | Shared Python formatting, import and complexity rules |
+| `AGENTS.md`, `evals/` | What coding agents must know to work here, and the [small tasks](evals/README.md) that test it |
 | `.github/` | CI orchestration using those same build stages and quality tools |
 | `.vscode/` | Editor settings and recommended extensions |
 
@@ -95,22 +91,21 @@ Major versions are not proposed. List them with `pnpm --dir web outdated` and `u
 
 | Package | Stays at | Until |
 | --- | --- | --- |
-| ONNX Runtime GPU in the `nvidia-cuda12` extra | 1.20, the last release that runs on CUDA 12.6 | PyTorch stops building for CUDA 12.6 and that extra goes |
 | TensorRT on Windows with NVIDIA | The version pinned in `detector/pyproject.toml` | Someone checks a newer one on an NVIDIA computer |
 | NumPy | 2.3, the last that coremltools 9 converts models with on a Mac; other platforms keep the same version | coremltools converts with NumPy 2.4 |
-| `@sveltejs/kit`, `@sveltejs/adapter-node`, `devalue` | SvelteKit 2 | `@jesterkit/exe-sveltekit`, which builds the desktop executable, supports SvelteKit 3 |
-| `typescript` | 6 | `svelte-check` and `typescript-eslint` accept 7 |
-| `@types/node`, `@types/bun` | Node 24 and the Bun version in `distribution/toolchain.json` | Those runtimes move |
-| `@tanstack/table-core`, `sveltekit-superforms`, `layerchart` | What the components in `web/src/lib/components/ui` are written for | shadcn-svelte publishes them for the newer versions |
+| Ultralytics | 8.4.243, the last with the tracker names were measured with | A newer tracker keeps cows apart as well in a full barn |
+| OpenCV | 5.0, which enlarges pictures more exactly than 5.1 on ARM processors | Names on a recorded barn are as good with a newer one |
+| `typescript` | 6 | `typescript-eslint` accepts 7 |
+| `@types/node`, `@types/bun` | Node 26 and the Bun version in `distribution/toolchain.json` | Those runtimes move |
 | Container base images in the `Dockerfile` | Their pinned digests | Someone qualifies a newer one, as the comments there say |
 
-An update of Ultralytics deserves a comparison of detections before and after on recorded pictures: a release can change which head of a model it runs by default, how a prepared backend is reused or how models are downloaded, without any test failing.
+An update of Ultralytics deserves a comparison of detections and tracks before and after on recorded pictures: a release can change how its tracker follows, which head of a model it runs by default, how a prepared backend is reused or how models are downloaded, without any test failing.
 
 ## Changing a feature
 
 Follow one request through the relevant feature before adding files: the [web architecture](web/ARCHITECTURE.md) and the [detector reading path](detector/README.md#working-on-it) show the route. Keep new behavior with its existing owner; create a module when it isolates a real responsibility, not to match a diagram.
 
-The Python-generated schemas in `config/` are shared contracts. After changing Python configuration or archive metadata, regenerate them as the [configuration guide](config/README.md#who-owns-which-file) describes, and check both applications.
+The Python-generated schemas in `config/` are shared contracts. After changing Python configuration or the contract with the web application, regenerate them as the [configuration guide](config/README.md#who-owns-which-file) describes, and check both applications.
 
 Keep `web/src/lib/components/ui` as published by shadcn-svelte, including components the app does not use yet, and change the look outside that folder: with classes at the call site, or as [appearance and the shadcn components](web/ARCHITECTURE.md#appearance-and-the-shadcn-components) describes. ESLint skips the folder; formatting and Svelte checks still cover it, so an update may need its newer dependencies installed before `pnpm check` passes.
 

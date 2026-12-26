@@ -22,6 +22,7 @@ jobs:
     outputs:
       version: ${{ steps.release.outputs.version }}
       name: ${{ steps.release.outputs.name }}
+      reference: ${{ steps.release.outputs.reference }}
       build_version: ${{ steps.release.outputs.build_version }}
       tag: ${{ steps.release.outputs.tag }}
       channel: ${{ steps.release.outputs.channel }}
@@ -31,7 +32,7 @@ jobs:
       release_url: ${{ steps.release.outputs.release_url }}
       branch_tags: ${{ steps.branches.outputs.tags }}
     steps:
-      - uses: actions/checkout@v6
+      - uses: actions/checkout@v7
       - name: Choose version and update channel
         id: release
         run: python distribution/release_config.py
@@ -82,21 +83,21 @@ jobs:
         shell: bash
     env: &release-environment
       APP_VERSION: ${{ needs.configuration.outputs.version }}
+      REFERENCE: ${{ needs.configuration.outputs.reference }}
       APP_BUILD_VERSION: ${{ needs.configuration.outputs.build_version }}
       UPDATE_CHANNEL: ${{ needs.configuration.outputs.channel }}
       CHANNELS_URL: ${{ needs.configuration.outputs.channels_url }}
       UPDATE_FEED: ${{ needs.configuration.outputs.feed_url }}
       RELEASE_URL: ${{ needs.configuration.outputs.release_url }}
       SPARKLE_PUBLIC_KEY: ${{ vars.SPARKLE_PUBLIC_KEY }}
-      LITELLM_LOCAL_MODEL_COST_MAP: 'true'
       YOLO_AUTOINSTALL: 'false'
       ULTRALYTICS_SKIP_REQUIREMENTS_CHECKS: '1'
     steps: &native-steps
-      - uses: actions/checkout@v6
+      - uses: actions/checkout@v7
       - uses: ./.github/actions/setup-distribution
-      - uses: ./.github/actions/build-launcher
-        with:
-          version: ${{ env.APP_VERSION }}
+      - name: Compile native launcher
+        if: runner.os != 'Linux'
+        run: python distribution/build.py launcher --version "$APP_VERSION" --output "$RUNNER_TEMP"
       - name: Look for a detector already frozen from these sources
         # Freezing takes most of this job and depends only on the files hashed here.
         # A build that froze and tested them leaves a marker with this name.
@@ -115,7 +116,7 @@ jobs:
         id: earlier
         if: steps.detector.outputs.run-id != ''
         continue-on-error: true
-        uses: actions/download-artifact@v7
+        uses: actions/download-artifact@v8
         with:
           name: native-build-${{ env.PLATFORM }}
           run-id: ${{ steps.detector.outputs.run-id }}
@@ -130,19 +131,19 @@ jobs:
           runner_temp=$(cd "$RUNNER_TEMP" && pwd)
           tar -xf "$runner_temp/earlier-build/native-build.tar" 'detector/dist/${{ env.DETECTOR_FOLDER }}'
           rm -rf "$runner_temp/earlier-build"
-          python distribution/build.py stamp-detector 'detector/dist/${{ env.DETECTOR_FOLDER }}' --ref "$GITHUB_REF_NAME"
+          python distribution/build.py stamp-detector 'detector/dist/${{ env.DETECTOR_FOLDER }}' --ref "$REFERENCE"
           executable="detector/dist/${{ env.DETECTOR_FOLDER }}/aidetector${{ env.EXE_SUFFIX }}"
           if [ '${{ runner.os }}' = macOS ]; then executable="detector/dist/${{ env.DETECTOR_FOLDER }}/Contents/MacOS/aidetector"; fi
           # The detector must start and report this build, or it is frozen again below.
           reported=$("$executable" --version)
           echo "$reported"
-          [[ "$reported" == *"$GITHUB_REF_NAME"* ]]
+          [[ "$reported" == *"$REFERENCE"* ]]
           echo "reused=true" >> "$GITHUB_OUTPUT"
       - name: Build detector
         if: steps.reuse.outputs.reused != 'true'
         run: |
           mkdir -p .reports
-          python distribution/build.py detector --ref "$GITHUB_REF_NAME" 2>&1 | tee .reports/detector-build.log
+          python distribution/build.py detector --ref "$REFERENCE" 2>&1 | tee .reports/detector-build.log
       - name: Smoke test packaged detector
         if: steps.reuse.outputs.reused != 'true'
         working-directory: detector
@@ -157,16 +158,14 @@ jobs:
       - name: Build web executable
         run: |
           mkdir -p .reports
-          python distribution/build.py web --version "$APP_VERSION" --ref "$GITHUB_REF_NAME" --channel "$UPDATE_CHANNEL" --skip-dependencies 2>&1 | tee .reports/web-build.log
+          python distribution/build.py web --version "$APP_VERSION" --ref "$REFERENCE" --channel "$UPDATE_CHANNEL" --skip-dependencies 2>&1 | tee .reports/web-build.log
       - name: Archive binaries for packaging and testing
         # Tar preserves executable permissions and macOS framework symlinks.
         run: |
           export COPYFILE_DISABLE=1
           # Git Bash tar needs a POSIX path, not RUNNER_TEMP's Windows drive path.
           runner_temp=$(cd "$RUNNER_TEMP" && pwd)
-          ffmpeg=$(cd web && node -p 'require("ffmpeg-static")')
-          cp "$ffmpeg" "ffmpeg${{ env.EXE_SUFFIX }}"
-          tar -cf native-build.tar 'detector/dist/${{ env.DETECTOR_FOLDER }}' "web/dist/ai-detector-web${{ env.EXE_SUFFIX }}" "ffmpeg${{ env.EXE_SUFFIX }}"
+          tar -cf native-build.tar 'detector/dist/${{ env.DETECTOR_FOLDER }}' "web/dist/ai-detector-web${{ env.EXE_SUFFIX }}"
           if [ '${{ runner.os }}' = macOS ]; then
             tar -rf native-build.tar -C "$runner_temp" mac-launcher sparkle/bin sparkle/Sparkle.framework sparkle/LICENSE
           fi
@@ -239,10 +238,10 @@ jobs:
         shell: bash
     env: *release-environment
     steps: &desktop-test-steps
-      - uses: actions/checkout@v6
+      - uses: actions/checkout@v7
       - uses: ./.github/actions/setup-distribution
       - name: Download this build's binaries
-        uses: actions/download-artifact@v7
+        uses: actions/download-artifact@v8
         with:
           name: native-build-${{ env.PLATFORM }}
       - name: Unpack the compiled web application and launcher build
@@ -296,7 +295,7 @@ jobs:
         shell: bash
     env: *release-environment
     steps:
-      - uses: actions/checkout@v6
+      - uses: actions/checkout@v7
       - uses: ./.github/actions/package-application
         with:
           signing-key: ${{ secrets.SPARKLE_PRIVATE_KEY }}
@@ -309,7 +308,7 @@ jobs:
     defaults: {run: {shell: bash}}
     env: *release-environment
     steps:
-      - uses: actions/checkout@v6
+      - uses: actions/checkout@v7
       - uses: ./.github/actions/package-application
         with:
           signing-key: ${{ secrets.SPARKLE_PRIVATE_KEY }}
@@ -322,7 +321,7 @@ jobs:
     defaults: {run: {shell: bash}}
     env: *release-environment
     steps:
-      - uses: actions/checkout@v6
+      - uses: actions/checkout@v7
       - uses: ./.github/actions/package-application
 
   nvidia-checks:
@@ -332,7 +331,7 @@ jobs:
     timeout-minutes: 40
     defaults: {run: {shell: bash}}
     steps:
-      - uses: actions/checkout@v6
+      - uses: actions/checkout@v7
       - uses: ./.github/actions/setup-distribution
       - name: Stage the shipped NVIDIA bootstrap
         run: python distribution/nvidia_runtime.py "$RUNNER_TEMP/nvidia-runtime" --ref "$GITHUB_REF_NAME"
@@ -363,13 +362,13 @@ jobs:
       contents: write
     steps:
       - name: Download installers
-        uses: actions/download-artifact@v7
+        uses: actions/download-artifact@v8
         with:
           pattern: AI-Detector-*
           path: downloads
           merge-multiple: true
       - name: Download updater files
-        uses: actions/download-artifact@v7
+        uses: actions/download-artifact@v8
         with:
           pattern: update-files-*
           path: downloads
@@ -398,7 +397,7 @@ jobs:
           gpg --batch --import <<< "$APT_SIGNING_KEY"
           apt-ftparchive packages . > Packages
           apt-ftparchive release . | gpg --batch --clearsign > InRelease
-      - uses: softprops/action-gh-release@v2
+      - uses: softprops/action-gh-release@v3
         with:
           token: ${{ secrets.RELEASE_TOKEN || github.token }}
           tag_name: ${{ needs.configuration.outputs.tag }}
@@ -460,11 +459,11 @@ jobs:
             arch: arm64
             runner: ubuntu-24.04-arm
     steps:
-      - uses: actions/checkout@v6
+      - uses: actions/checkout@v7
       - uses: ./.github/actions/setup-container
       - name: Image tags and labels
         id: meta
-        uses: docker/metadata-action@v5
+        uses: docker/metadata-action@v6
         with: &image-metadata
           images: ${{ env.IMAGE }}
           flavor: latest=${{ needs.configuration.outputs.channel == 'stable' }}
@@ -476,15 +475,17 @@ jobs:
             ${{ needs.configuration.outputs.branch_tags }}
       - name: Build and push by digest
         id: build
-        uses: docker/build-push-action@v6
+        uses: docker/build-push-action@v7
         with:
           context: .
           platforms: ${{ matrix.platform }}
           labels: ${{ steps.meta.outputs.labels }}
-          build-args: REF_NAME=${{ github.ref_name }}
+          build-args: REF_NAME=${{ needs.configuration.outputs.reference }}
           outputs: type=image,name=${{ env.IMAGE }},push-by-digest=true,name-canonical=true,push=true
-          cache-from: type=registry,ref=${{ env.IMAGE }}:cache-${{ matrix.arch }}
-          cache-to: type=registry,ref=${{ env.IMAGE }}:cache-${{ matrix.arch }},mode=max
+          # Official releases keep their own. In one cache each channel replaces the layers of the
+          # other, and everyone downloads gigabytes again at the next update.
+          cache-from: type=registry,ref=${{ env.IMAGE }}:cache-${{ matrix.arch }}${{ needs.configuration.outputs.channel == 'stable' && '-stable' || '' }}
+          cache-to: type=registry,ref=${{ env.IMAGE }}:cache-${{ matrix.arch }}${{ needs.configuration.outputs.channel == 'stable' && '-stable' || '' }},mode=max
       - name: Check the container serves setup, has working FFmpeg and can run its detector
         timeout-minutes: 5
         env:
@@ -511,8 +512,8 @@ jobs:
     permissions: *image-permissions
     env: *image-environment
     steps:
-      - uses: actions/checkout@v6
-      - uses: actions/download-artifact@v7
+      - uses: actions/checkout@v7
+      - uses: actions/download-artifact@v8
         with:
           path: ${{ runner.temp }}/digests
           pattern: digests-*
@@ -520,7 +521,7 @@ jobs:
       - uses: ./.github/actions/setup-container
       - name: Image tags and labels
         id: meta
-        uses: docker/metadata-action@v5
+        uses: docker/metadata-action@v6
         with: *image-metadata
       - name: Publish tested manifest
         working-directory: ${{ runner.temp }}/digests

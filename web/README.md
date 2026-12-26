@@ -4,13 +4,13 @@ The interface of AI Detector: setup, cameras, detectors, recordings and settings
 
 ## Using the application
 
-There are three main pages, **Recordings**, **Cameras** and **Detectors**; everything else is under **Settings**. The monitoring state is always visible and opens a status page.
+There are four main pages, **Recordings**, **Cameras**, **Detectors** and **Identities**; everything else is under **Settings**. The monitoring state is always visible and opens a status page.
 
 ### Monitoring
 
 - A camera counts as monitored only when fresh pictures are being analysed by every detector assigned to it. A started program is not proof.
 - Closing the browser leaves monitoring running. **Pause monitoring** also keeps it paused at the next launch.
-- **Camera offline** under **Settings → Alerts** appears once a phone alarm is connected, and is off by default. When enabled, a camera that has not been watched for five minutes is reported to the phone alarm of the detectors that watch it, as a normal notification without the alarm sound, and reported again once it has been watched for a minute. Time in which the computer slept or AI Detector was not running counts, and is reported when the cameras are back. Pausing monitoring is not reported. A notice that cannot be sent is tried again every minute for a day. Switching the setting off cancels queued notices. This needs the complete application, which starts the detector itself.
+- **Camera offline** under **Settings → Alerts** appears once a phone alarm is connected, and is off by default. When enabled, a camera that has not been watched for five minutes is reported to the phone alarm of the detectors that watch it, as a normal notification without the alarm sound, and reported again once it has been watched for a minute. Time in which the computer slept or AI Detector was not running counts, and is reported when the cameras are back. Pausing monitoring is not reported. A notice that cannot be sent is tried again every minute for a day. Switching the setting off cancels queued notices.
 - **Heartbeat** on the status page is an address the detector calls while it runs, so a service such as Healthchecks.io can warn you when the computer stops. It is the only warning that works while the computer is off or has no internet.
 - A detector that stops is started again by itself. From the fifth failure in a row until a detector has started properly, every page shows that monitoring has stopped, and Recordings, Cameras, Detectors, the status page and setup say why; for a stop without a known cause they also say what to do. The attempts continue meanwhile.
 - Alert and AI check failures stay visible in the status until a later attempt succeeds.
@@ -19,7 +19,7 @@ There are three main pages, **Recordings**, **Cameras** and **Detectors**; every
 
 Camera pictures show the latest detection boxes over live video; the boxes can lag behind moving objects. Only pictures on screen run; hidden ones are released. A camera shows its first picture at its next keyframe, which can take a few seconds; after that the picture stays ready for twenty seconds.
 
-**History** on the same page shows, per camera, when it was really watched over the last hour, day or week, with every recording as a mark on the same line; a mark opens the recording. A gap is time in which nothing would have been noticed, and it says why: the camera was offline, monitoring was paused, or AI Detector was not running. History is kept for thirty days, and a gap is known to within about ten seconds. With a separately managed detector only the recordings are shown.
+**History** on the same page shows, per camera, when it was really watched over the last hour, day or week, with every recording as a mark on the same line; a mark opens the recording. A gap is time in which nothing would have been noticed, and it says why: the camera was offline, monitoring was paused, or AI Detector was not running. History is kept for thirty days, and a gap is known to within about ten seconds.
 
 A camera whose network address changes, as happens when the router hands out addresses by itself, is found again. After two minutes without pictures the application searches the network, and once it finds the camera at exactly one other address it watches it there. With **Camera offline** switched on, the phone alarm reports the new address. A fixed address in the router (a DHCP reservation) avoids the interruption.
 
@@ -40,20 +40,22 @@ A detector watches the whole picture of each of its cameras. **Whole picture** o
 - Selecting a recording opens a viewer; the arrow keys step through recordings.
 - The thumbs record your own verdict. Pressing your choice again removes it and restores the AI check's result.
 - The chips filter by category and by result; pressing a chosen chip clears it.
+- Select **False alarm** to see whether DINOv2 or the VLM rejected a recording. The card and viewer keep that information alongside any manual confirmation. A manual correction to a real event moves the recording out of this filter.
 - The bin in the viewer deletes that recording from the computer, after asking once.
-- **Export** downloads a ZIP of the current filter, optionally between two dates, laid out as `detections/<category>/<stage>/<timestamp>/` with images, clips and `metadata.json`. In that file `review` is the person's decision and `validated` the AI check's. **Only the original photos** leaves out videos and pictures with boxes, for a small ZIP to share with the people who train the model. A confirmed event is not a checked bounding box: annotate the original images before training a model with them.
+- **Export** downloads a ZIP of the current filter, optionally between two dates, laid out as `detections/<category>/<stage>/<timestamp>/` with images, clips and `metadata.json`. In that file `review` is the person's decision, `validated` the AI check's and `dino.filtered` whether the local check stopped the alert. **Only the original photos** leaves out videos and pictures with boxes, for a small ZIP to share with the people who train the model. A confirmed event is not a checked bounding box: annotate the original images before training a model with them.
 
 ### Telegram alerts
 
-**Connect Telegram** opens inside the detector editor. Paste a BotFather token once, choose **My phone**, **A group** or **A channel**, and confirm the test alert in that chat. Recipients belong to detectors, so one bot can send different detectors' alerts to different chats.
+**Connect Telegram** is in setup, in the detector editor and under **Settings → Alerts**. Paste a BotFather token once, choose **My phone**, **A group** or **A channel**, and confirm the test alert in that chat. Recipients belong to detectors, so one bot can send different detectors' alerts to different chats.
 
 - Alerts carry 👍 and 👎 buttons that save a review; the thumb you press stays coloured on that alert. The application must be running for this, and the bot must be used by this installation only.
+- The first recipient gets the alerts of every detector. Which detectors alert a recipient can be changed under **Settings → Alerts**, and is asked when you connect another one.
 - **Quiet hours** on a recipient make alerts between two times of day arrive without sound, for example at night. They still arrive.
 - **Enter chat ID manually** is for a bot that another application also reads. Setup never removes another application's webhook.
 
 ### Phone alarm
 
-**Connect ntfy** under **Settings → Alerts**, or in the detector editor, makes a detection ring your phone loudly, also at night, with a picture of what the detector saw. It uses the free ntfy app and needs no account: install ntfy, subscribe to the name the application shows, confirm the test alarm and choose the detectors that ring it. It works beside Telegram alerts or without them.
+**Connect ntfy**, in the same places, makes a detection ring your phone loudly, also at night, with a picture of what the detector saw. It uses the free ntfy app and needs no account: install ntfy, subscribe to the name the application shows, confirm the test alarm and choose the detectors that ring it. It works beside Telegram alerts or without them.
 
 - There is one alarm per installation. Every phone subscribed to its name rings, so keep the name to yourself.
 - On Android the alarm can ring through Do Not Disturb and keep ringing until you look; the steps are shown while connecting. An iPhone shows the alarm but stays silent in silent mode.
@@ -64,7 +66,7 @@ A detector watches the whole picture of each of its cameras. **Whole picture** o
 
 An **AI check** connection lets a vision language model confirm or reject each event. Under **Settings → AI check**, connect Google Gemini with a key from AI Studio; other providers are set under **Advanced → AI connections**.
 
-A connection is saved once and used by any number of detectors, each with its own question. Turning the AI check off for a detector keeps its question and clears its keys. A connection in use cannot be removed.
+A connection is saved once and used by any number of detectors, each with its own question. Turning the AI check off for a detector keeps its question. A connection in use cannot be removed.
 
 ### Other devices
 
@@ -76,18 +78,10 @@ Android makes a web page an app only over HTTPS. Over plain HTTP nothing is offe
 
 Plain HTTP is not encrypted: use a trusted network, or an HTTPS reverse proxy with `ORIGIN` set.
 
-### Bring an existing installation into setup
-
-Before adding a camera, choose **Use existing setup**, close the old application, select its folder containing `config.json`, review the counts and import. Importing starts nothing and sends nothing, never replaces an existing setup, and resumes if it is interrupted. It works only on the computer the application runs on.
-
-Import fills in missing or empty names and treats empty optional settings in the old `app.json` as unset, with a note before copying. Optional lists may be empty, and a setup may have no detectors; an existing detector still needs at least one camera source. Old paired devices and camera verification are not imported. Camera sources, detector rules and alert credentials still have to be valid. Invalid app metadata is reported with its file and field instead of a raw validator message. The original settings files stay unchanged.
-
-The import copies settings, `detections/`, local `presets/` and referenced local model and video files, and leaves the old files as they were. **Keep recordings in their current folder** links to the old archive instead: keep that drive available, because new recordings, reviews and deletions then happen there.
-
 ### Backup, recovery and storage
 
-- **Settings → Back up** downloads `config.json` and `app.json`. It contains camera passwords and alert tokens, and no recordings, models, own presets or paired devices. Restore it with **Use existing setup** in a new installation.
-- When a settings file cannot be read, every page names the damaged file and offers **Recover settings**: the last valid settings are restored and the damaged files are kept beside them with an `.invalid` suffix.
+- **Settings → Back up** downloads the settings as a ZIP. It contains camera passwords and alert tokens, and no recordings, models, own presets or paired devices. **Restore a backup**, beside it and in the first step of setup, puts those settings in the place of the present ones, also from a backup of version 1.0.
+- When the settings cannot be read, every page says why and offers **Recover settings**, which goes back to the last valid settings or restores a backup. The damaged file is kept beside them with an `.invalid` or `.replaced` suffix.
 - **Logs → Download diagnostics** bundles logs, system details and redacted settings, also when settings cannot be read. Review paths and camera addresses before sharing it.
 - **Settings → Storage** shows free space and removes recordings older than a date you choose. Nothing deletes recordings automatically.
 

@@ -1,20 +1,16 @@
-import { ConfigurationError } from '../../configuration.ts';
+import { UserError } from '../../user-error.ts';
 import { sanitizeTextForLogs } from '../logs.ts';
-
-export class CameraConnectionError extends ConfigurationError {}
 
 export function cameraAddress(value: string): URL {
 	try {
 		const address = new URL(value.includes('://') ? value : `http://${value}`);
 		if (!['http:', 'https:'].includes(address.protocol) || !address.hostname) throw new Error();
 		if (address.username || address.password)
-			throw new CameraConnectionError(
-				'Enter the camera username and password in their separate fields.'
-			);
+			throw new UserError('Enter the camera username and password in their separate fields.');
 		return address;
 	} catch (cause) {
-		if (cause instanceof CameraConnectionError) throw cause;
-		throw new CameraConnectionError('Enter the camera’s address, for example 192.168.1.50.');
+		if (cause instanceof UserError) throw cause;
+		throw new UserError('Enter the camera’s address, for example 192.168.1.50.');
 	}
 }
 
@@ -29,32 +25,30 @@ export function cameraStream(value: string, username = '', password = ''): strin
 		}
 		return source.toString();
 	} catch {
-		throw new CameraConnectionError(
-			'Enter a complete camera stream address starting with rtsp:// or http://.'
-		);
+		throw new UserError('Enter a complete camera stream address starting with rtsp:// or http://.');
 	}
 }
 
-export function connectionFailure(cause: unknown): CameraConnectionError {
+export function connectionFailure(cause: unknown): UserError {
 	const message = sanitizeTextForLogs(cause instanceof Error ? cause.message : String(cause));
 	if (/ENOSPC|No space left on device|Disk quota exceeded/i.test(message))
-		return new CameraConnectionError(
-			'There is not enough space to save the test recording. Free some space on this computer and try again.'
+		return new UserError(
+			'There is not enough space to save the camera picture. Free some space on this computer and try again.'
 		);
 	if (
 		/HTTP (?:401|403)\b|unauthori[sz]ed|notauthori[sz]ed|authentication failed|authorization failed/i.test(
 			message
 		)
 	)
-		return new CameraConnectionError(
+		return new UserError(
 			'The camera rejected the login. Check its username and password, then try again.'
 		);
 	if (
-		/ECONNREFUSED|ENOTFOUND|EHOSTUNREACH|ENETUNREACH|ETIMEDOUT|timed? ?out|timeout|connection refused/i.test(
+		/ECONNREFUSED|ENOTFOUND|EHOSTUNREACH|ENETUNREACH|ETIMEDOUT|timed? ?out|timeout|connection refused|No route to host|Host is down|Network is unreachable/i.test(
 			message
 		)
 	)
-		return new CameraConnectionError(
+		return new UserError(
 			'The camera did not respond. Check its power, network connection and address, then try again.'
 		);
 	if (
@@ -62,28 +56,28 @@ export function connectionFailure(cause: unknown): CameraConnectionError {
 			message
 		)
 	)
-		return new CameraConnectionError(
+		return new UserError(
 			'The camera did not provide a supported video stream. Try another channel or ask your camera installer for its stream address.'
 		);
-	return new CameraConnectionError(
+	return new UserError(
 		'Could not connect to this camera. Check that local camera access is enabled, or enter its stream URL manually.'
 	);
 }
 
-export function cameraStorageFailure(cause: unknown): CameraConnectionError | undefined {
+export function cameraStorageFailure(cause: unknown): UserError | undefined {
 	const code = (cause as NodeJS.ErrnoException).code;
 	// Matched by connectionFailure as the system's own wording, so it is not translated.
 	if (code === 'ENOSPC' || code === 'EDQUOT')
 		return connectionFailure(/* @wc-ignore */ 'No space left on device');
 	if (['EACCES', 'EPERM', 'ENOTDIR', 'EROFS'].includes(code ?? ''))
-		return new CameraConnectionError(
-			'The test recording could not be saved. Check that AI Detector’s data folder is writable, or repair the installation.'
+		return new UserError(
+			'The camera picture could not be saved. Check that AI Detector’s data folder is writable, or repair the installation.'
 		);
 	return undefined;
 }
 
-export function cameraSoftwareMissing(): CameraConnectionError {
-	return new CameraConnectionError(
+export function cameraSoftwareMissing(): UserError {
+	return new UserError(
 		'The camera software is missing. Repair or reinstall AI Detector and try again.'
 	);
 }

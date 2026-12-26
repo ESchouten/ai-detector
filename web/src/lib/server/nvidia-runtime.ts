@@ -1,14 +1,17 @@
 import { execFile } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { existsSync } from 'node:fs';
-import { mkdir, readFile } from 'node:fs/promises';
+import { mkdir, readdir, readFile, rm } from 'node:fs/promises';
 import path from 'node:path';
 import { promisify } from 'node:util';
 import type { Config } from '../schema.ts';
+import { UserError } from '../user-error.ts';
 import { readJson, writeJson } from './json-file.ts';
-import { SetupError } from './setup-error.ts';
+import { webLog } from './web-log.ts';
 
 const execute = promisify(execFile);
+/** The first driver branch that runs CUDA 13. */
+const OLDEST_DRIVER = 580;
 const NVIDIA_DRIVER_HELP = 'https://www.nvidia.com/drivers/';
 
 interface NvidiaDevice {
@@ -23,6 +26,8 @@ export interface DetectorCommand {
 	file: string;
 	args: string[];
 	env?: NodeJS.ProcessEnv;
+	/** Installs what only makes detection faster, while it runs. True when that is there from the next start. */
+	later?: () => Promise<boolean>;
 }
 
 interface Preparation {
@@ -39,7 +44,7 @@ export function needsNvidiaRuntime(config: Config, platform: string): boolean {
 	return (
 		platform === 'win32' &&
 		!config.onnx?.provider &&
-		config.detectors.some((detector) => detector.yolo != null)
+		Object.values(config.detectors).some(({ yolo }) => yolo != null)
 	);
 }
 
@@ -82,26 +87,19 @@ export async function discoverNvidia(signal: AbortSignal): Promise<NvidiaDevice 
 	}
 }
 
-/** CUDA 13 needs driver branch 580. CUDA 12.6 serves older drivers, but predates Blackwell. */
-function selectCuda(device: NvidiaDevice): 12 | 13 | undefined {
-	if (device.driver >= 580) return 13;
-	if (device.driver >= 560 && device.capability < 10) return 12;
-}
-
 /** uv owns downloads/installations; a completion marker is published only after a GPU check. */
 export async function prepareNvidiaRuntime(options: Preparation): Promise<DetectorCommand> {
 	const { bundleDirectory, dataDirectory, device, signal, run, report } = options;
-	const cuda = selectCuda(device);
-	if (!cuda) {
-		throw new SetupError(
+	if (device.driver < OLDEST_DRIVER) {
+		throw new UserError(
 			'Update the NVIDIA graphics driver, then try again to enable GPU acceleration.',
-			NVIDIA_DRIVER_HELP
+			{ helpUrl: NVIDIA_DRIVER_HELP }
 		);
 	}
 	const manifest = await readJson<{ python: string }>(path.join(bundleDirectory, 'runtime.json'));
 	if (!manifest)
-		throw new SetupError('The NVIDIA runtime files are missing. Reinstall AI Detector.');
-	const lock = path.join(bundleDirectory, `pylock.cuda${cuda}.toml`);
+		throw new UserError('The NVIDIA runtime files are missing. Reinstall AI Detector.');
+	const lock = path.join(bundleDirectory, 'pylock.cuda.toml');
 	const identity = createHash('sha256')
 		.update(manifest.python)
 		.update(await readFile(lock))
@@ -148,37 +146,94 @@ export async function prepareNvidiaRuntime(options: Preparation): Promise<Detect
 	}
 	signal.throwIfAborted();
 	report('Checking NVIDIA acceleration…');
-	const command = { file: python, args: ['-I', '-u', path.join(bundleDirectory, 'run.py')], env };
+	const command: DetectorCommand = {
+		file: python,
+		args: ['-I', '-u', path.join(bundleDirectory, 'run.py')],
+		env
+	};
 	await run(command.file, [...command.args, '--check-cuda'], 60000, env);
 	signal.throwIfAborted();
 	if (!prepared) await writeJson(ready, { python: manifest.python });
-	if (
-		device.capability >= 8 &&
-		(await prepareTensorRt(options, cuda, command, uv, directory, env))
-	) {
-		command.args.push('--prefer-tensorrt');
-	}
+	const finish = async () => {
+		const faster =
+			device.capability >= 8 && (await prepareTensorRt(options, command, uv, directory, env));
+		try {
+			await removeEarlier(options, uv, directory, env);
+		} catch (error) {
+			signal.throwIfAborted();
+			webLog.warn('Could not remove earlier NVIDIA packages', error);
+		}
+		return faster;
+	};
+	// Monitoring does not wait for a download of two gigabytes that it can do without.
+	if (device.capability >= 8 && !(await tensorRtInstalled(options, directory)))
+		return { ...command, later: finish };
+	if (await finish()) command.args.push('--prefer-tensorrt');
 	return command;
+}
+
+/** The name and version of each package in an environment, as its folder says: `torch-2.16.0.dist-info`. */
+async function packagesIn(environment: string): Promise<string[]> {
+	const folder = path.join(environment, /* @wc-ignore */ 'Lib', 'site-packages');
+	const names = existsSync(folder) ? await readdir(folder) : [];
+	return names.filter((name) => name.endsWith('.dist-info'));
+}
+
+/**
+ * Removes the environments of other versions of the application. uv's cache holds the same files
+ * by hard link, so what this version does not use goes there first; the rest stays for the next.
+ */
+async function removeEarlier(
+	{ run, report }: Preparation,
+	uv: string,
+	directory: string,
+	env: NodeJS.ProcessEnv
+): Promise<void> {
+	const parent = path.dirname(directory);
+	const used = await packagesIn(directory);
+	for (const name of await readdir(parent)) {
+		if (name === path.basename(directory)) continue;
+		report('Removing NVIDIA packages of an earlier version…');
+		const earlier = path.join(parent, name);
+		const replaced = (await packagesIn(earlier)).filter((item) => !used.includes(item));
+		if (replaced.length) {
+			const packages = replaced.map((item) => item.split('-')[0]);
+			await run(uv, ['cache', 'clean', '--no-config', ...packages], 300000, env);
+		}
+		await rm(earlier, { recursive: true, force: true });
+	}
+}
+
+/** What an installation of TensorRT is for: these packages on this card and driver. */
+async function tensorRtIdentity({ bundleDirectory, device }: Preparation): Promise<string> {
+	return createHash('sha256')
+		.update(device.driverVersion)
+		.update(device.uuid)
+		.update(await readFile(path.join(bundleDirectory, 'pylock.tensorrt.toml')))
+		.digest('hex');
+}
+
+async function tensorRtInstalled(options: Preparation, directory: string): Promise<boolean> {
+	const marker = await readJson<{ identity: string; ready: boolean }>(
+		path.join(directory, 'tensorrt.json')
+	);
+	return marker?.ready === true && marker.identity === (await tensorRtIdentity(options));
 }
 
 /** Optional optimization: an unavailable TensorRT installation never disables working CUDA. */
 async function prepareTensorRt(
-	{ bundleDirectory, device, signal, run, report }: Preparation,
-	cuda: 12 | 13,
+	options: Preparation,
 	command: DetectorCommand,
 	uv: string,
 	directory: string,
 	env: NodeJS.ProcessEnv
 ): Promise<boolean> {
-	const lock = path.join(bundleDirectory, `pylock.tensorrt-cuda${cuda}.toml`);
+	const { bundleDirectory, signal, run, report } = options;
+	const lock = path.join(bundleDirectory, 'pylock.tensorrt.toml');
 	const marker = path.join(directory, 'tensorrt.json');
 	let identity: string | undefined;
 	try {
-		identity = createHash('sha256')
-			.update(device.driverVersion)
-			.update(device.uuid)
-			.update(await readFile(lock))
-			.digest('hex');
+		identity = await tensorRtIdentity(options);
 		const previous = await readJson<{ identity: string; ready: boolean; retryAfter?: number }>(
 			marker
 		);
@@ -204,11 +259,11 @@ async function prepareTensorRt(
 					'--only-binary',
 					':all:',
 					'--no-binary',
-					`tensorrt-cu${cuda}`,
+					'tensorrt-cu13',
 					'-r',
 					lock
 				],
-				600000,
+				14400000,
 				{ ...env, NVIDIA_TENSORRT_DISABLE_INTERNAL_PIP: '1' }
 			);
 		}

@@ -4,13 +4,13 @@ import tempfile
 from datetime import timedelta
 from pathlib import Path
 
-from aidetector.adapters.exporters.archive_metadata import EventMetadata
+from aidetector.adapters.exporters.metadata import event_metadata
 from aidetector.adapters.media import MediaError
 from aidetector.adapters.media.event_media import EventMedia
-from aidetector.adapters.media.images import encode_jpeg
+from aidetector.adapters.media.images import encode_jpeg, observation_image
 from aidetector.application.ports import DeliveryError
-from aidetector.configuration import DiskConfig
-from aidetector.domain.models import EventResult, ValidationStatus
+from aidetector.configuration.detectors import DiskConfig
+from aidetector.domain.models import DetectionEvent, EventResult, ValidationStatus
 
 
 def _publish_event(pending: Path, destination: Path, result: EventResult) -> None:
@@ -19,7 +19,7 @@ def _publish_event(pending: Path, destination: Path, result: EventResult) -> Non
     while True:
         timestamp = event_time.isoformat(timespec="microseconds").replace(":", "-")
         target = destination / timestamp
-        metadata = EventMetadata.from_result(result, timestamp)
+        metadata = event_metadata(result, timestamp)
         (pending / "metadata.json").write_text(
             metadata.model_dump_json(), encoding="utf-8"
         )
@@ -31,6 +31,17 @@ def _publish_event(pending: Path, destination: Path, result: EventResult) -> Non
                 if error.errno not in (errno.EEXIST, errno.ENOTEMPTY):
                     raise
         event_time += timedelta(microseconds=1)
+
+
+def category(config: DiskConfig, event: DetectionEvent) -> str:
+    """The folder under detections/ that holds this event's archive."""
+    if config.directory is not None:
+        return config.directory
+    best = event.best
+    label = max(
+        best.confidence, key=best.confidence.__getitem__, default="unclassified"
+    )
+    return re.sub(r"[^\w .-]", "_", label).strip(" .") or "unclassified"
 
 
 class DiskExporter:
@@ -47,18 +58,11 @@ class DiskExporter:
 
     def _write_event(self, result: EventResult) -> None:
         event = result.event
-        best = event.best
-        if self.config.directory is not None:
-            category = self.config.directory
-        else:
-            label = max(
-                best.confidence, key=best.confidence.__getitem__, default="unclassified"
-            )
-            category = re.sub(r"[^\w .-]", "_", label).strip(" .") or "unclassified"
+        folder = self.root / category(self.config, event)
         status = result.validation.status
         stage = "unvalidated" if status is ValidationStatus.FAILED else status.value
-        destination = self.root / category / stage
-        staging = self.root / category / ".pending"
+        destination = folder / stage
+        staging = folder / ".pending"
         destination.mkdir(parents=True, exist_ok=True)
         staging.mkdir(parents=True, exist_ok=True)
 
@@ -70,21 +74,22 @@ class DiskExporter:
                         timespec="microseconds"
                     ).replace(":", "-")
                     content = (
-                        encode_jpeg(observation.image)
-                        if observation.image is not None
-                        else observation.encoded_image
+                        observation.encoded_image()
+                        if observation.encoded_image
+                        else encode_jpeg(observation_image(observation))
                     )
-                    if content is None:
-                        raise MediaError("Observation has no image data")
                     (pending / f"{timestamp}_{index}.jpg").write_bytes(content)
-            for kind, filename in (
-                ("annotated", "best.jpg"),
-                ("original", "clean.jpg"),
-            ):
-                (pending / filename).write_bytes(self.media.image(event, kind))
+            (pending / "best.jpg").write_bytes(
+                self.media.annotated(event, result.individuals)
+            )
+            (pending / "clean.jpg").write_bytes(self.media.original(event))
             (pending / "video.mp4").write_bytes(
                 self.media.video(
-                    event, width=1280, crf=28, padding=self.config.crop_padding
+                    event,
+                    width=1280,
+                    crf=28,
+                    padding=self.config.crop_padding,
+                    individuals=result.individuals,
                 )
             )
 

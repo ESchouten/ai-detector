@@ -1,5 +1,5 @@
 import type { CameraProfile, DiscoveredCamera, CameraConnectionResult } from './cameras.ts';
-import type { StreamMeta } from './schema.ts';
+import type { Camera } from './schema.ts';
 import { errorMessage } from './remote-calls.ts';
 
 export interface CameraLogin {
@@ -11,7 +11,7 @@ export interface CameraLogin {
 interface CameraConnection {
 	source: string;
 	profiles: CameraProfile[];
-	connection?: StreamMeta['connection'];
+	onvif?: Camera['onvif'];
 }
 
 /** A connection whose picture was checked. */

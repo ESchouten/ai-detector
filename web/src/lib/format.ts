@@ -83,8 +83,7 @@ export function clipLength(seconds: number): string {
 }
 
 /**
- * Megabytes below one gigabyte, where gigabytes would read as 0.0 GB. One decimal below 100,
- * so that the amount copied during an import is seen to move.
+ * Megabytes below one gigabyte, where gigabytes would read as 0.0 GB. One decimal below 100.
  */
 export function dataSize(bytes: number): string {
 	const small = bytes < 1024 ** 3;
@@ -96,6 +95,17 @@ export function dataSize(bytes: number): string {
 	}).format(value);
 	// The units are translated: French writes Mo and Go.
 	return small ? /* @wc-include */ `${amount} MB` : /* @wc-include */ `${amount} GB`;
+}
+
+/** 1,234, or 41 days with a unit that `Intl` knows. */
+export function amount(value: number, unit?: string): string {
+	const style = unit && { style: 'unit' as const, unit, unitDisplay: 'long' as const };
+	return new Intl.NumberFormat(language(), style || undefined).format(value);
+}
+
+/** 21 days ago, yesterday or today. */
+export function daysAgo(days: number): string {
+	return new Intl.RelativeTimeFormat(language(), { numeric: 'auto' }).format(-days, 'day');
 }
 
 export function percent(fraction: number): string {

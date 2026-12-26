@@ -3,36 +3,62 @@ import path from 'node:path';
 import { createInterface } from 'node:readline';
 import { setTimeout as delay } from 'node:timers/promises';
 import { plural } from '../format.ts';
+import type { Contract } from '../generated/contract.ts';
 import type { RuntimeStatus } from '../runtime.ts';
-import * as v from 'valibot';
 import { normalizeConfig } from '../configuration.ts';
-import { appSchema, type AppConfig, type LlmConnection } from '../schema.ts';
+import type { AiConnection, Config } from '../schema.ts';
+import { UserError } from '../user-error.ts';
 import { readJson } from './json-file.ts';
-import { monitoringEnabled, setMonitoringEnabled } from './installation-notes.ts';
+import { installationNotes, setMonitoringEnabled } from './installation-notes.ts';
 import { DetectorLog, sanitizeTextForLogs as redact } from './logs.ts';
 import type { DetectorCommand } from './nvidia-runtime.ts';
+import { checked } from './contract.ts';
 import { DetectorPreparation, type DetectorOptions } from './detector-preparation.ts';
-import { RuntimeProgress, STATUS_PREFIX } from './runtime-status.ts';
-import { SetupError } from './setup-error.ts';
+import { LiveView } from './live-view.ts';
+import { messageWords } from './message-words.ts';
+import { followProviders } from './providers/following.ts';
+import { RuntimeProgress } from './runtime-status.ts';
 import { serialQueue } from './serial.ts';
 
 const INITIAL_RESTART_DELAY_MS = 2000;
 const MAX_RESTART_DELAY_MS = 30000;
 const STABLE_RUN_MS = 10 * 60 * 1000;
 
+type Message = Contract['status' | 'cameras' | 'picture' | 'frame'];
+type Command = Contract['stop' | 'watch' | 'happened' | 'known' | 'words'];
+
+/** What the detector says in a line of its output; nothing when that is not a message. */
+function message(line: string): Message | undefined {
+	try {
+		const value = JSON.parse(line) as Message;
+		return checked(value.type, value);
+	} catch {
+		return undefined;
+	}
+}
+
+/** Nothing more once it was asked to stop. */
+function tell(child: ChildProcessWithoutNullStreams, command: Command): void {
+	if (child.stdin.writable) child.stdin.write(JSON.stringify(command) + '\n');
+}
+
 /** One owner for the detector process. Commands are serialized; polling has no side effects. */
 export class ManagedDetector {
 	readonly log: DetectorLog;
+	/** What it sees now. */
+	readonly live = new LiveView();
 	private child: ChildProcessWithoutNullStreams | null = null;
 	private stoppingChild = false;
 	private finished: Promise<number | null> = Promise.resolve(0);
+	/** What is installed while the detector runs. */
+	private installing: Promise<void> | undefined;
 	private readonly enqueue = serialQueue();
 	private startup = new AbortController();
 	private restartDelay = INITIAL_RESTART_DELAY_MS;
 	/** Whether monitoring resumes with the application: `monitoring` in app.json. */
 	private enabled = false;
 	private state: RuntimeStatus;
-	private readonly appPath: string;
+	private readonly notes: string;
 	private readonly preparation: DetectorPreparation;
 	private readonly options: DetectorOptions;
 	private progress = new RuntimeProgress();
@@ -42,12 +68,12 @@ export class ManagedDetector {
 	constructor(options: DetectorOptions) {
 		this.options = options;
 		this.log = new DetectorLog(options.dataDirectory);
-		this.appPath = path.join(options.dataDirectory, 'app.json');
+		this.notes = path.join(options.dataDirectory, 'app.json');
 		this.preparation = new DetectorPreparation(options, this.log, (message) => {
-			this.state.message = message;
+			// What is installed while the detector runs is only told in the log.
+			if (this.state.phase === 'checking') this.state.message = message;
 		});
 		this.state = {
-			managed: true,
 			phase: 'stopped',
 			message: 'Ready to set up your camera.',
 			dataDirectory: options.dataDirectory,
@@ -98,20 +124,16 @@ export class ManagedDetector {
 		return this.enabled || this.state.phase === 'checking';
 	}
 
-	async refreshMetadata(): Promise<void> {
-		this.progress.updateMetadata(await this.readApp());
-	}
-
-	/** Camera and detector names; until app.json is readable, the status shows its own names. */
-	private async readApp(): Promise<AppConfig> {
-		const parsed = v.safeParse(appSchema, (await readJson(this.appPath)) ?? {});
-		return parsed.success ? parsed.output : v.parse(appSchema, {});
+	/** Names and the language can change while the detector runs on. */
+	rename(config: Config): void {
+		this.progress.rename(config);
+		if (this.child) tell(this.child, messageWords(config));
 	}
 
 	initialize(): Promise<void> {
 		const signal = this.startup.signal;
 		return this.enqueue(async () => {
-			this.enabled = await monitoringEnabled(this.appPath);
+			this.enabled = (await installationNotes(this.notes)).monitoring === true;
 			if (this.enabled) {
 				await this.log.resume();
 				await this.startChild(signal, true);
@@ -119,11 +141,11 @@ export class ManagedDetector {
 		});
 	}
 
-	validate(config: unknown, signal?: AbortSignal): Promise<void> {
+	validate(config: Config, signal?: AbortSignal): Promise<void> {
 		return this.preparation.validate(config, signal);
 	}
-	testLlm(connection: LlmConnection, signal?: AbortSignal): Promise<void> {
-		return this.preparation.testLlm(connection, signal);
+	testConnection(connection: AiConnection, signal?: AbortSignal): Promise<void> {
+		return this.preparation.testConnection(connection, signal);
 	}
 
 	start(): Promise<void> {
@@ -140,7 +162,7 @@ export class ManagedDetector {
 	whileStopped<T>(operation: () => Promise<T>): Promise<T> {
 		return this.enqueue(() => {
 			if (this.enabled || this.child)
-				throw new SetupError('Pause monitoring before clearing the model cache.');
+				throw new UserError('Pause monitoring before clearing the model cache.');
 			return operation();
 		});
 	}
@@ -156,18 +178,17 @@ export class ManagedDetector {
 			message: 'Checking this computer…'
 		};
 		try {
-			const saved = await readJson(path.join(this.options.dataDirectory, 'config.json'));
-			if (!saved) throw new SetupError('Add a camera and choose what to detect first.');
-			const config = normalizeConfig(saved);
-			await this.validate(config, signal);
-			this.progress.configure(config, await this.readApp(), this.options.dataDirectory);
+			const config = await this.settings();
+			await this.preparation.validateSaved(signal);
+			this.progress.configure(config);
 			signal.throwIfAborted();
 			const command = await this.preparation.command(config, signal);
 			signal.throwIfAborted();
 			this.enabled = true;
-			await setMonitoringEnabled(this.appPath, true);
+			await setMonitoringEnabled(this.notes, true);
 			signal.throwIfAborted();
-			this.launch(command, signal);
+			this.launch(config, command, signal);
+			this.install(command, signal);
 		} catch (error) {
 			if (signal.aborted) {
 				this.state.phase = 'stopped';
@@ -179,7 +200,30 @@ export class ManagedDetector {
 		}
 	}
 
-	private launch(command: DetectorCommand, signal: AbortSignal): void {
+	/** One at a time: a restart for other settings leaves it running, a pause ends it. */
+	private install({ later }: DetectorCommand, signal: AbortSignal): void {
+		if (!later || this.installing) return;
+		this.installing = later()
+			.then((faster) => {
+				if (!faster) return;
+				void this.enqueue(() =>
+					this.restartChild(signal, /* @wc-ignore */ 'Faster detection is installed')
+				).catch((error) => this.fail(error));
+			})
+			// It rejects only when a pause ends it.
+			.catch(() => {})
+			.finally(() => (this.installing = undefined));
+	}
+
+	private async settings(): Promise<Config> {
+		const saved = await readJson(path.join(this.options.dataDirectory, 'config.json'));
+		const config = saved ? normalizeConfig(saved) : undefined;
+		if (!config || !Object.keys(config.detectors).length)
+			throw new UserError('Add a camera and choose what to detect first.');
+		return config;
+	}
+
+	private launch(config: Config, command: DetectorCommand, signal: AbortSignal): void {
 		const startedAt = Date.now();
 		this.state.phase = 'starting';
 		this.state.message = 'Starting the detector…';
@@ -224,15 +268,14 @@ export class ManagedDetector {
 		child.stdin.on('error', (error: NodeJS.ErrnoException) => {
 			if (error.code !== 'EPIPE') this.fail(error);
 		});
-		const records = createInterface({ input: child.stdout, crlfDelay: Infinity });
-		records.on('line', (line) => {
-			if (!line.startsWith(STATUS_PREFIX)) {
-				this.log.append(line + '\n');
-				return;
-			}
-			const event = this.progress.accept(line);
-			if (event?.event === 'ready') this.failing = undefined;
-			if (event?.event === 'models_ready')
+		const output = createInterface({ input: child.stdout, crlfDelay: Infinity });
+		output.on('line', (line) => {
+			const said = message(line);
+			if (!said) return this.log.append(line + '\n');
+			if (said.type !== 'status') return this.live.take(said);
+			this.progress.take(said);
+			if (said.event === 'ready') this.failing = undefined;
+			if (said.event === 'models_ready')
 				void this.enqueue(async () => {
 					// Ignore duplicate/stale requests from a process already being replaced.
 					if (this.child !== child || this.stoppingChild) return;
@@ -241,6 +284,15 @@ export class ManagedDetector {
 		});
 		createInterface({ input: child.stderr, crlfDelay: Infinity }).on('line', (line) =>
 			this.log.append(line + '\n')
+		);
+		tell(child, messageWords(config));
+		this.live.begin((command) => tell(child, command));
+		const closed = new AbortController();
+		followProviders(
+			config,
+			(command) => tell(child, command),
+			(message) => this.log.append(`${new Date().toISOString()} ${message}\n`),
+			closed.signal
 		);
 		child.on('spawn', () => {
 			if (this.state.phase !== 'starting') return;
@@ -252,7 +304,9 @@ export class ManagedDetector {
 		this.finished = new Promise((resolve) =>
 			child.on('close', (code, exitSignal) => {
 				clearInterval(watchdog);
-				records.close();
+				closed.abort();
+				output.close();
+				this.live.end();
 				this.log.append(`${new Date().toISOString()} Detector exited: ${exitSignal ?? code}\n`);
 				this.child = null;
 				// A good run however it ended: a restart for new settings is not a stop in a row.
@@ -260,7 +314,7 @@ export class ManagedDetector {
 				if (this.enabled && !this.stoppingChild && !signal.aborted) {
 					if (this.state.phase !== 'failed')
 						this.fail(
-							new SetupError(
+							new UserError(
 								this.progress.preparationFailure ??
 									(this.repeated
 										? `The detector keeps stopping unexpectedly (${exitSignal ?? code}). Restart this computer. If it keeps happening, download the diagnostics in Settings → Logs and ask for help.`
@@ -273,7 +327,7 @@ export class ManagedDetector {
 					this.state.message = 'Detector stopped.';
 				} else if (this.state.phase !== 'failed')
 					this.fail(
-						new SetupError(
+						new UserError(
 							this.progress.preparationFailure ??
 								'The detector stopped unexpectedly. Check the details below, then try again.'
 						)
@@ -316,17 +370,20 @@ export class ManagedDetector {
 		disable = true,
 		reason = disable ? 'Monitoring disabled' : 'Application shutdown'
 	): Promise<void> {
-		// A stop cancels both the active check and starts already waiting in the queue.
+		// A stop cancels both the active check and starts already waiting in the queue. After a pause
+		// monitoring can be started again; once the application shuts down nothing starts it any more,
+		// also not a change of settings that was still waiting.
 		this.startup.abort();
-		this.startup = new AbortController();
+		if (disable) this.startup = new AbortController();
 		return this.enqueue(async () => {
 			this.log.append(`${new Date().toISOString()} Stop requested: ${reason}\n`);
 			if (disable) this.enabled = false;
 			try {
-				if (disable) await setMonitoringEnabled(this.appPath, false);
+				if (disable) await setMonitoringEnabled(this.notes, false);
 			} finally {
 				try {
 					await this.stopChild();
+					await this.installing;
 				} finally {
 					await this.log.flush();
 				}
@@ -340,12 +397,13 @@ export class ManagedDetector {
 		this.stoppingChild = true;
 		this.state.phase = 'stopping';
 		this.state.message = message ?? 'Finishing detections and stopping…';
-		child.stdin.end('stop\n');
+		tell(child, { type: 'stop' });
+		child.stdin.end();
 		let timedOut = false;
 		const timer = setTimeout(() => {
 			timedOut = true;
 			this.fail(
-				new SetupError(
+				new UserError(
 					'The detector did not finish shutting down within 30 seconds. It was forced to stop; the last detection may be incomplete.'
 				)
 			);
@@ -353,7 +411,7 @@ export class ManagedDetector {
 		}, 30000);
 		try {
 			const code = await this.finished;
-			if (code !== 0 || timedOut) throw new SetupError(this.state.message);
+			if (code !== 0 || timedOut) throw new UserError(this.state.message);
 		} finally {
 			clearTimeout(timer);
 		}
@@ -381,7 +439,7 @@ export class ManagedDetector {
 		this.state.phase = 'failed';
 		this.state.message =
 			error instanceof Error ? redact(error.message) : 'The detector could not start.';
-		this.state.helpUrl = error instanceof SetupError ? error.helpUrl : undefined;
+		this.state.helpUrl = error instanceof UserError ? error.helpUrl : undefined;
 		this.log.append(`${new Date().toISOString()} ERROR ${this.state.message}\n`);
 		void this.log.flush();
 	}

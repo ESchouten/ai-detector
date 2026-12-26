@@ -1,0 +1,30 @@
+import type { DetectorConfig } from './schema.ts';
+
+export const GEMINI_MODELS = [
+	'gemini/gemini-3.8-flash',
+	'gemini/gemini-3.7-flash',
+	'gemini/gemini-3.6-flash',
+	'gemini/gemini-3.5-flash',
+	'gemini/gemini-3.5-flash-lite',
+	'gemini/gemini-3.1-flash-lite'
+];
+export const AI_STUDIO_KEYS = 'https://aistudio.google.com/apikey';
+
+/** Whether anything asks AI about what the detector sees; its question waits otherwise. */
+export function checked(detector: DetectorConfig): boolean {
+	return detector.vlm.some(({ connection }) => connection);
+}
+
+/** The detector's first question asked through this connection; the ones after it keep theirs. */
+export function askThrough(detector: DetectorConfig, connection: string): DetectorConfig {
+	const [first, ...others] = detector.vlm;
+	return first ? { ...detector, vlm: [{ ...first, connection }, ...others] } : detector;
+}
+
+/** The detector with none of its questions asked; they stay for when the check is turned on. */
+export function withoutCheck(detector: DetectorConfig): DetectorConfig {
+	return {
+		...detector,
+		vlm: detector.vlm.map((question) => ({ ...question, connection: undefined }))
+	};
+}

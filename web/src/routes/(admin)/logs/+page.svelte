@@ -2,12 +2,12 @@
 	import { onMount, tick } from 'svelte';
 	import { resolve } from '$app/paths';
 	import { ArrowDown, Download, Search } from '@lucide/svelte';
-	import { Button } from '$lib/components/ui/button';
-	import * as InputGroup from '$lib/components/ui/input-group';
-	import { Textarea } from '$lib/components/ui/textarea';
-	import PageHeader from '$lib/components/page-header.svelte';
-	import * as Alert from '$lib/components/ui/alert';
-	import { searchLog } from '$lib/log-search';
+	import { Button } from '#lib/components/ui/button/index.ts';
+	import * as InputGroup from '#lib/components/ui/input-group/index.ts';
+	import { Textarea } from '#lib/components/ui/textarea/index.ts';
+	import PageHeader from '#lib/components/page-header.svelte';
+	import * as Alert from '#lib/components/ui/alert/index.ts';
+	import { searchLog } from '#lib/log-search.ts';
 
 	let text = $state('');
 	let search = $state('');
@@ -28,7 +28,7 @@
 		let etag = '';
 		async function refresh() {
 			try {
-				const response = await fetch(resolve('/logs/output'), {
+				const response = await fetch(resolve('logs/output'), {
 					headers: etag ? { 'If-None-Match': etag } : {},
 					signal: controller.signal
 				});
@@ -58,12 +58,12 @@
 
 <section class="page">
 	<PageHeader
-		back={{ href: resolve('/settings'), label: 'Settings' }}
+		back={{ href: resolve('settings'), label: 'Settings' }}
 		title="Logs"
 		description="Startup and recent activity, to help find what went wrong. The diagnostics download bundles this with system details for support."
 	>
 		{#snippet actions()}
-			<Button href={resolve('/logs/diagnostics')} download variant="outline">
+			<Button href={resolve('logs/diagnostics')} download variant="outline">
 				<Download data-icon="inline-start" aria-hidden="true" />Download diagnostics
 			</Button>
 		{/snippet}

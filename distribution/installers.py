@@ -5,8 +5,6 @@ import shutil
 import subprocess
 from pathlib import Path
 
-from updates import numeric_version
-
 ASSETS = Path(__file__).parent
 
 
@@ -96,10 +94,12 @@ def linux_tree(folder: Path, version: str) -> Path:
     autostart = root / "etc" / "xdg" / "autostart"
     autostart.mkdir(parents=True)
     shutil.copy2(ASSETS / "linux" / "ai-detector.desktop", autostart)
-    # Later releases arrive through Ubuntu's software updates.
-    sources = root / "etc" / "apt" / "sources.list.d"
-    sources.mkdir(parents=True)
-    shutil.copy2(ASSETS / "linux" / "ai-detector.sources", sources)
+    # Later releases arrive through Ubuntu's software updates. A preview has a lower number
+    # than the official release it is newer than, which Ubuntu would replace it with.
+    if not version.startswith("0.0."):
+        sources = root / "etc" / "apt" / "sources.list.d"
+        sources.mkdir(parents=True)
+        shutil.copy2(ASSETS / "linux" / "ai-detector.sources", sources)
     control = root / "DEBIAN"
     control.mkdir()
     (control / "control").write_text(
@@ -149,7 +149,6 @@ def linux(folder: Path, version: str) -> Path:
 
 
 def build_installer(folder: Path, platform: str, version: str) -> Path:
-    numeric_version(version)
     builder = {"macos-arm64": macos, "windows-x64": windows, "linux-x64": linux}[
         platform
     ]

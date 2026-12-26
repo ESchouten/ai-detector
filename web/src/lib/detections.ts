@@ -1,6 +1,8 @@
-import type { Configuration, Metadata, Stage } from './schema.ts';
+import type { DinoReview, EventMetadata, ManualReview } from './generated/contract.ts';
+import type { Config, Stage } from './schema.ts';
 import { STAGES } from './schema.ts';
 import * as v from 'valibot';
+import { individualNameInput, kindInput } from './individuals.ts';
 
 /** How each outcome reads to the people reviewing recordings. */
 export function stageLabel(stage: Stage): string {
@@ -8,10 +10,18 @@ export function stageLabel(stage: Stage): string {
 	return stage === 'rejected' ? 'False alarm' : 'Unreviewed';
 }
 
-/** A recording category as people read it: its folder name, capitalised. */
-export function categoryName(type: string): string {
-	return type.charAt(0).toUpperCase() + type.slice(1);
+/** What a recording category is called, and what its colour comes from. */
+export interface Category {
+	name: string;
+	seed: string;
 }
+
+/** The categories that detectors record in, by the names of their folders. */
+export type Categories = Record<string, Category | undefined>;
+
+/** A category as people read it. One that nothing records in now has its folder's name. */
+export const categoryOf = (categories: Categories, type: string): Category =>
+	categories[type] ?? { name: type.charAt(0).toUpperCase() + type.slice(1), seed: type };
 
 export function isArchiveSegment(value: string): boolean {
 	return value.length > 0 && value !== '.' && value !== '..' && !/[/\\\0]/.test(value);
@@ -35,6 +45,8 @@ export const recordingExportInput = v.pipe(
 			)
 		),
 		stage: v.optional(v.picklist(STAGES)),
+		individual: v.optional(individualNameInput),
+		kind: v.optional(kindInput),
 		from: v.optional(calendarDateInput),
 		to: v.optional(calendarDateInput),
 		/** Only the picture without boxes and the event's details, to share for training a model. */
@@ -48,13 +60,6 @@ export const recordingExportInput = v.pipe(
 
 export type RecordingExportFilter = v.InferOutput<typeof recordingExportInput>;
 
-export const manualReviewSchema = v.object({
-	validated: v.boolean(),
-	source: v.picklist(['web', 'telegram']),
-	reviewed_at: v.pipe(v.string(), v.isoTimestamp())
-});
-export type ManualReview = v.InferOutput<typeof manualReviewSchema>;
-
 export function reviewedStage(archiveStage: Stage, review: ManualReview | null): Stage {
 	return review ? (review.validated ? 'approved' : 'rejected') : archiveStage;
 }
@@ -66,31 +71,41 @@ export const reviewDetectionInput = v.object({
 	validated: v.nullable(v.boolean())
 });
 
-/** Color archived categories from their configured preset without storing extra metadata. */
-export function recordingPresets({ config, app }: Configuration): Record<string, string> {
-	const categories = new Map<string, Set<string>>();
-	for (const [index, detector] of config.detectors.entries()) {
-		for (const disk of detector.exporters?.disk ?? []) {
-			if (!disk.directory) continue;
-			const presets = categories.get(disk.directory) ?? new Set<string>();
-			presets.add(app.detectors[index].preset ?? disk.directory);
-			categories.set(disk.directory, presets);
+/**
+ * A category is called as the detector that records in it and has the colour of its preset, as long
+ * as no other name or preset shares the folder.
+ */
+export function recordingCategories({ detectors }: Config): Categories {
+	const recording = new Map<string, { names: Set<string>; seeds: Set<string> }>();
+	for (const { name, exporters, preset } of Object.values(detectors)) {
+		for (const { directory } of exporters.disk) {
+			if (!directory) continue;
+			const { names, seeds } = recording.get(directory) ?? { names: new Set(), seeds: new Set() };
+			recording.set(directory, {
+				names: names.add(name || directory),
+				seeds: seeds.add(preset?.id ?? directory)
+			});
 		}
 	}
 	return Object.fromEntries(
-		Array.from(categories, ([directory, presets]) => [
-			directory,
-			presets.size === 1 ? [...presets][0] : directory
-		])
+		Array.from(recording, ([directory, { names, seeds }]) => {
+			const folder = categoryOf({}, directory);
+			return [
+				directory,
+				{
+					name: names.size === 1 ? [...names][0] : folder.name,
+					seed: seeds.size === 1 ? [...seeds][0] : folder.seed
+				}
+			];
+		})
 	);
 }
 
 /** Manual review overrides classification; media keeps its original archive location. */
-export interface Detection extends Metadata {
+export interface Detection extends EventMetadata {
 	type: string;
 	stage: Stage;
 	archiveStage: Stage;
-	review: ManualReview | null;
 }
 
 export interface DetectionPage {
@@ -104,6 +119,8 @@ export interface DetectionPage {
 export const detectionFilterInput = v.object({
 	type: v.optional(v.pipe(v.string(), v.check(isArchiveSegment))),
 	stage: v.optional(v.picklist(STAGES)),
+	individual: v.optional(individualNameInput),
+	kind: v.optional(kindInput),
 	offset: v.pipe(v.number(), v.integer(), v.minValue(0)),
 	limit: v.pipe(v.number(), v.integer(), v.minValue(1), v.maxValue(100))
 });
@@ -111,25 +128,36 @@ export const detectionFilterInput = v.object({
 export type DetectionFilter = v.InferOutput<typeof detectionFilterInput>;
 
 interface Verdict {
+	/** The original automatic rejection, when a person subsequently confirmed it. */
+	original?: string;
 	/** Who decided: the validator, or a person here or in Telegram. */
 	source: string;
 	/** Why the AI check gave no answer. */
 	failure?: string;
 }
 
-/** The outcome shown on a recording; unreviewed recordings have none. */
-export function recordingVerdict(
-	entry: Pick<Detection, 'stage' | 'review' | 'validation_error'>
-): Verdict | null {
+type VerdictInput = Pick<
+	Detection,
+	'stage' | 'review' | 'validation_error' | 'validated' | 'archiveStage'
+> & { dino: Pick<DinoReview, 'filtered'> | null };
+
+function rejectionSource(entry: VerdictInput): string | undefined {
+	if (entry.stage !== 'rejected' || entry.archiveStage !== 'rejected' || entry.validated !== false)
+		return;
+	if (entry.dino?.filtered) return 'Rejected by DINOv2';
+	return 'Rejected by VLM';
+}
+
+/** Only the false alarm view distinguishes the local check from later verification. */
+export function recordingVerdict(entry: VerdictInput, showRejectionSource = false): Verdict | null {
 	if (!entry.review && entry.validation_error)
 		return { source: 'Not checked', failure: entry.validation_error };
 	if (entry.stage === 'unvalidated') return null;
+	const original = showRejectionSource ? rejectionSource(entry) : undefined;
+	if (!entry.review) return { source: original ?? 'Checked by AI' };
 	return {
-		source: !entry.review
-			? 'Checked by AI'
-			: entry.review.source === 'telegram'
-				? 'Reviewed in Telegram'
-				: 'Reviewed by you'
+		source: entry.review.source === 'telegram' ? 'Reviewed in Telegram' : 'Reviewed by you',
+		...(original && { original })
 	};
 }
 

@@ -8,13 +8,12 @@ import numpy as np
 import pytest
 
 from aidetector.application.delivery import Destination, EventDelivery
-from aidetector.application.pipeline import DetectionPipeline
+from aidetector.application.pipeline import DetectionPipeline, VerificationPipeline
 from aidetector.application.ports import (
     DeliveryError,
     SourceBatch,
     SourceError,
     ValidationUnavailable,
-    camera_id,
     ignore_status,
 )
 from aidetector.domain.models import Frame
@@ -29,23 +28,20 @@ class FiniteSource:
         self.read = 0
 
     def batches(self):
-        try:
-            for index in range(self.count):
-                if self.closed:
-                    return
-                self.read += 1
-                yield SourceBatch(
-                    {
-                        "camera": (
-                            Frame(
-                                datetime(2026, 1, 1) + timedelta(seconds=index),
-                                np.zeros((8, 8, 3), dtype=np.uint8),
-                            ),
-                        )
-                    }
-                )
-        finally:
-            self.closed = True
+        for index in range(self.count):
+            if self.closed:
+                return
+            self.read += 1
+            yield SourceBatch(
+                {
+                    "camera": (
+                        Frame(
+                            datetime(2026, 1, 1) + timedelta(seconds=index),
+                            np.zeros((8, 8, 3), dtype=np.uint8),
+                        ),
+                    )
+                }
+            )
 
     def close(self):
         self.closed = True
@@ -71,7 +67,9 @@ def worker(source, exporter, pending=1, name="detector", report_status=ignore_st
     return DetectorWorker(
         source,
         DetectionPipeline(),
-        EventDelivery((Destination("test", exporter, ExportPolicy()),), Cooldown()),
+        EventDelivery(
+            "detector-1", (Destination("test", exporter, ExportPolicy()),), Cooldown()
+        ),
         pending_events=pending,
         name=name,
         report_status=report_status,
@@ -159,7 +157,12 @@ def test_validation_failures_are_counted_without_stopping_later_events():
     detector = DetectorWorker(
         FiniteSource(3),
         DetectionPipeline(),
-        EventDelivery((), Cooldown(), UnavailableValidator()),
+        EventDelivery(
+            "detector-1",
+            (),
+            Cooldown(),
+            VerificationPipeline(vlm=UnavailableValidator()),
+        ),
     )
     stats = detector.run()
     assert stats.events == stats.validation_failures == 3
@@ -229,16 +232,12 @@ def test_concurrent_detector_failures_are_all_reported(caplog):
     } == {"detector-1-processing", "detector-2-processing"}
 
 
-def test_failed_inference_reports_source_and_frame_metadata_without_pixels_or_credentials(
-    caplog,
-):
-    address = "rtsp://user:secret@camera/private?token=private-token"
-
+def test_failed_inference_reports_camera_and_frame_metadata_without_pixels(caplog):
     class Source(FiniteSource):
         def batches(self):
             yield SourceBatch(
                 {
-                    address: (
+                    "barn": (
                         Frame(
                             datetime(2026, 1, 1),
                             np.full((20, 30, 3), 137, dtype=np.uint8),
@@ -259,7 +258,7 @@ def test_failed_inference_reports_source_and_frame_metadata_without_pixels_or_cr
     detector = DetectorWorker(
         source,
         DetectionPipeline(BrokenDetector()),
-        EventDelivery((), Cooldown()),
+        EventDelivery("detector-1", (), Cooldown()),
         name="detector-2",
     )
     with pytest.raises(RuntimeError, match="Inference failed for this batch"):
@@ -272,14 +271,13 @@ def test_failed_inference_reports_source_and_frame_metadata_without_pixels_or_cr
     assert record.threadName == "detector-2-processing"
     assert json.loads(record.message.removeprefix("Failed batch: ")) == [
         {
-            "source": camera_id(address),
+            "camera": "barn",
             "retained_frames": 2,
             "latest_at": "2026-01-01T00:00:01",
             "shape": [20, 30, 3],
             "dtype": "uint8",
         }
     ]
-    assert "secret" not in caplog.text and "private-token" not in caplog.text
     assert source.closed
 
 

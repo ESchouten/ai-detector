@@ -1,12 +1,11 @@
 import assert from 'node:assert/strict';
-import { test } from 'node:test';
+import { test, type TestContext } from 'node:test';
 import {
 	TelegramPairing,
 	type TelegramPairingPoll,
 	type TelegramPairingSession,
 	type TelegramPairingState
 } from '../src/lib/telegram-pairing.ts';
-import { recipientDetectorLabels } from '../src/lib/alert-recipients.ts';
 
 const flush = () => new Promise<void>((resolve) => setImmediate(resolve));
 const session = (id: string): TelegramPairingSession => ({
@@ -17,41 +16,26 @@ const session = (id: string): TelegramPairingSession => ({
 	qrDataUrl: 'data:image/png;base64,fixture'
 });
 
-test('recipient selections distinguish detectors that watch the same cameras', () => {
-	const recipient = { label: 'Phone', token: 'token', chat: 'chat' };
-	const detectors = [
-		{
-			meta: { label: 'Calving' },
-			detector: { detection: { source: ['barn', 'yard'] }, exporters: { telegram: [recipient] } }
-		},
-		{ meta: { label: 'Mounting' }, detector: { detection: { source: ['barn'] } } },
-		{
-			meta: { label: 'Gate' },
-			detector: { detection: { source: ['gate'] }, exporters: { telegram: [recipient] } }
-		}
-	];
-	const original = structuredClone(detectors);
-	assert.deepEqual(recipientDetectorLabels(detectors, recipient), ['Calving', 'Gate']);
-	assert.deepEqual(detectors, original);
-});
-
-test('abandoning a pending begin cancels its eventual server session without updating the screen', async (t) => {
+/** A pairing on mocked timers with a server that answers as `api` says, and what came of it. */
+function pair(t: TestContext, api: Partial<ConstructorParameters<typeof TelegramPairing>[0]> = {}) {
 	t.mock.timers.enable({ apis: ['setTimeout'] });
-	const begin = Promise.withResolvers<TelegramPairingSession>();
-	const cancelled: string[] = [];
 	const states: TelegramPairingState[] = [];
+	const cancelled: string[] = [];
 	const pairing = new TelegramPairing(
 		{
-			begin: () => begin.promise,
-			poll: async () => {
-				assert.fail('Abandoned pairing must not poll');
-			},
-			cancel: async ({ id }) => {
-				cancelled.push(id);
-			}
+			begin: async () => session('pairing'),
+			poll: async () => assert.fail('This pairing must not poll'),
+			cancel: async ({ id }) => void cancelled.push(id),
+			...api
 		},
 		(state) => states.push(state)
 	);
+	return { pairing, states, cancelled };
+}
+
+test('abandoning a pending begin cancels its eventual server session without updating the screen', async (t) => {
+	const begin = Promise.withResolvers<TelegramPairingSession>();
+	const { pairing, states, cancelled } = pair(t, { begin: () => begin.promise });
 	const starting = pairing.start('fixture-token', 'private');
 	await flush();
 	await pairing.cancel();
@@ -64,20 +48,8 @@ test('abandoning a pending begin cancels its eventual server session without upd
 });
 
 test('navigation or switching to manual setup retires an in-flight poll result', async (t) => {
-	t.mock.timers.enable({ apis: ['setTimeout'] });
 	const poll = Promise.withResolvers<TelegramPairingPoll>();
-	const states: TelegramPairingState[] = [];
-	const cancelled: string[] = [];
-	const pairing = new TelegramPairing(
-		{
-			begin: async () => session('pending-poll'),
-			poll: () => poll.promise,
-			cancel: async ({ id }) => {
-				cancelled.push(id);
-			}
-		},
-		(state) => states.push(state)
-	);
+	const { pairing, states, cancelled } = pair(t, { poll: () => poll.promise });
 	await pairing.start('fixture-token', 'private');
 	t.mock.timers.tick(2000);
 	await pairing.cancel();
@@ -85,27 +57,17 @@ test('navigation or switching to manual setup retires an in-flight poll result',
 	await flush();
 	assert.deepEqual(states.at(-1), { state: 'idle' });
 	assert.ok(!states.some((state) => state.state === 'matched'));
-	assert.deepEqual(cancelled, ['pending-poll']);
+	assert.deepEqual(cancelled, ['pairing']);
 });
 
 test('a matched phone stops polling and releases the session exactly once', async (t) => {
-	t.mock.timers.enable({ apis: ['setTimeout'] });
-	const states: TelegramPairingState[] = [];
 	let polls = 0;
-	const cancelled: string[] = [];
-	const pairing = new TelegramPairing(
-		{
-			begin: async () => session('match'),
-			poll: async () => {
-				polls++;
-				return { state: 'matched', chat: { id: '123', name: 'Farmer' } };
-			},
-			cancel: async ({ id }) => {
-				cancelled.push(id);
-			}
-		},
-		(state) => states.push(state)
-	);
+	const { pairing, states, cancelled } = pair(t, {
+		poll: async () => {
+			polls++;
+			return { state: 'matched', chat: { id: '123', name: 'Farmer' } };
+		}
+	});
 	await pairing.start('fixture-token', 'private');
 	t.mock.timers.tick(2000);
 	await flush();
@@ -113,29 +75,25 @@ test('a matched phone stops polling and releases the session exactly once', asyn
 	assert.equal(polls, 1);
 	assert.deepEqual(states.at(-1), { state: 'matched', chat: { id: '123', name: 'Farmer' } });
 	await pairing.cancel();
-	assert.deepEqual(cancelled, ['match']);
+	assert.deepEqual(cancelled, ['pairing']);
 });
 
 test('slow polling does not overlap and replacing a session waits for cancellation', async (t) => {
-	t.mock.timers.enable({ apis: ['setTimeout'] });
 	const firstPoll = Promise.withResolvers<TelegramPairingPoll>();
 	const cancellation = Promise.withResolvers<void>();
 	let polls = 0;
 	const beginnings: string[] = [];
-	const pairing = new TelegramPairing(
-		{
-			begin: async ({ token }) => {
-				beginnings.push(token);
-				return session(token);
-			},
-			poll: () => {
-				polls++;
-				return firstPoll.promise;
-			},
-			cancel: () => cancellation.promise
+	const { pairing } = pair(t, {
+		begin: async ({ token }) => {
+			beginnings.push(token);
+			return session(token);
 		},
-		() => {}
-	);
+		poll: () => {
+			polls++;
+			return firstPoll.promise;
+		},
+		cancel: () => cancellation.promise
+	});
 	await pairing.start('first', 'private');
 	t.mock.timers.tick(2000);
 	t.mock.timers.tick(10000);
@@ -154,21 +112,9 @@ test('slow polling does not overlap and replacing a session waits for cancellati
 });
 
 test('expired pairing links stop locally and offer a fresh connection', async (t) => {
-	t.mock.timers.enable({ apis: ['setTimeout'] });
-	const states: TelegramPairingState[] = [];
-	const cancelled: string[] = [];
-	const pairing = new TelegramPairing(
-		{
-			begin: async () => ({ ...session('expired'), expiresAt: Date.now() - 1 }),
-			poll: async () => {
-				assert.fail('Expired pairing must not poll');
-			},
-			cancel: async ({ id }) => {
-				cancelled.push(id);
-			}
-		},
-		(state) => states.push(state)
-	);
+	const { pairing, states, cancelled } = pair(t, {
+		begin: async () => ({ ...session('expired'), expiresAt: Date.now() - 1 })
+	});
 	await pairing.start('fixture-token', 'private');
 	t.mock.timers.tick(2000);
 	await flush();

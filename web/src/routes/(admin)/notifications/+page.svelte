@@ -1,42 +1,39 @@
 <script lang="ts">
 	import { resolve } from '$app/paths';
 	import { Bell, BellRing, Plus } from '@lucide/svelte';
-	import { Button } from '$lib/components/ui/button';
-	import * as Empty from '$lib/components/ui/empty';
-	import * as Field from '$lib/components/ui/field';
-	import { Switch } from '$lib/components/ui/switch';
-	import LinkRows from '$lib/components/link-rows.svelte';
-	import PageHeader from '$lib/components/page-header.svelte';
-	import { getTelegrams, getPhoneAlarm, saveAlarmOutages } from '$lib/remote/alerts.remote';
-	import { errorMessage, refresh } from '$lib/remote-calls';
-	import { getDetectors } from '$lib/remote/detector.remote';
-	import { recipientDetectorLabels } from '$lib/alert-recipients';
-	const [detectors, telegrams, alarm] = $derived(
-		await Promise.all([getDetectors(), getTelegrams(), getPhoneAlarm()])
+	import { Button } from '#lib/components/ui/button/index.ts';
+	import * as Empty from '#lib/components/ui/empty/index.ts';
+	import * as Field from '#lib/components/ui/field/index.ts';
+	import { Switch } from '#lib/components/ui/switch/index.ts';
+	import LinkRows from '#lib/components/link-rows.svelte';
+	import PageHeader from '#lib/components/page-header.svelte';
+	import { Attempt } from '#lib/hooks/attempt.svelte.ts';
+	import { getAlarm, getRecipients, saveAlarmOutages } from '#lib/remote/alerts.remote.ts';
+	import { refresh } from '#lib/remote-calls.ts';
+	import { getDetectors } from '#lib/remote/detector.remote.ts';
+	import { alertsTo } from '#lib/configuration.ts';
+	const [detectors, recipients, alarm] = $derived(
+		await Promise.all([getDetectors(), getRecipients(), getAlarm()])
 	);
-	let savingAlarmOutages = $state<boolean | null>(null);
-	let notificationError = $state('');
+	const names = (detectors: { name: string }[]) => detectors.map(({ name }) => name).join(', ');
+	const ringing = $derived(names(detectors.filter(({ exporters }) => exporters.alarm)));
+	const saving = new Attempt();
+	/** What the switch shows until that is saved. */
+	let chosen = $state<boolean>();
 
-	async function setAlarmOutages(enabled: boolean) {
-		savingAlarmOutages = enabled;
-		notificationError = '';
-		try {
+	async function setOutages(enabled: boolean) {
+		chosen = enabled;
+		await saving.run(async () => {
 			await saveAlarmOutages(enabled);
-			await refresh(getPhoneAlarm());
-		} catch (cause) {
-			notificationError = errorMessage(
-				cause,
-				'Camera notifications could not be saved. Try again.'
-			);
-		} finally {
-			savingAlarmOutages = null;
-		}
+			await refresh(getAlarm());
+		}, 'Camera notifications could not be saved. Try again.');
+		chosen = undefined;
 	}
 </script>
 
 <section class="page-narrow">
 	<PageHeader
-		back={{ href: resolve('/settings'), label: 'Settings' }}
+		back={{ href: resolve('settings'), label: 'Settings' }}
 		title="Alerts"
 		description="Choose how you hear about what a detector sees: a message with the footage, a loud alarm on your phone, or both."
 	/>
@@ -48,23 +45,21 @@
 				false alarm right there.
 			</p>
 		</div>
-		{#if telegrams.length}
-			<Button href={resolve('/notifications/add')}>
+		{#if recipients.length}
+			<Button href={resolve('notifications/add')}>
 				<Plus data-icon="inline-start" aria-hidden="true" />Add recipient
 			</Button>
 		{/if}
 	</div>
-	{#if telegrams.length}
+	{#if recipients.length}
 		<LinkRows
-			items={telegrams.map((telegram) => {
-				const assigned = recipientDetectorLabels(detectors, telegram);
+			items={recipients.map(({ id, name }) => {
+				const alerting = names(detectors.filter((detector) => alertsTo(detector, id)));
 				return {
-					title: telegram.label,
-					href: resolve(`/notifications/add?label=${encodeURIComponent(telegram.label)}`),
+					title: name,
+					href: resolve(`notifications/add?id=${id}`),
 					icon: Bell,
-					description: assigned.length
-						? `Alerts from ${assigned.join(', ')}`
-						: 'Not used by a detector yet'
+					description: alerting ? `Alerts from ${alerting}` : 'Not used by a detector yet'
 				};
 			})}
 		/>
@@ -79,7 +74,7 @@
 				</Empty.Description>
 			</Empty.Header>
 			<Empty.Content>
-				<Button href={resolve('/notifications/add')}>Connect your phone</Button>
+				<Button href={resolve('notifications/add')}>Connect your phone</Button>
 			</Empty.Content>
 		</Empty.Root>
 	{/if}
@@ -95,11 +90,9 @@
 			items={[
 				{
 					title: 'Phone alarm',
-					href: resolve('/notifications/alarm'),
+					href: resolve('notifications/alarm'),
 					icon: BellRing,
-					description: alarm.detectorLabels.length
-						? `Rings for ${alarm.detectorLabels.join(', ')}`
-						: 'Not used by a detector yet'
+					description: ringing ? `Rings for ${ringing}` : 'Not used by a detector yet'
 				}
 			]}
 		/>
@@ -113,13 +106,13 @@
 				</Empty.Description>
 			</Empty.Header>
 			<Empty.Content>
-				<Button href={resolve('/notifications/alarm')}>Connect ntfy</Button>
+				<Button href={resolve('notifications/alarm')}>Connect ntfy</Button>
 			</Empty.Content>
 		</Empty.Root>
 	{/if}
 	{#if alarm.saved}
 		<Field.Group class="panel gap-4 p-4">
-			<Field.Field orientation="horizontal" data-disabled={savingAlarmOutages !== null}>
+			<Field.Field orientation="horizontal" data-disabled={saving.pending}>
 				<Field.Content>
 					<Field.Label for="camera-offline-alarm">Camera offline</Field.Label>
 					<Field.Description id="camera-offline-alarm-help">
@@ -129,14 +122,14 @@
 				</Field.Content>
 				<Switch
 					id="camera-offline-alarm"
-					checked={savingAlarmOutages ?? alarm.outages}
-					onCheckedChange={setAlarmOutages}
-					disabled={savingAlarmOutages !== null}
+					checked={chosen ?? alarm.outages}
+					onCheckedChange={setOutages}
+					disabled={saving.pending}
 					aria-describedby="camera-offline-alarm-help"
 				/>
 			</Field.Field>
-			{#if notificationError}
-				<p role="alert" class="text-sm text-danger-foreground">{notificationError}</p>
+			{#if saving.error}
+				<p role="alert" class="text-sm text-danger-foreground">{saving.error}</p>
 			{/if}
 		</Field.Group>
 	{/if}

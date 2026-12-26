@@ -2,14 +2,14 @@ import assert from 'node:assert/strict';
 import { execFile } from 'node:child_process';
 import { once } from 'node:events';
 import { readFile, readdir, writeFile } from 'node:fs/promises';
-import type { ServerResponse } from 'node:http';
 import os from 'node:os';
 import path from 'node:path';
+import { json, text } from 'node:stream/consumers';
 import { test, type TestContext } from 'node:test';
 import { setImmediate } from 'node:timers/promises';
 import { promisify } from 'node:util';
 import ffmpeg from 'ffmpeg-static';
-import onvif, { type DiscoveryProbeOptions, type ProbeCallback } from 'onvif';
+import { Discovery, type DiscoveryOptions } from 'onvif';
 import {
 	connectCameraBatch,
 	type BatchCamera,
@@ -19,9 +19,9 @@ import { cameraUsername, checkCameraPicture, checkConnection } from '../src/lib/
 import {
 	cameraAddress,
 	cameraStream,
-	CameraConnectionError,
 	connectionFailure
 } from '../src/lib/server/cameras/connection.ts';
+import { UserError } from '../src/lib/user-error.ts';
 import {
 	camerasAt,
 	discoveredCameras,
@@ -32,33 +32,16 @@ import {
 import { CameraChecks } from '../src/lib/server/cameras/checks.ts';
 import { sampleClip, temporaryDirectory } from './support/files.ts';
 import { server } from './support/http.ts';
+import { answerOnvif, soap } from './support/onvif.ts';
 
 const execute = promisify(execFile);
 const directory = (t: TestContext) => temporaryDirectory(t, 'ai-camera-check-');
 
-function soap(body: string) {
-	return `<s:Envelope xmlns:s="http://www.w3.org/2003/05/soap-envelope"><s:Body>${body}</s:Body></s:Envelope>`;
-}
-
-/** Answer one ONVIF request as a device at `address` with these channels and this stream. */
-function answerOnvif(
-	res: ServerResponse,
-	address: string,
-	body: string,
-	profiles: string,
-	streamUri: string
-) {
-	const responses: Record<string, string> = {
-		GetSystemDateAndTime:
-			'<GetSystemDateAndTimeResponse><SystemDateAndTime><DateTimeType>NTP</DateTimeType></SystemDateAndTime></GetSystemDateAndTimeResponse>',
-		GetServices: `<GetServicesResponse><Service><Namespace>http://www.onvif.org/ver10/media/wsdl</Namespace><XAddr>${address}/media</XAddr></Service><Service><Namespace>http://www.onvif.org/ver10/device/wsdl</Namespace><XAddr>${address}/onvif/device_service</XAddr></Service></GetServicesResponse>`,
-		GetProfiles: `<GetProfilesResponse>${profiles}</GetProfilesResponse>`,
-		GetStreamUri: `<GetStreamUriResponse><MediaUri><Uri>${streamUri}</Uri></MediaUri></GetStreamUriResponse>`
-	};
-	const operation = Object.keys(responses).find((name) => body.includes(`<${name}`));
-	res.writeHead(operation ? 200 : 400, { 'Content-Type': 'application/soap+xml' });
-	res.end(soap(operation ? responses[operation] : '<Fault/>'));
-}
+/** What an ONVIF device with these channels and this stream answers about them. */
+const channels = (profiles: string, streamUri: string) => ({
+	GetProfiles: `<GetProfilesResponse>${profiles}</GetProfilesResponse>`,
+	GetStreamUri: `<GetStreamUriResponse><MediaUri><Uri>${streamUri}</Uri></MediaUri></GetStreamUriResponse>`
+});
 
 test('camera addresses accept separate credentials and never disclose them in errors', () => {
 	assert.equal(cameraAddress('192.168.1.20').href, 'http://192.168.1.20/');
@@ -72,6 +55,7 @@ test('camera addresses accept separate credentials and never disclose them in er
 		/rejected the login/
 	);
 	assert.match(connectionFailure(new Error('ENOTFOUND camera')).message, /did not respond/);
+	assert.match(connectionFailure('failed: No route to host').message, /did not respond/);
 	assert.match(connectionFailure(new Error('ENOSPC recording')).message, /not enough space/);
 	assert.ok(
 		!connectionFailure(new Error('rtsp://farm:secret@camera unknown failure')).message.includes(
@@ -129,20 +113,8 @@ test('camera check waits for a keyframe even when the stream starts with undecod
 	});
 	const cache = new CameraChecks(path.join(dir, 'checks'));
 	const result = await cache.check(address, ffmpeg);
-	const picture = await readFile(cache.file(result.checkId, 'picture.jpg')!);
+	const picture = await readFile(cache.picture(result.checkId)!);
 	assert.equal(picture.subarray(0, 2).toString('hex'), 'ffd8');
-	const { stdout } = await execute(ffmpeg, [
-		'-v',
-		'error',
-		'-i',
-		cache.file(result.checkId, 'recording.mp4')!,
-		'-map',
-		'0:v:0',
-		'-f',
-		'framemd5',
-		'-'
-	]);
-	assert.equal(stdout.split('\n').filter((line) => line && !line.startsWith('#')).length, 24);
 });
 
 test('discovery ignores malformed replies, decodes names, deduplicates devices and accepts scopes with XML attributes', () => {
@@ -180,16 +152,16 @@ test('discovery ignores malformed replies, decodes names, deduplicates devices a
 test('real ONVIF SOAP exchange resolves the selected NVR channel through the SDK', async (t) => {
 	const requests: string[] = [];
 	const address = await server(t, async (req, res) => {
-		const chunks = [];
-		for await (const chunk of req) chunks.push(chunk);
-		const body = Buffer.concat(chunks).toString();
+		const body = await text(req);
 		requests.push(body);
 		answerOnvif(
 			res,
 			address,
 			body,
-			'<Profiles token="pen"><Name>Calving pen</Name></Profiles><Profiles token="yard"><Name>Yard</Name></Profiles>',
-			'rtsp://camera/yard'
+			channels(
+				'<Profiles token="000"><Name>Calving pen</Name></Profiles><Profiles token="1"><Name>412</Name></Profiles>',
+				'rtsp://camera/yard'
+			)
 		);
 	});
 	const result = await resolveCameraStream({
@@ -197,15 +169,15 @@ test('real ONVIF SOAP exchange resolves the selected NVR channel through the SDK
 		username: 'farm',
 		password: 'secret',
 		streamUri: '',
-		profileToken: 'yard'
+		profileToken: '1'
 	});
 	assert.equal(result.source, 'rtsp://farm:secret@camera/yard');
-	assert.deepEqual(result.connection, { address: `${address}/`, profileToken: 'yard' });
+	assert.deepEqual(result.onvif, { address: `${address}/`, profile: '1' });
 	assert.deepEqual(result.profiles, [
-		{ token: 'pen', name: 'Calving pen' },
-		{ token: 'yard', name: 'Yard' }
+		{ token: '000', name: 'Calving pen' },
+		{ token: '1', name: '412' }
 	]);
-	assert.ok(requests.some((body) => body.includes('<ProfileToken>yard</ProfileToken>')));
+	assert.ok(requests.some((body) => body.includes('<ProfileToken>1</ProfileToken>')));
 	assert.ok(requests.some((body) => body.includes('<Username>farm</Username>')));
 	await assert.rejects(
 		resolveCameraStream({
@@ -254,16 +226,16 @@ test(
 				}
 				return;
 			}
-			const chunks = [];
-			for await (const chunk of req) chunks.push(chunk);
-			const body = Buffer.concat(chunks).toString();
+			const body = await text(req);
 			requests.push(body);
 			answerOnvif(
 				res,
 				address,
 				body,
-				'<Profiles token="offline"><Name>Unused channel</Name></Profiles><Profiles token="yard"><Name>Yard</Name></Profiles>',
-				`${address}/${body.includes('<ProfileToken>yard</ProfileToken>') ? 'yard' : 'offline'}`
+				channels(
+					'<Profiles token="offline"><Name>Unused channel</Name></Profiles><Profiles token="yard"><Name>Yard</Name></Profiles>',
+					`${address}/${body.includes('<ProfileToken>yard</ProfileToken>') ? 'yard' : 'offline'}`
+				)
 			);
 		});
 		const input = { address, username: '', password: '', streamUri: '' };
@@ -275,8 +247,8 @@ test(
 		]);
 		const handshakeCount = requests.length;
 		const resolvedFirst = await resolveCameraStream({ ...input, streamUri: first.source });
-		await assert.rejects(cache.check(resolvedFirst.source, ffmpeg), CameraConnectionError);
-		assert.equal(requests.length, handshakeCount, 'recording uses the resolved stream directly');
+		await assert.rejects(cache.check(resolvedFirst.source, ffmpeg), UserError);
+		assert.equal(requests.length, handshakeCount, 'the check uses the resolved stream directly');
 		assert.deepEqual(await readdir(path.join(dir, 'checks')), []);
 
 		const selected = await resolveCameraStream({ ...input, profileToken: first.profiles[1].token });
@@ -286,12 +258,12 @@ test(
 		const check = await cache.check(resolvedSelected.source, ffmpeg);
 		cache.assert(check.checkId, selected.source);
 		assert.equal(requests.length, selectedHandshakes);
-		assert.ok(cache.file(check.checkId, 'picture.jpg'));
+		assert.ok(cache.picture(check.checkId));
 	}
 );
 
 test(
-	'a real stream produces a playable setup recording and an opaque, expiring camera check',
+	'a real stream gives a picture and an opaque, expiring camera check',
 	{ timeout: 15000 },
 	async (t) => {
 		assert.ok(ffmpeg, 'ffmpeg-static must provide the release platform binary');
@@ -304,17 +276,17 @@ test(
 		let now = Date.now();
 		const cache = new CameraChecks(path.join(dir, 'checks'), () => now);
 		const result = await cache.check(`${address}/camera`, ffmpeg);
+		// Someone can add dozens of cameras at once.
+		for (let other = 0; other < 16; other++) await cache.check(`${address}/${other}`, ffmpeg);
 		cache.assert(result.checkId, result.source);
 		assert.throws(() => cache.assert(result.checkId, 'rtsp://changed'), /camera address changed/);
 		assert.ok(!result.previewUrl.includes(address));
-		const recording = cache.file(result.checkId, 'recording.mp4');
-		const picture = cache.file(result.checkId, 'picture.jpg');
-		assert.ok(recording && picture);
-		await execute(ffmpeg, ['-v', 'error', '-i', recording, '-f', 'null', '-']);
+		const picture = cache.picture(result.checkId);
+		assert.ok(picture);
 		assert.equal((await readFile(picture)).subarray(0, 2).toString('hex'), 'ffd8');
 		now += 15 * 60 * 1000;
 		assert.throws(() => cache.assert(result.checkId, result.source), /expired/);
-		assert.equal(cache.file(result.checkId, 'picture.jpg'), null);
+		assert.equal(cache.picture(result.checkId), null);
 		await cache.check(`${address}/camera`, ffmpeg);
 		assert.deepEqual(
 			(await readdir(path.join(dir, 'checks'))).filter((id) => id === result.checkId),
@@ -324,7 +296,7 @@ test(
 );
 
 test(
-	'failed or cancelled checks leave no partial recording and let the waiting check run',
+	'failed or cancelled checks leave nothing behind and hold up no other',
 	{ timeout: 10000 },
 	async (t) => {
 		assert.ok(ffmpeg);
@@ -340,12 +312,12 @@ test(
 		const address = await server(t, () => connected.resolve());
 		const pending = cache.check(address, ffmpeg, controller.signal);
 		await connected.promise;
-		const waiting = cache.check(address, path.join(dir, 'missing-ffmpeg'));
+		await assert.rejects(
+			cache.check(address, path.join(dir, 'missing-ffmpeg')),
+			/software is missing/
+		);
 		controller.abort(new Error('Setup cancelled'));
-		await Promise.all([
-			assert.rejects(pending, /Setup cancelled/),
-			assert.rejects(waiting, /software is missing/)
-		]);
+		await assert.rejects(pending, /Setup cancelled/);
 		assert.deepEqual(await readdir(dir), []);
 	}
 );
@@ -359,43 +331,30 @@ function oneConnection(t: TestContext) {
 
 test('concurrent discovery shares one scan and releases the SDK error listener', async (t) => {
 	oneConnection(t);
-	const previous = onvif.Discovery.listenerCount('error');
-	let finish!: ProbeCallback;
-	const probe = t.mock.method(
-		onvif.Discovery,
-		'probe',
-		(_options?: DiscoveryProbeOptions | ProbeCallback, callback?: ProbeCallback) => {
-			assert.ok(callback);
-			finish = callback;
-		}
-	);
+	const previous = Discovery.listenerCount('error');
+	const answers = Promise.withResolvers<Record<string, unknown>[]>();
+	const probe = t.mock.method(Discovery, 'probe', () => answers.promise);
 	const first = discoverCameras();
 	const second = discoverCameras();
 	assert.equal(probe.mock.calls.length, 1);
-	onvif.Discovery.emit('error', new Error('Local network access denied'));
-	finish(new Error('Local network access denied'));
-	finish(null, []);
+	Discovery.emit('error', new Error('Local network access denied'));
+	answers.resolve([]);
 	const [a, b] = await Promise.all([first, second]);
 	assert.deepEqual(a, b);
 	assert.ok(a.message);
 	assert.match(a.message, /local network access/);
-	assert.equal(onvif.Discovery.listenerCount('error'), previous);
+	assert.equal(Discovery.listenerCount('error'), previous);
 });
 
 test('a failed discovery start releases its listener and permits a new attempt', async (t) => {
 	oneConnection(t);
-	const previous = onvif.Discovery.listenerCount('error');
-	const probe = t.mock.method(onvif.Discovery, 'probe', () => {
+	const previous = Discovery.listenerCount('error');
+	const probe = t.mock.method(Discovery, 'probe', () => {
 		throw new Error('Socket unavailable');
 	});
 	await assert.rejects(discoverCameras(), /Socket unavailable/);
-	assert.equal(onvif.Discovery.listenerCount('error'), previous);
-	probe.mock.mockImplementation(
-		(_options?: DiscoveryProbeOptions | ProbeCallback, callback?: ProbeCallback) => {
-			assert.ok(callback);
-			callback(null, []);
-		}
-	);
+	assert.equal(Discovery.listenerCount('error'), previous);
+	probe.mock.mockImplementation(async () => []);
 	assert.deepEqual((await discoverCameras()).cameras, []);
 });
 
@@ -433,30 +392,15 @@ test('discovery asks on every connection of the computer', async (t) => {
 			{ address: '198.51.100.7', family: 'IPv4', internal: false }
 		]
 	}));
-	const probe = t.mock.method(
-		onvif.Discovery,
-		'probe',
-		(options?: DiscoveryProbeOptions | ProbeCallback, callback?: ProbeCallback) => {
-			assert.ok(callback && typeof options === 'object');
-			callback(
-				null,
-				options.device === 'wifi'
-					? [
-							{
-								probeMatches: {
-									probeMatch: { XAddrs: 'http://198.51.100.20/onvif/device_service' }
-								}
-							}
-						]
-					: []
-			);
-		}
+	const probeMatch = { XAddrs: 'http://198.51.100.20/onvif/device_service' };
+	const probe = t.mock.method(Discovery, 'probe', async (options?: DiscoveryOptions) =>
+		options?.device === 'wifi' ? [{ probeMatches: { probeMatch } }] : []
 	);
 	assert.deepEqual((await discoverCameras()).cameras, [
 		{ address: 'http://198.51.100.20/onvif/device_service', name: '198.51.100.20' }
 	]);
 	assert.deepEqual(
-		probe.mock.calls.map(({ arguments: [options] }) => (options as DiscoveryProbeOptions).device),
+		probe.mock.calls.map(({ arguments: [options] }) => options?.device),
 		['ethernet', 'wifi']
 	);
 });
@@ -467,7 +411,8 @@ test('a camera that never announces itself is found by asking its address', asyn
 	);
 	const other = await server(t, (_req, res) => res.end('<html>A printer</html>'));
 	const port = (address: string) => Number(new URL(address).port);
-	assert.deepEqual(await camerasAt(['127.0.0.1'], [port(other), port(camera), 1]), [
+	const twice = ['127.0.0.1', '127.0.0.1'];
+	assert.deepEqual(await camerasAt(twice, [port(other), port(camera), 1]), [
 		{ address: `http://127.0.0.1:${port(camera)}/onvif/device_service`, name: '127.0.0.1' }
 	]);
 	assert.deepEqual(await camerasAt(['127.0.0.1'], [port(other)]), []);
@@ -491,9 +436,7 @@ test('picture check sends the resolved source and reads the checked camera resul
 	const endpoint = await server(t, async (request, response) => {
 		assert.equal(request.method, 'POST');
 		assert.equal(request.headers['content-type'], 'application/json');
-		const chunks = [];
-		for await (const chunk of request) chunks.push(chunk);
-		assert.deepEqual(JSON.parse(Buffer.concat(chunks).toString()), { source });
+		assert.deepEqual(await json(request), { source });
 		response.writeHead(200, { 'Content-Type': 'application/json' });
 		response.end(JSON.stringify(result));
 	});
@@ -588,7 +531,7 @@ const connection: CheckedConnection = {
 		{ token: 'first', name: 'Entrance' },
 		{ token: 'second', name: 'Yard' }
 	],
-	connection: { address: 'http://camera.test/onvif', profileToken: 'first' },
+	onvif: { address: 'http://camera.test/onvif', profile: 'first' },
 	check: {
 		source,
 		checkId: 'checked-camera',

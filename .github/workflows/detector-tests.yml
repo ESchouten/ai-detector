@@ -31,13 +31,13 @@ jobs:
       fail-fast: false
       matrix:
         os: [ubuntu-latest, windows-latest, macos-latest]
-    env:
-      LITELLM_LOCAL_MODEL_COST_MAP: "true"
+        # GitHub often has no Mac free. Until that is better, these run on a Mac by hand.
+        exclude: [{ os: macos-latest }]
     defaults:
       run:
         working-directory: detector
     steps:
-      - uses: actions/checkout@v6
+      - uses: actions/checkout@v7
 
       - uses: ./.github/actions/setup-detector
 
@@ -45,7 +45,6 @@ jobs:
         shell: bash
         run: |
           echo "YOLO_CONFIG_DIR=$RUNNER_TEMP/yolo" >> "$GITHUB_ENV"
-          echo "MPLCONFIGDIR=$RUNNER_TEMP/matplotlib" >> "$GITHUB_ENV"
 
       - name: Ruff
         if: matrix.os == 'ubuntu-latest'
@@ -61,11 +60,11 @@ jobs:
 
       - name: Pytest with branch coverage
         if: runner.os == 'Linux'
-        run: uv run --no-sync coverage run -m pytest --junitxml=.reports/tests.xml
+        run: uv run --no-sync coverage run -m pytest -n logical --dist worksteal --junitxml=.reports/tests.xml
 
       - name: Pytest platform behavior
         if: runner.os != 'Linux'
-        run: uv run --no-sync pytest --junitxml=.reports/tests.xml
+        run: uv run --no-sync pytest -n logical --dist worksteal --junitxml=.reports/tests.xml
 
       - name: Coverage report
         if: runner.os == 'Linux'
@@ -75,10 +74,10 @@ jobs:
           uv run --no-sync coverage html
 
       - name: Upload quality reports
-        if: always() && matrix.os == 'ubuntu-latest'
+        if: runner.os == 'Linux' || failure()
         uses: actions/upload-artifact@v7
         with:
-          name: detector-quality
+          name: detector-quality-${{ runner.os }}
           path: detector/.reports/
           include-hidden-files: true
           retention-days: 14
@@ -91,13 +90,3 @@ jobs:
       - name: Build wheel
         if: matrix.os == 'ubuntu-latest'
         run: uv build --wheel
-
-      - name: Upload test diagnostics
-        if: failure()
-        uses: actions/upload-artifact@v7
-        with:
-          name: detector-test-diagnostics-${{ runner.os }}
-          path: detector/.reports/
-          include-hidden-files: true
-          retention-days: 7
-          if-no-files-found: warn

@@ -5,7 +5,7 @@ import path from 'node:path';
 import { test } from 'node:test';
 import { Linter } from 'eslint';
 
-const chunks = path.resolve(import.meta.dirname, '../../build/server/chunks');
+const server = path.resolve(import.meta.dirname, '../../build/server');
 
 // The translation tool replaces each text by a call on a runtime it defines at the top of the
 // function the text is in. Inside a nested function it sometimes leaves the definition out, and
@@ -14,9 +14,9 @@ const chunks = path.resolve(import.meta.dirname, '../../build/server/chunks');
 test('every translated text has the runtime that reads it', async () => {
 	const linter = new Linter();
 	const missing = [];
-	for (const name of await readdir(chunks)) {
+	for (const name of await readdir(server, { recursive: true })) {
 		if (!name.endsWith('.js')) continue;
-		const code = await readFile(path.join(chunks, name), 'utf8');
+		const code = await readFile(path.join(server, name), 'utf8');
 		if (!code.includes('_w_runtime_')) continue;
 		for (const message of linter.verify(code, {
 			languageOptions: { ecmaVersion: 'latest', sourceType: 'module' },

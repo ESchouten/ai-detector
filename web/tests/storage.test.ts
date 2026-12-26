@@ -1,15 +1,17 @@
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
-import { mkdir, readdir, readFile, stat, writeFile } from 'node:fs/promises';
+import { mkdir, readdir, readFile, symlink, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import { test } from 'node:test';
 import { DetectionArchive } from '../src/lib/server/archive.ts';
 import {
 	clearModelCache,
 	diskSpace,
+	folderSize,
 	recordingCleanup,
 	removeRecordings
 } from '../src/lib/server/storage.ts';
+import { cowIndividuals, readerRules, settings } from './support/configuration.ts';
 import { temporaryDirectory } from './support/files.ts';
 
 test('recording cleanup requires an unchanged preview and preserves recent and unfinished events', async (t) => {
@@ -41,28 +43,63 @@ test('recording cleanup requires an unchanged preview and preserves recent and u
 		assert.equal(await readFile(path.join(directory, item, 'image.jpg'), 'utf8'), 'recording');
 });
 
-test('model cleanup removes prepared and unused downloads while keeping referenced originals and custom models', async (t) => {
+test('model cleanup removes prepared and unused downloads while keeping referenced detector and identity originals', async (t) => {
 	const directory = await temporaryDirectory(t, 'detector-model-cleanup-');
-	const url = 'https://models.example.test/detection.pt';
-	const current = createHash('sha256').update(url).digest('hex').slice(0, 16);
+	const hash = (value: string) => createHash('sha256').update(value).digest('hex').slice(0, 16);
+	const detUrl = 'https://models.example.test/detection.pt';
+	const reidUrl = 'https://models.example.test/reid.onnx';
+	const likenessUrl = 'https://models.example.test/likeness.onnx';
+	const finderUrl = 'https://models.example.test/words.pt';
+	const readerUrl = 'https://models.example.test/reader.onnx';
+	const keptHashes = [detUrl, reidUrl, likenessUrl, finderUrl, readerUrl].map(hash);
 	const unused = 'b'.repeat(16);
-	for (const folder of [current, unused, 'prepared', 'custom']) {
+	for (const folder of [...keptHashes, unused, 'prepared', 'custom']) {
 		await mkdir(path.join(directory, 'models', folder), { recursive: true });
-		await writeFile(path.join(directory, 'models', folder, 'model.pt'), 'weights');
+		await writeFile(path.join(directory, 'models', folder, 'model.onnx'), 'weights');
 	}
 	await writeFile(path.join(directory, 'models', 'yolo.pt'), 'weights');
-	await clearModelCache(directory, {
-		detectors: [{ detection: { source: ['0'] }, yolo: { model: url } }]
+	const base = cowIndividuals({
+		model: reidUrl,
+		readers: { 'ear-tag': { finder: finderUrl, reader: readerUrl, ...readerRules } }
 	});
+	await clearModelCache(
+		directory,
+		settings({
+			cameras: { barn: { source: '0' } },
+			detectors: { activity: { cameras: { barn: {} }, yolo: { model: detUrl } } },
+			individuals: { cow: { ...base, pictures: { ...base.pictures, model: likenessUrl } } }
+		})
+	);
 	assert.deepEqual(
 		(await readdir(path.join(directory, 'models'))).sort(),
-		[current, 'custom', 'yolo.pt'].sort()
+		[...keptHashes, 'custom', 'yolo.pt'].sort()
 	);
 });
 
-test('checking free space before the first recording leaves the recordings folder absent', async (t) => {
+test('free space is known before the first recording', async (t) => {
 	const recordings = path.join(await temporaryDirectory(t, 'ai-storage-'), 'detections');
 	assert.ok((await diskSpace(recordings)).total > 0);
-	// Importing an earlier installation refuses to replace an existing recordings folder.
-	await assert.rejects(stat(recordings), { code: 'ENOENT' });
+});
+
+test('folderSize returns null when absent, sums nested regular files, and skips symlinks', async (t) => {
+	const root = await temporaryDirectory(t, 'ai-folder-size-');
+	const target = path.join(root, 'individuals');
+	assert.equal(await folderSize(target), null);
+	await mkdir(path.join(target, 'sightings', 'a'.repeat(32)), { recursive: true });
+	await writeFile(path.join(target, 'names.json'), '12345');
+	await writeFile(path.join(target, 'sightings', 'a'.repeat(32), 'crop-1.jpg'), '1234567890');
+	assert.equal(await folderSize(target), 15);
+	const outside = path.join(root, 'outside');
+	await mkdir(outside, { recursive: true });
+	await writeFile(path.join(outside, 'large.bin'), 'x'.repeat(100));
+	try {
+		await symlink(path.join(outside, 'large.bin'), path.join(target, 'file-link.bin'), 'file');
+		await symlink(outside, path.join(target, 'dir-link'), 'dir');
+	} catch (error) {
+		if (process.platform === 'win32' && (error as NodeJS.ErrnoException).code === 'EPERM') {
+			return;
+		}
+		throw error;
+	}
+	assert.equal(await folderSize(target), 15);
 });

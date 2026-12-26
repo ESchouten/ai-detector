@@ -1,3 +1,4 @@
+import { TAKEN } from './live-view.ts';
 import { createPreviewStream } from './stream-preview.ts';
 
 interface Viewer {
@@ -47,10 +48,14 @@ export class PreviewPool {
 			shared.viewers.delete(viewer);
 			viewer.latest = undefined;
 			if (shared.viewers.size || this.previews.get(key) !== shared) return;
-			shared.idle = setTimeout(() => {
-				if (this.previews.get(key) === shared) this.previews.delete(key);
-				void shared.reader.cancel().catch(() => undefined);
-			}, this.lingerMs);
+			shared.idle = setTimeout(
+				() => {
+					if (this.previews.get(key) === shared) this.previews.delete(key);
+					void shared.reader.cancel().catch(() => undefined);
+				},
+				// Some cameras allow no second connection.
+				signal.reason === TAKEN ? 0 : this.lingerMs
+			);
 			shared.idle.unref();
 		};
 		const abort = () => viewer.close();

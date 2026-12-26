@@ -2,31 +2,22 @@ import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
 import { once } from 'node:events';
 import { createServer, request } from 'node:http';
-import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
-import { tmpdir } from 'node:os';
+import { existsSync } from 'node:fs';
+import { mkdir, readFile, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import { test } from 'node:test';
-import { setTimeout as delay } from 'node:timers/promises';
 import { parse, stringify } from 'devalue';
 import { unzipSync } from 'fflate';
-// The adapter bundles the manifest into a chunk with a hashed name; this is the one it bundled.
-import { manifest } from '../../.svelte-kit/output/server/manifest.js';
+import { manifest } from '../../build/server/manifest.js';
+import { waitFor } from '../support/timers.ts';
 import { cameraSource, startServer } from './server.mjs';
 
-const names = [
-	'startDetector',
-	'saveCamera',
-	'saveDetector',
-	'finishSetup',
-	'inspectInstallation',
-	'importInstallation',
-	'setLanguage'
-];
+const names = ['startDetector', 'saveCamera', 'saveDetector', 'restoreBackup', 'setLanguage'];
 const commands = {};
-for (const [id, load] of Object.entries(manifest._.remotes)) {
+for (const [id, load] of Object.entries(manifest.remotes)) {
 	const { default: remote } = await load();
 	for (const name of names) {
-		if (name in remote) commands[name] = `/${manifest.appPath}/remote/${id}/${name}`;
+		if (name in remote) commands[name] = `/${manifest.app_path}/remote/${id}/${name}`;
 	}
 }
 assert.ok(
@@ -58,7 +49,19 @@ function returned(answer) {
 	return parse(answer.data)._;
 }
 
-/** What app.json records for a detector that follows a preset; takes its detection settings as ordered JSON. */
+async function readSettings(directory) {
+	return JSON.parse(await readFile(path.join(directory, 'config.json'), 'utf8'));
+}
+
+/** Settings with one camera and, if given, one detector on it. */
+function oneCamera(name, source, detector) {
+	return JSON.stringify({
+		cameras: { barn: { name, source } },
+		detectors: detector ? { 'detector-1': { cameras: { barn: {} }, ...detector } } : {}
+	});
+}
+
+/** What settings keep of a preset's version; takes its detection settings as ordered JSON. */
 function presetVersion(settings) {
 	return createHash('sha256').update(settings).digest('hex');
 }
@@ -106,14 +109,7 @@ test('saved logs are searchable in the page with conditional refreshes', async (
 test('production downloads export filtered recordings and a separate settings backup', async (t) => {
 	const { directory, base } = await startServer(t);
 	const source = 'rtsp://farmer:private-password@camera.example.test/live';
-	await writeFile(
-		path.join(directory, 'config.json'),
-		JSON.stringify({ detectors: [{ detection: { source } }] })
-	);
-	await writeFile(
-		path.join(directory, 'app.json'),
-		JSON.stringify({ streams: [{ label: 'Barn', source }] })
-	);
+	await writeFile(path.join(directory, 'config.json'), oneCamera('Barn', source, {}));
 	for (const day of ['2026-09-21', '2026-09-22']) {
 		const event = path.join(directory, 'detections', 'activity', 'approved', `${day}T12-00-00`);
 		await mkdir(event, { recursive: true });
@@ -164,9 +160,9 @@ test('production downloads export filtered recordings and a separate settings ba
 	assert.equal(backup.status, 200);
 	assert.equal(backup.headers.get('cache-control'), 'no-store');
 	const settings = unzipSync(new Uint8Array(await backup.arrayBuffer()));
-	assert.deepEqual(Object.keys(settings).sort(), ['README.txt', 'app.json', 'config.json']);
+	assert.deepEqual(Object.keys(settings).sort(), ['README.txt', 'config.json']);
 	assert.equal(
-		JSON.parse(Buffer.from(settings['config.json']).toString()).detectors[0].detection.source[0],
+		JSON.parse(Buffer.from(settings['config.json']).toString()).cameras.barn.source,
 		source
 	);
 	await assert.rejects(readFile(path.join(directory, 'starts.txt')), { code: 'ENOENT' });
@@ -216,20 +212,6 @@ function pairingCode(logs) {
 	return code;
 }
 
-/** Waits for a file that appears only after its request was answered. */
-async function fileWritten(file) {
-	for (let i = 0; i < 100; i++) {
-		try {
-			await readFile(file);
-			return;
-		} catch (error) {
-			if (error.code !== 'ENOENT') throw error;
-		}
-		await delay(20);
-	}
-	assert.fail(`${path.basename(file)} was not written`);
-}
-
 function restoreSettings(base, headers) {
 	return send(base + '/recovery', {
 		method: 'POST',
@@ -251,6 +233,12 @@ test('remembered devices skip the pairing page and revoked devices stay blocked'
 	const remembered = await send(`${base}/pair`, { headers });
 	assert.equal(remembered.status, 303);
 	assert.equal(remembered.headers.get('location'), '/');
+	const packed = { ...headers, 'Accept-Encoding': 'gzip' };
+	const page = await send(`${base}/status`, { headers: packed });
+	assert.equal(page.headers.get('content-encoding'), 'gzip');
+	// On this computer it would only cost time.
+	const near = await send(`${base}/status`, { headers: { 'Accept-Encoding': 'gzip' } });
+	assert.equal(near.headers.get('content-encoding'), null);
 	const externalPost = await send(`${base}/pair`, {
 		method: 'POST',
 		headers: {
@@ -290,78 +278,54 @@ test('remembered devices skip the pairing page and revoked devices stay blocked'
 	assert.equal(revoked.headers.get('set-cookie'), null);
 });
 
-test(
-	'production import seeds setup, preserves originals and stays stopped',
-	{ skip: process.platform === 'win32', timeout: 20000 },
-	async (t) => {
-		const { directory, base, logs } = await startServer(t);
-		const previous = await mkdtemp(path.join(tmpdir(), 'previous-detector-'));
-		t.after(() => rm(previous, { recursive: true, force: true }));
-		const original = JSON.stringify({
-			detectors: [
-				{
-					detection: { source: 'rtsp://camera.example.test/live' },
-					yolo: { model: 'yolo11n.pt', strategy: 'LATEST' },
-					exporters: { disk: { directory: 'activity' } }
-				}
-			]
-		});
-		await writeFile(path.join(previous, 'config.json'), original);
-		await writeFile(
-			path.join(previous, 'app.json'),
-			JSON.stringify({
-				streams: [{ source: 'rtsp://camera.example.test/live', label: 'Imported barn' }],
-				detectors: [{ label: 'Existing detector' }]
-			})
-		);
-		const blocked = await command(base, 'inspectInstallation', previous, {
-			Origin: 'https://other.example.test'
-		});
-		assert.equal(blocked.status, 403);
-		const remoteHost = await command(base, 'inspectInstallation', previous, {
-			Host: 'farm.example.test',
-			Origin: 'http://farm.example.test',
-			Cookie: await connectBrowser(base, 'http://farm.example.test', pairingCode(logs))
-		});
-		const remoteError = await remoteHost.json();
-		assert.equal(remoteError.type, 'error');
-		assert.equal(remoteError.status, 403);
-		const inspected = await command(base, 'inspectInstallation', previous);
-		assert.equal(inspected.status, 200, await inspected.clone().text());
-		const summary = returned(await inspected.json());
-		assert.equal(summary.cameras, 1);
-		assert.equal(summary.detectors, 1);
-		const started = await command(base, 'importInstallation', {
-			id: summary.id,
-			keepRecordings: false
-		});
-		assert.equal(started.status, 200, await started.clone().text());
-		await fileWritten(path.join(directory, 'config.json'));
-		const saved = JSON.parse(await readFile(path.join(directory, 'config.json'), 'utf8'));
-		assert.deepEqual(saved.detectors[0].detection.source, ['rtsp://camera.example.test/live']);
-		assert.ok(!('strategy' in saved.detectors[0].yolo));
-		assert.match(await (await send(base + '/setup?step=cameras')).text(), /Imported barn/);
-		assert.match(await (await send(base + '/setup?step=detectors')).text(), /Existing detector/);
-		assert.equal(await readFile(path.join(previous, 'config.json'), 'utf8'), original);
-		await assert.rejects(readFile(path.join(directory, 'starts.txt')), { code: 'ENOENT' });
-	}
-);
+test('a downloaded backup sets up a new installation, which stays stopped', async (t) => {
+	const previous = await startServer(t);
+	await writeFile(
+		path.join(previous.directory, 'config.json'),
+		oneCamera('Old barn', 'rtsp://camera.example.test/live', {
+			name: 'Old detector',
+			yolo: { model: 'yolo11n.pt' }
+		})
+	);
+	const download = await send(`${previous.base}/settings/backup`);
+	const backup = new Uint8Array(await download.arrayBuffer());
+
+	const { directory, base } = await startServer(t);
+	const blocked = await command(base, 'restoreBackup', backup, {
+		Origin: 'https://other.example.test'
+	});
+	assert.equal(blocked.status, 403);
+	const wrong = await (await command(base, 'restoreBackup', new Uint8Array(4))).json();
+	assert.equal(wrong.error.status, 400);
+	const restored = await command(base, 'restoreBackup', backup);
+	assert.equal(restored.status, 200, await restored.clone().text());
+	const { cameras, detectors } = await readSettings(directory);
+	assert.equal(cameras.barn.name, 'Old barn');
+	assert.deepEqual(detectors['detector-1'].yolo, { model: 'yolo11n.pt' });
+	assert.match(await (await send(base + '/setup?step=cameras')).text(), /Old barn/);
+	await assert.rejects(readFile(path.join(directory, 'starts.txt')), { code: 'ENOENT' });
+});
 
 test(
-	'production detector setup discovers the bundled preset files',
+	'the detector editor offers the bundled presets, and setup what they are for',
 	{ timeout: 20000 },
 	async (t) => {
 		const { directory, base } = await startServer(t);
 		await writeFile(
-			path.join(directory, 'app.json'),
-			JSON.stringify({ streams: [{ label: 'Barn', source: 'rtsp://camera.example.test/live' }] })
+			path.join(directory, 'config.json'),
+			oneCamera('Barn', 'rtsp://camera.example.test/live')
 		);
-		const response = await send(`${base}/setup?step=detectors`);
-		assert.equal(response.status, 200);
-		const html = await response.text();
-		for (const name of ['Calving Catcher', 'Cow Catcher', 'General'])
-			assert.ok(html.includes(name), `Bundled preset ${name} should be available`);
-		assert.ok(html.includes('Choose a preset'));
+		const shown = async (page) => {
+			const response = await send(base + page);
+			assert.equal(response.status, 200);
+			return response.text();
+		};
+		const editor = await shown('/detectors/add');
+		for (const text of ['Choose a preset', 'Calving Catcher', 'Cow Catcher', 'General'])
+			assert.ok(editor.includes(text), `The editor should offer ${text}`);
+		const setup = await shown('/setup?step=detectors');
+		for (const text of ['Heat', 'Calving', 'Recognise cows', 'Detect something else'])
+			assert.ok(setup.includes(text), `Setup should offer ${text}`);
 	}
 );
 
@@ -405,15 +369,12 @@ test(
 		assert.doesNotMatch(refusal, /The code did not match/);
 
 		// Nothing was saved by looking; choosing a language is what records it.
-		await assert.rejects(readFile(path.join(directory, 'app.json')), { code: 'ENOENT' });
+		await assert.rejects(readSettings(directory), { code: 'ENOENT' });
 		const chosen = await command(base, 'setLanguage', 'fr', {
 			'x-sveltekit-search': '?step=cameras'
 		});
 		assert.equal(chosen.status, 200, await chosen.clone().text());
-		assert.equal(
-			JSON.parse(await readFile(path.join(directory, 'app.json'), 'utf8')).language,
-			'fr'
-		);
+		assert.equal((await readSettings(directory)).language, 'fr');
 		// From then on every browser sees the installation's language.
 		assert.match(await open('nl-NL,nl;q=0.9'), /<html lang="fr"/);
 		assert.match(await open(), /<html lang="fr"/);
@@ -440,7 +401,7 @@ for (const deployment of ['local HTTP', 'LAN HTTP', 'HTTPS proxy']) {
 					exporters: { disk: { directory: 'safety' } }
 				})
 			);
-			const cameraInput = { label: 'Workshop camera', source };
+			const cameraInput = { name: 'Workshop camera', source };
 			const host = deployment === 'LAN HTTP' ? 'barn.local:8080' : new URL(base).host;
 			const origin = publicOrigin ?? `http://${host}`;
 			const browserHeaders = { Host: host };
@@ -463,7 +424,7 @@ for (const deployment of ['local HTTP', 'LAN HTTP', 'HTTPS proxy']) {
 			if (deployment === 'local HTTP') {
 				assert.equal(firstVisit.headers.get('set-cookie'), null);
 				assert.equal(page.headers.get('set-cookie'), null);
-				await assert.rejects(readFile(path.join(directory, 'app.json')), { code: 'ENOENT' });
+				await assert.rejects(readSettings(directory), { code: 'ENOENT' });
 			}
 			assert.ok(html.includes('<title>Set up · AI Detector</title>'));
 			assert.ok(html.includes('Connect your cameras'));
@@ -486,7 +447,7 @@ for (const deployment of ['local HTTP', 'LAN HTTP', 'HTTPS proxy']) {
 				headers: { ...headers, Origin: 'https://other.example.test' }
 			});
 			assert.equal(rejectedCheck.status, 403, await rejectedCheck.text());
-			await assert.rejects(readFile(path.join(directory, 'config.json')), { code: 'ENOENT' });
+			await assert.rejects(readSettings(directory), { code: 'ENOENT' });
 			const checked = await send(base + '/camera-checks', {
 				method: 'POST',
 				headers,
@@ -496,59 +457,42 @@ for (const deployment of ['local HTTP', 'LAN HTTP', 'HTTPS proxy']) {
 			const { checkId } = await checked.json();
 			const saved = await command(base, 'saveCamera', { ...cameraInput, checkId }, headers);
 			assert.equal(saved.status, 200, await saved.clone().text());
-			assert.equal((await saved.json()).type, 'result');
-			const detectorPage = await send(`${base}/setup?step=detectors`, {
+			const camera = returned(await saved.json());
+			const detectorPage = await send(`${base}/detectors/add`, {
 				headers: browserHeaders
 			});
 			assert.equal(detectorPage.status, 200);
 			const detectorHtml = await detectorPage.text();
 			assert.ok(detectorHtml.includes('Copy'));
 			assert.ok(!detectorHtml.includes('Calving Catcher'));
-			const detectorSaved = await command(
-				base,
-				'saveDetector',
-				{
-					meta: { label: 'Safety', preset: 'copy' },
-					detector: {
-						detection: { source: [source] },
-						yolo: { model: 'safety.onnx', confidence: { helmet: 0.75 } },
-						exporters: { disk: [{ directory: 'safety' }] }
-					}
-				},
-				headers
-			);
+			const yolo = { model: 'safety.onnx', confidence: { helmet: 0.75 } };
+			const preset = {
+				id: 'copy',
+				version: presetVersion(
+					'{"detection":{},"yolo":{"confidence":{"helmet":0.75},"model":"safety.onnx"}}'
+				)
+			};
+			const detector = {
+				name: 'Safety',
+				preset,
+				cameras: { [camera]: {} },
+				yolo,
+				exporters: { disk: [{ directory: 'safety' }] }
+			};
+			const detectorSaved = await command(base, 'saveDetector', { detector }, headers);
 			assert.equal(detectorSaved.status, 200, await detectorSaved.clone().text());
 			assert.equal((await detectorSaved.json()).type, 'result');
 
-			const config = JSON.parse(await readFile(path.join(directory, 'config.json'), 'utf8'));
-			assert.deepEqual(config.detectors[0].detection.source, [source]);
-			assert.deepEqual(config.detectors[0].yolo, {
-				model: 'safety.onnx',
-				confidence: { helmet: 0.75 }
-			});
-			const app = JSON.parse(await readFile(path.join(directory, 'app.json'), 'utf8'));
-			assert.equal(app.detectors[0].preset, 'copy');
-			const archiveCheck = `${base}/cameras/${app.streams[0].id}/archive-check`;
-			const rejectedArchive = await send(archiveCheck, {
-				method: 'POST',
-				body: JSON.stringify({ checkId }),
-				headers: { ...headers, Origin: 'https://other.example.test' }
-			});
-			assert.equal(rejectedArchive.status, 403, await rejectedArchive.text());
-			const checkedArchive = await send(archiveCheck, {
-				method: 'POST',
-				body: JSON.stringify({ checkId }),
-				headers
-			});
-			assert.equal(checkedArchive.status, 200, await checkedArchive.clone().text());
-			const { verifiedAt } = await checkedArchive.json();
-			assert.ok(Number.isFinite(Date.parse(verifiedAt)));
-			const checkedApp = JSON.parse(await readFile(path.join(directory, 'app.json'), 'utf8'));
-			assert.equal(checkedApp.streams[0].setup.archiveVerifiedAt, verifiedAt);
+			const config = await readSettings(directory);
+			assert.equal(config.cameras[camera].source, source);
+			const { 'detector-1': safety } = config.detectors;
+			assert.deepEqual(safety.cameras, { [camera]: {} });
+			assert.deepEqual(safety.yolo, yolo);
+			assert.deepEqual(safety.preset, preset);
 			const started = await command(base, 'startDetector', undefined, headers);
 			assert.equal(started.status, 200);
 			await started.arrayBuffer();
-			await fileWritten(path.join(directory, 'starts.txt'));
+			await waitFor(() => existsSync(path.join(directory, 'starts.txt')));
 			assert.equal(await readFile(path.join(directory, 'starts.txt'), 'utf8'), 'started\n');
 			assert.deepEqual(await stop(), [0, null], logs());
 			assert.equal(await readFile(path.join(directory, 'flushed.txt'), 'utf8'), 'flushed');
@@ -571,10 +515,10 @@ test(
 			assert.equal(response.status, 200, await response.clone().text());
 			return response.json();
 		}
-		const unverified = await answer('saveCamera', { label: 'Pen', source });
+		const unverified = await answer('saveCamera', { name: 'Pen', source });
 		assert.equal(unverified.type, 'error');
-		assert.equal(unverified.status, 400);
-		await assert.rejects(readFile(path.join(directory, 'config.json')), { code: 'ENOENT' });
+		assert.equal(unverified.error.status, 400);
+		await assert.rejects(readSettings(directory), { code: 'ENOENT' });
 		async function checkCamera(source) {
 			const response = await send(base + '/camera-checks', {
 				method: 'POST',
@@ -597,17 +541,14 @@ test(
 			'ffd8'
 		);
 		const saved = await answer('saveCamera', {
-			label: 'Pen',
+			name: 'Pen',
 			source: result.source,
 			checkId: result.checkId
 		});
 		assert.equal(saved.type, 'result', JSON.stringify(saved));
-		const id = returned(saved).id;
-		assert.deepEqual(
-			JSON.parse(await readFile(path.join(directory, 'config.json'), 'utf8')).detectors,
-			[]
-		);
-		assert.equal((await send(base + '/')).headers.get('location'), '/setup');
+		const id = returned(saved);
+		assert.deepEqual((await readSettings(directory)).detectors, {});
+		assert.equal((await send(base + '/')).headers.get('location'), '/streams');
 		// The step stays in the address, so the first detector form opens without another redirect.
 		assert.equal((await send(base + '/setup?step=detectors')).status, 200);
 		assert.equal(
@@ -615,12 +556,10 @@ test(
 			null,
 			'Cameras without a detector can finish for live viewing'
 		);
-		assert.equal((await answer('finishSetup')).type, 'result');
-		assert.equal((await send(base + '/')).headers.get('location'), '/streams');
 		const detectorSaved = await answer('saveDetector', {
-			meta: { label: 'Activity' },
 			detector: {
-				detection: { source: [result.source] },
+				name: 'Activity',
+				cameras: { [id]: {} },
 				yolo: { model: 'yolo11n.pt' },
 				exporters: { disk: [{}] }
 			}
@@ -630,39 +569,35 @@ test(
 		await assert.rejects(readFile(path.join(directory, 'starts.txt')), { code: 'ENOENT' });
 		const renamed = await answer('saveCamera', {
 			id,
-			label: 'Calving pen',
+			name: 'Calving pen',
 			source: result.source
 		});
 		assert.equal(renamed.type, 'result', JSON.stringify(renamed));
 		const other = await checkCamera(source + '-yard');
-		assert.equal(
-			(
-				await answer('saveCamera', {
-					label: 'Yard',
-					source: other.source,
-					checkId: other.checkId
-				})
-			).type,
-			'result'
+		const yard = returned(
+			await answer('saveCamera', {
+				name: 'Yard',
+				source: other.source,
+				checkId: other.checkId
+			})
 		);
-
 		const yardDetector = await answer('saveDetector', {
-			meta: { label: 'Yard monitoring', preset: 'general' },
 			detector: {
-				detection: { source: [other.source] },
+				name: 'Yard monitoring',
+				cameras: { [yard]: {} },
 				yolo: { model: 'yolo11n.pt' },
 				exporters: { disk: [{}] }
 			}
 		});
 		assert.equal(yardDetector.type, 'result', JSON.stringify(yardDetector));
-		const config = JSON.parse(await readFile(path.join(directory, 'config.json'), 'utf8'));
-		const app = JSON.parse(await readFile(path.join(directory, 'app.json'), 'utf8'));
-		assert.equal(app.streams.length, 2);
-		assert.equal(app.streams[0].id, id);
-		assert.equal(app.streams[0].label, 'Calving pen');
+		const { cameras, detectors } = await readSettings(directory);
+		assert.deepEqual(cameras, {
+			[id]: { name: 'Calving pen', source },
+			[yard]: { name: 'Yard', source: source + '-yard' }
+		});
 		assert.deepEqual(
-			config.detectors.map((rule) => rule.detection.source),
-			[[source], [source + '-yard']]
+			Object.values(detectors).map(({ cameras }) => cameras),
+			[{ [id]: {} }, { [yard]: {} }]
 		);
 		const page = await send(`${base}/streams`);
 		const html = await page.text();
@@ -685,6 +620,7 @@ test(
 						path.join(directory, 'presets', 'workshop.json'),
 						JSON.stringify({ detection: { interval: 2 }, yolo: { model: 'workshop-v2.onnx' } })
 					),
+					// The settings as version 1.0 left them.
 					writeFile(
 						path.join(directory, 'config.json'),
 						JSON.stringify({
@@ -718,16 +654,22 @@ test(
 			}
 		});
 		assert.equal((await send(`${base}/detectors`)).status, 200);
-		const config = JSON.parse(await readFile(path.join(directory, 'config.json'), 'utf8'));
-		assert.deepEqual(config.detectors, [
-			{
-				detection: { source: [source], interval: 2 },
-				yolo: { model: 'workshop-v2.onnx' },
-				exporters: { disk: [{ directory: 'workshop' }] }
-			}
-		]);
-		const app = JSON.parse(await readFile(path.join(directory, 'app.json'), 'utf8'));
-		assert.equal(app.detectors[0].preset, 'workshop');
+		const { cameras, detectors } = await readSettings(directory);
+		const [camera] = Object.keys(cameras);
+		assert.deepEqual(cameras[camera], { name: 'Workshop camera', source });
+		assert.deepEqual(detectors['detector-1'], {
+			name: 'Workshop rule',
+			preset: {
+				id: 'workshop',
+				version: presetVersion('{"detection":{"interval":2},"yolo":{"model":"workshop-v2.onnx"}}'),
+				auto_update: true
+			},
+			cameras: { [camera]: {} },
+			detection: { interval: 2 },
+			yolo: { model: 'workshop-v2.onnx' },
+			vlm: [],
+			exporters: { disk: [{ directory: 'workshop' }], telegram: [], webhook: [], alarm: false }
+		});
 		assert.match(
 			await (await send(`${base}/logs/output`)).text(),
 			/Detector "Workshop rule" now has the current settings of its preset/
@@ -736,72 +678,73 @@ test(
 );
 
 test(
-	'a detector that follows a published preset takes its new model once that can be downloaded',
+	'a published preset brings its new model once that is here, and a published kind its words',
 	{ skip: process.platform === 'win32', timeout: 30000 },
 	async (t) => {
 		const source = 'rtsp://camera.example.test/workshop';
-		let modelPublished = false;
+		let sent = 0;
 		const github = createServer((request, response) => {
 			const origin = `http://${request.headers.host}`;
-			if (request.url === '/folder')
-				return response.end(
-					JSON.stringify([{ name: 'workshop.json', download_url: `${origin}/workshop.json` }])
-				);
-			if (request.url === '/workshop.json')
-				return response.end(
-					JSON.stringify({ detection: { interval: 2 }, yolo: { model: `${origin}/v2.pt` } })
-				);
-			response.statusCode = request.url === '/v2.pt' && modelPublished ? 200 : 404;
-			response.end();
+			const listing = (...names) =>
+				names.map((name) => ({ name, download_url: `${origin}/${name}` }));
+			const answer = {
+				'/config/kind': listing('goat.json'),
+				'/goat.json': {
+					presets: { workshop: [] },
+					words: { en: { one: 'goat', many: 'goats', tasks: { workshop: 'A goat escapes' } } }
+				},
+				'/config/detector': listing('workshop.json'),
+				'/workshop.json': { detection: { interval: 2 }, yolo: { model: `${origin}/v2.pt` } },
+				'/config/identity': listing()
+			}[request.url];
+			if (answer) return response.end(JSON.stringify(answer));
+			if (!sent || request.url !== '/v2.pt') return response.writeHead(404).end();
+			response.writeHead(200, { 'Content-Length': 7 });
+			response.write('weights'.slice(0, sent), () => response.destroy());
 		});
 		github.listen(0, '127.0.0.1');
 		await once(github, 'listening');
 		t.after(() => github.close());
 		const published = `http://127.0.0.1:${github.address().port}`;
-		const saved = {
-			detection: { source: [source], interval: 2 },
-			yolo: { model: 'workshop-v1.onnx' },
-			exporters: { disk: [{ directory: 'workshop' }] }
-		};
 		const prepare = (directory) =>
-			Promise.all([
-				writeFile(path.join(directory, 'config.json'), JSON.stringify({ detectors: [saved] })),
-				writeFile(
-					path.join(directory, 'app.json'),
-					JSON.stringify({
-						streams: [{ id: 'workshop-camera', label: 'Workshop camera', source }],
-						detectors: [
-							{
-								label: 'Workshop rule',
-								preset: 'workshop',
-								presetVersion: presetVersion(
-									'{"detection":{"interval":2},"yolo":{"model":"workshop-v1.onnx"}}'
-								)
-							}
-						],
-						telegrams: []
-					})
-				)
-			]);
-		const detectors = async ({ directory, base }) => {
+			writeFile(
+				path.join(directory, 'config.json'),
+				oneCamera('Workshop camera', source, {
+					name: 'Workshop rule',
+					preset: {
+						id: 'workshop',
+						version: presetVersion(
+							'{"detection":{"interval":2},"yolo":{"model":"workshop-v1.onnx"}}'
+						)
+					},
+					detection: { interval: 2 },
+					yolo: { model: 'workshop-v1.onnx' }
+				})
+			);
+		const model = async ({ directory, base }) => {
 			assert.equal((await send(`${base}/detectors`)).status, 200);
-			return JSON.parse(await readFile(path.join(directory, 'config.json'), 'utf8')).detectors;
+			return (await readSettings(directory)).detectors['detector-1'].yolo.model;
 		};
 
-		// The preset names a model that is not there yet: the detector keeps what works.
-		const early = await startServer(t, {
-			prepare,
-			env: { AIDETECTOR_PRESETS_URL: `${published}/folder` }
-		});
-		assert.deepEqual(await detectors(early), [saved]);
-		assert.match(early.logs(), /The model of preset "Workshop" cannot be downloaded now/);
+		// The preset names a model that is not there yet, or that breaks off halfway: the detector
+		// keeps what works.
+		for (sent of [0, 3]) {
+			const early = await startServer(t, {
+				prepare,
+				env: { AIDETECTOR_PRESETS_URL: `${published}/config` }
+			});
+			assert.equal(await model(early), 'workshop-v1.onnx');
+			assert.match(early.logs(), /The model of preset "Workshop" cannot be downloaded now/);
+		}
 
-		modelPublished = true;
+		sent = 7;
 		const later = await startServer(t, {
 			prepare,
-			env: { AIDETECTOR_PRESETS_URL: `${published}/folder` }
+			env: { AIDETECTOR_PRESETS_URL: `${published}/config` }
 		});
-		assert.deepEqual(await detectors(later), [{ ...saved, yolo: { model: `${published}/v2.pt` } }]);
+		assert.equal(await model(later), `${published}/v2.pt`);
+		const setup = await (await send(`${later.base}/setup?step=detectors`)).text();
+		assert.match(setup, /A goat escapes/);
 		assert.match(
 			await (await send(`${later.base}/logs/output`)).text(),
 			/Detector "Workshop rule" now has the current settings/
@@ -815,35 +758,24 @@ test(
 	async (t) => {
 		const { directory, base } = await startServer(t);
 		const source = 'rtsp://camera.example.test/workshop';
-		const cameraId = 'workshop-camera';
+		const configPath = path.join(directory, 'config.json');
 		const detector = {
-			detection: { source: [source], interval: 2 },
+			name: 'Workshop rule',
+			preset: {
+				id: 'workshop',
+				version: presetVersion(
+					'{"detection":{"interval":2},"yolo":{"confidence":{"helmet":0.75},"model":"workshop-safety.onnx"}}'
+				)
+			},
+			detection: { interval: 2 },
 			yolo: { model: 'workshop-safety.onnx', confidence: { helmet: 0.75 } },
 			exporters: { disk: [{ directory: 'workshop-recordings' }] }
 		};
-		const detectorMeta = {
-			label: 'Workshop rule',
-			preset: 'workshop',
-			presetVersion: presetVersion(
-				'{"detection":{"interval":2},"yolo":{"confidence":{"helmet":0.75},"model":"workshop-safety.onnx"}}'
-			)
-		};
-		const configPath = path.join(directory, 'config.json');
-		const configText = JSON.stringify({ detectors: [detector] });
 		await mkdir(path.join(directory, 'presets'));
 		const templatePath = path.join(directory, 'presets', 'workshop.json');
-		await Promise.all([
-			writeFile(configPath, configText),
-			writeFile(
-				path.join(directory, 'app.json'),
-				JSON.stringify({
-					streams: [{ id: cameraId, label: 'Workshop camera', source }],
-					detectors: [detectorMeta],
-					telegrams: []
-				})
-			),
-			writeFile(templatePath, JSON.stringify(detector))
-		]);
+		const { detection, yolo, exporters } = detector;
+		await writeFile(configPath, oneCamera('Workshop camera', source, detector));
+		await writeFile(templatePath, JSON.stringify({ detection, yolo, exporters }));
 		const before = await send(`${base}/streams`);
 		assert.equal(before.status, 200);
 		assert.ok((await before.text()).includes('Workshop'));
@@ -851,9 +783,9 @@ test(
 		for (const [route, savedValue, expectedContent] of [
 			// The Cameras page shows the detector's saved name in place of its preset's.
 			['/streams', 'Workshop camera', /Workshop rule/],
-			[`/streams/${cameraId}`, 'Workshop camera', /Camera name[\s\S]*Save changes/],
+			['/streams/barn', 'Workshop camera', /Camera name[\s\S]*Save changes/],
 			[
-				'/detectors/add?label=Workshop%20rule',
+				'/detectors/add?id=detector-1',
 				'workshop-safety.onnx',
 				/Monitoring presets are unavailable/
 			],
@@ -868,9 +800,9 @@ test(
 		for (const [route, title] of [
 			['/streams/add', 'Add cameras'],
 			['/detectors/add', 'Add a detector'],
-			['/detectors/add?label=Workshop%20rule', 'Workshop rule'],
+			['/detectors/add?id=detector-1', 'Workshop rule'],
 			['/streams/missing', 'Camera not found'],
-			['/detectors/add?label=missing', 'Detector not found']
+			['/detectors/add?id=missing', 'Detector not found']
 		]) {
 			const response = await send(base + route);
 			assert.equal(response.status, 200, route);
@@ -879,17 +811,16 @@ test(
 		const renamed = await command(
 			base,
 			'saveCamera',
-			{ id: cameraId, label: 'Main workshop', source },
-			{ 'x-sveltekit-pathname': `/streams/${cameraId}` }
+			{ id: 'barn', name: 'Main workshop', source },
+			{ 'x-sveltekit-pathname': '/streams/barn' }
 		);
 		assert.equal(renamed.status, 200, await renamed.clone().text());
 		const result = await renamed.json();
 		assert.equal(result.type, 'result', JSON.stringify(result));
-		assert.deepEqual(returned(result), { id: cameraId });
-		assert.equal(await readFile(configPath, 'utf8'), configText);
-		const app = JSON.parse(await readFile(path.join(directory, 'app.json'), 'utf8'));
-		assert.deepEqual(app.streams, [{ id: cameraId, label: 'Main workshop', source }]);
-		assert.deepEqual(app.detectors, [detectorMeta]);
+		assert.equal(returned(result), 'barn');
+		const { cameras, detectors } = await readSettings(directory);
+		assert.deepEqual(cameras, { barn: { name: 'Main workshop', source } });
+		assert.deepEqual(detectors['detector-1'].preset, detector.preset);
 		await assert.rejects(readFile(path.join(directory, 'starts.txt')), { code: 'ENOENT' });
 	}
 );
@@ -898,13 +829,7 @@ test('broken settings retain an accessible diagnostics download and explicit rec
 	const { directory, base, logs } = await startServer(t);
 	await writeFile(
 		path.join(directory, 'config.json'),
-		JSON.stringify({ detectors: [{ detection: { source: ['rtsp://camera.example.test/live'] } }] })
-	);
-	await writeFile(
-		path.join(directory, 'app.json'),
-		JSON.stringify({
-			streams: [{ id: 'barn', label: 'Saved barn', source: 'rtsp://camera.example.test/live' }]
-		})
+		oneCamera('Saved barn', 'rtsp://camera.example.test/live', {})
 	);
 	const origin = 'http://barn.local';
 	const headers = {
@@ -938,10 +863,7 @@ test('broken settings retain an accessible diagnostics download and explicit rec
 	const restored = await restoreSettings(base, { ...headers, Origin: origin });
 	assert.equal(restored.status, 303, await restored.clone().text());
 	assert.match(await (await send(base + '/setup?step=cameras', { headers })).text(), /Saved barn/);
-	assert.equal(
-		JSON.parse(await readFile(path.join(directory, 'config.json'), 'utf8')).detectors.length,
-		1
-	);
+	assert.deepEqual(Object.keys((await readSettings(directory)).detectors), ['detector-1']);
 	await writeFile(path.join(directory, 'config.json.last-valid'), '{"key":"private-key",broken');
 	const failedRecovery = await restoreSettings(base, { ...headers, Origin: origin });
 	assert.equal(failedRecovery.status, 400);
@@ -968,7 +890,7 @@ test('damaged app settings do not prevent server startup or local recovery', asy
 			await writeFile(path.join(directory, 'config.json.last-valid'), JSON.stringify(saved));
 		}
 	});
-	assert.match(logs(), /Could not load connected devices from app.json/);
+	assert.match(logs(), /app\.json is damaged\. Connect remote browsers again/);
 	assert.equal((await send(base + '/logs/diagnostics')).status, 200);
 	const recovery = await send(base + '/recovery');
 	assert.equal(recovery.status, 200);

@@ -1,5 +1,7 @@
 """What the individuals of a kind are called, and which sightings are kept."""
 
+from time import sleep
+
 import pytest
 
 from aidetector.adapters.individuals import register as register_module
@@ -59,6 +61,19 @@ def test_a_name_that_is_withdrawn_is_taken_off_and_the_sighting_kept_a_while(
     register.withdraw([second, third], discard=True)
     assert provided(register) == {}
     assert saved(register) == {first, second}
+
+
+def test_a_job_can_still_leave_another_while_the_register_closes(tmp_path):
+    register = register_of(tmp_path)
+    done = []
+
+    def job():
+        sleep(0.05)
+        register.worker.submit(lambda: done.append(True))
+
+    register.worker.submit(job)
+    register.close()
+    assert done
 
 
 # Which sightings there are

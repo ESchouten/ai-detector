@@ -44,6 +44,17 @@ def test_timeout_uses_last_matching_frame_and_expires_at_boundary():
     assert event.end == START + timedelta(seconds=1)
 
 
+def test_a_clock_that_is_set_back_ends_an_event():
+    events = EventAssembler(EventPolicy(min_frames=1, inactivity_timeout=5))
+    events.observe("camera", (observation(3600, cow=0.8),))
+    # A picture can come a little out of order.
+    assert events.observe("camera", (observation(3599),)) == []
+    [event] = events.observe("camera", (observation(5, cow=0.8),))
+    assert event.start == START + timedelta(hours=1)
+    [event] = events.advance(START + timedelta(seconds=10))
+    assert event.start == START + timedelta(seconds=5)
+
+
 def test_subsecond_timeout_is_active_and_expires_at_its_boundary():
     events = EventAssembler(EventPolicy(min_frames=1, inactivity_timeout=0.5))
     events.observe("camera", (observation(0, cow=0.8),))

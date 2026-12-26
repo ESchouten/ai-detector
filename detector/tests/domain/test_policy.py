@@ -53,6 +53,13 @@ def test_cooldown_uses_source_and_class_with_inclusive_boundary():
     assert cooldown.allows(DetectionEvent("one", (observation(1, horse=0.8),)))
 
 
+def test_a_clock_that_is_set_back_ends_a_cooldown():
+    cooldown = Cooldown(60)
+    before = DetectionEvent("one", (observation(3600, cow=0.8),))
+    cooldown.record(result(before, ValidationStatus.APPROVED))
+    assert cooldown.allows(DetectionEvent("one", (observation(0, cow=0.8),)))
+
+
 def test_unspecified_cooldown_class_is_unrestricted():
     cooldown = Cooldown({"cow": 10})
     event = DetectionEvent("one", (observation(0, horse=0.8),))

@@ -49,4 +49,6 @@ class Worker:
         self._thread.submit(lambda: None).result()
 
     def close(self) -> None:
+        # What waits can still submit a job of its own.
+        self.flush()
         self._thread.shutdown()

@@ -19,6 +19,7 @@ from aidetector.adapters.media.images import (
     crop_observation,
     draw_boxes,
     encode_jpeg,
+    read_image,
     shrink_image,
 )
 from aidetector.adapters.media.video import encode_video
@@ -591,3 +592,14 @@ def test_compressed_observations_render_images_and_video(tmp_path):
         assert capture.get(cv2.CAP_PROP_FPS) == pytest.approx(1.0, abs=0.05)
     finally:
         capture.release()
+
+
+def test_a_picture_is_read_from_a_folder_with_any_name(tmp_path, monkeypatch):
+    path = tmp_path / "Koeien Müller 牛.png"
+    path.write_bytes(cv2.imencode(".png", np.full((4, 6, 3), 9, np.uint8))[1].tobytes())
+    # OpenCV opens a file by a name that Windows may not be able to give it.
+    monkeypatch.setattr(cv2, "imread", lambda *_: None)
+    image = read_image(path)
+    assert image is not None and image.shape == (4, 6, 3)
+    path.write_bytes(b"")
+    assert read_image(path) is None

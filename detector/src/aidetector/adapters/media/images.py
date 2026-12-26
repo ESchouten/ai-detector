@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from collections.abc import Sequence
 from dataclasses import replace
+from pathlib import Path
 
 import cv2
 import numpy as np
@@ -60,6 +61,17 @@ def _encoded(image: Pixels, kind: str, setting: int, quality: int) -> bytes:
     if not success:
         raise MediaError(f"{kind} encoding failed")
     return encoded.tobytes()
+
+
+def read_image(path: Path, flags: int = cv2.IMREAD_COLOR) -> Pixels | None:
+    """A picture file, or nothing when it cannot be read. OpenCV's own reading
+    cannot open a path with a letter such as é on Windows."""
+    try:
+        data = path.read_bytes()
+        picture = cv2.imdecode(np.frombuffer(data, np.uint8), flags)
+    except (OSError, cv2.error):
+        return None
+    return None if picture is None else np.asarray(picture, np.uint8)
 
 
 def decode_jpeg(data: bytes) -> Pixels:

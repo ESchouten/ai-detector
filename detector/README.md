@@ -80,7 +80,7 @@ All options are in [`config.schema.json`](../config/config.schema.json), and the
 
 | `yolo` setting | Default | Meaning |
 | --- | --- | --- |
-| `model` | required | Local `.pt`, `.onnx` or `.engine` file, stock Ultralytics weight name, or HTTP(S) model URL |
+| `model` | required | Local `.pt`, `.onnx` or `.engine` file (an engine only where TensorRT is installed: on a Jetson, or on Windows with a recent NVIDIA card), stock Ultralytics weight name, or HTTP(S) model URL |
 | `task` | `"detect"` | `"detect"` or `"segment"`; must match the model |
 | `confidence` | `0` | Minimum score, or a class map such as `{"person": 0.8}`; a map selects only those classes |
 | `imgsz` | `640` | Inference input size |

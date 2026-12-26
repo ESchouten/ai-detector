@@ -10,7 +10,7 @@ import cv2
 
 from aidetector.adapters.individuals.folder import Folder
 from aidetector.adapters.individuals.records import Floor, FloorsFile
-from aidetector.adapters.media.images import encode_webp
+from aidetector.adapters.media.images import encode_webp, read_image
 from aidetector.contract.individuals import (
     CameraSeen,
     ExitsFile,
@@ -114,9 +114,7 @@ class Notes:
         return [
             (
                 drawn,
-                cv2.imread(
-                    str(self._folder.path / _picture(name)), cv2.IMREAD_UNCHANGED
-                ),
+                read_image(self._folder.path / _picture(name), cv2.IMREAD_UNCHANGED),
             )
             for name, drawn in self._maps().items()
         ]

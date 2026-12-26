@@ -2,13 +2,14 @@ import logging
 import math
 from collections.abc import Collection, Generator, Mapping
 from datetime import datetime, timedelta
+from pathlib import Path
 from threading import Event
 from urllib.parse import urlsplit
 
 import cv2
 
 from aidetector.adapters.diagnostics import resource_label
-from aidetector.adapters.media.images import shrink_image
+from aidetector.adapters.media.images import read_image, shrink_image
 from aidetector.adapters.sources.fisheye import FromAbove
 from aidetector.application.ports import (
     ReportStatus,
@@ -56,7 +57,7 @@ class FileSource:
             )
             started_at = self.started_at or datetime.now()
             if source_kind(source) == "image":
-                image = cv2.imread(source)
+                image = read_image(Path(source))
                 if image is None:
                     raise SourceError(f"Cannot read image source {index + 1}")
                 self.report_status(StatusEvent("frame", camera))

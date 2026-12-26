@@ -74,12 +74,17 @@ def test_accelerator_failure_falls_back_to_unwrapped_processor_session(
         original(path, **kwargs),
     )[1]
     monkeypatch.setattr(ort, "InferenceSession", broken_wrapper)
+    monkeypatch.setattr(
+        ort,
+        "get_available_providers",
+        lambda: ["TensorrtExecutionProvider", "CUDAExecutionProvider"],
+    )
 
     caplog.set_level(logging.WARNING)
     model = EmbeddingModel(fixed, "abc123")
     assert model.providers == ("CPUExecutionProvider",)
     assert calls == [
-        ("wrapper", None),
+        ("wrapper", ["CUDAExecutionProvider"]),
         ("unwrapped", ["CPUExecutionProvider"]),
     ]
     assert "falling back to the processor" in caplog.text

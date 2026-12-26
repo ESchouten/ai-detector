@@ -58,6 +58,16 @@ ARG TARGETARCH
 # Replace the base image's uv, which takes precedence over /bin on PATH.
 COPY --from=ghcr.io/astral-sh/uv:0.14.0 /uv /uvx /usr/local/bin/
 
+# The web application runs on Node, which may listen on port 80 without being root, also when
+# the container shares the host's network. It needs libatomic, which the ARM64 base lacks, and
+# OpenCV needs libGL and GLib, which the AMD64 base lacks. Before the sources, so that an
+# update of the application does not download these again.
+COPY --from=node /usr/local/bin/node /usr/local/bin/node
+RUN apt-get update \
+    && apt-get install --yes --no-install-recommends libatomic1 libcap2-bin libgl1 libglib2.0-0 \
+    && rm -rf /var/lib/apt/lists/* \
+    && setcap cap_net_bind_service=+ep /usr/local/bin/node
+
 WORKDIR /app/detector
 
 # Lock torch versions to prevent replacement by system packages. As name==version: the ARM64
@@ -95,14 +105,7 @@ RUN printf 'TYPE = "cuda"\nREF_NAME = "%s"\n' "$REF_NAME" > src/aidetector/versi
         ln -s "$(command -v aidetector)" /app/aidetector; \
     fi
 
-# The web application, which starts the detector and keeps it running. Node may listen on
-# port 80 without being root, also when the container shares the host's network. It needs
-# libatomic, which the ARM64 base lacks, and OpenCV needs libGL and GLib, which the AMD64 base lacks.
-COPY --from=node /usr/local/bin/node /usr/local/bin/node
-RUN apt-get update \
-    && apt-get install --yes --no-install-recommends libatomic1 libcap2-bin libgl1 libglib2.0-0 \
-    && rm -rf /var/lib/apt/lists/* \
-    && setcap cap_net_bind_service=+ep /usr/local/bin/node
+# The web application, which starts the detector and keeps it running.
 COPY --from=web --chown=nonroot:nonroot /app/web/build /app/build
 COPY --from=web --chown=nonroot:nonroot /app/web/package.json /app/web/node-server.mjs /app/
 COPY --from=web --chown=nonroot:nonroot /app/web/node_modules /app/node_modules

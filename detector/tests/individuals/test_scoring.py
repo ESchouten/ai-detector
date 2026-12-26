@@ -142,49 +142,43 @@ def test_only_pictures_a_model_gave_a_direction_can_be_compared():
     assert usable(vectors).tolist() == [[1, 0], [0, 1]]
 
 
-@pytest.mark.parametrize("rank_deficient", [False, True])
-def test_cholesky_gallery_matches_symmetric_eigendecomposition(rank_deficient):
-    rng = np.random.default_rng(7)
-    n_cows, dims = 12, 16
-    if rank_deficient:
-        centers = rng.standard_normal((n_cows, 4)) @ rng.standard_normal((4, dims))
-    else:
-        centers = rng.standard_normal((n_cows, dims))
-    centers = (centers / np.linalg.norm(centers, axis=1, keepdims=True)).astype(
-        np.float32
-    )
+# With more directions than dimensions and with fewer, and each where the
+# sightings differ along a few of them only.
+@pytest.mark.parametrize(
+    ("names", "dims", "rank"),
+    [(12, 16, 16), (12, 16, 8), (40, 128, 128), (40, 128, 32)],
+)
+def test_cholesky_gallery_matches_symmetric_eigendecomposition(names, dims, rank):
+    random = np.random.default_rng(7)
+    axes = np.linalg.qr(random.standard_normal((dims, rank)))[0].T
+    coats = random.standard_normal((names, rank))
     sightings = [
         embedded(
-            f"cow-{i % n_cows}",
-            (i // n_cows) + 1,
+            f"{name:03d}",
+            day,
             *(
-                (lambda v: v / np.linalg.norm(v))(
-                    centers[i % n_cows]
-                    + 0.2 * rng.standard_normal(dims).astype(np.float32)
-                )
+                direction(*((coats[name] + 0.2 * random.standard_normal(rank)) @ axes))
                 for _ in range(3)
             ),
         )
-        for i in range(n_cows * 4)
+        for name in range(names)
+        for day in range(1, 5)
     ]
     gallery = Gallery.of(sightings)
-    ordered = sorted(sightings, key=lambda s: s.name)
-    sym = Adaptation.of(ordered, centre_of(ordered), symmetric=True)
-    assert sym is not None
-    sym_vecs = sym(np.concatenate([s.vectors for s in ordered]))
-    sym_gallery = Gallery(
+    symmetric = Adaptation.of(sightings, centre_of(sightings), symmetric=True)
+    assert symmetric is not None
+    vectors = symmetric(np.concatenate([one.vectors for one in sightings]))
+    by_eigenvectors = Gallery(
         gallery.names,
-        sym_vecs,
+        vectors,
         gallery.offsets,
-        sym,
-        scoring._bias(sym_vecs, gallery.offsets),
+        symmetric,
+        scoring._bias(vectors, gallery.offsets),
     )
     queries = [
-        (lambda x: (x / np.linalg.norm(x, axis=1, keepdims=True)).astype(np.float32))(
-            rng.standard_normal((3, dims))
-        )
+        np.stack([direction(*random.standard_normal(dims)) for _ in range(3)])
         for _ in range(5)
     ]
-    np.testing.assert_allclose(
-        gallery.similarities(queries), sym_gallery.similarities(queries), atol=1e-5
+    assert gallery.similarities(queries) == pytest.approx(
+        by_eigenvectors.similarities(queries), abs=1e-5
     )

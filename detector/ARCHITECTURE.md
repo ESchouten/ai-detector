@@ -377,7 +377,7 @@ A picture is judged by what of it others fill: no more than `visit.covered_max` 
 - **Decided together.** Those that are in one picture now, or were seen beside each other, are different individuals, so a name one of them has is out of the running for the others. That only ever takes a name away, so standing beside a known individual makes nobody likelier. The surest goes first. A name recognised before stays down to 0.04 below the threshold while it is still the likeliest, so it does not flicker.
 - **Doubted.** A robot can hold another individual than it says. A sighting whose name came from a provider and that clearly looks like someone else is left out of the gallery, and one that would be recognised as someone else is listed in `seen.json` for a person to look at. A person's own word is never doubted.
 
-A herd grows and names keep coming, so nothing waits for a new gallery: it is made on its own thread while the last one serves. The threshold of a large gallery takes minutes. It is set again after a person changed a name, when the named sightings grew or shrank by a tenth, and after an update of the application, and the last one stands meanwhile. `thresholds.json` keeps it with what it was set from, so a start alone does not set it again.
+A herd grows and names keep coming, so nothing waits for a new gallery: it is made on its own thread while the last one serves. The threshold of a large gallery takes minutes. It is set again once nobody has changed a name for half a minute after a person did, when the named sightings grew or shrank by a tenth, and after an update of the application, and the last one stands meanwhile. `thresholds.json` keeps it with what it was set from, so a start alone does not set it again.
 
 ### Events
 

@@ -17,7 +17,7 @@ from dataclasses import dataclass, replace
 from functools import partial
 from operator import is_
 from threading import Lock
-from time import monotonic
+from time import monotonic, sleep
 
 from aidetector.adapters.individuals.folder import Folder
 from aidetector.adapters.individuals.records import Basis, ThresholdsFile
@@ -40,6 +40,9 @@ LARGE = 50
 # before its threshold is set again, unless a person changed a name: a few
 # more hardly move it.
 GROWN = 0.1
+# Seconds nobody must have changed a name before a large gallery's threshold is
+# set again: whoever changes one often changes more, and each asks for another.
+QUIET = 30.0
 # Making galleries takes at most one part in so many of a processor's time.
 RESTING = 10
 # Seconds an event waits for galleries that hold the latest names.
@@ -95,6 +98,8 @@ class Galleries:
         # of, and the work that has not begun.
         self._asked = self._made = Names()
         self._waiting: Future[None] | None = None
+        # When a person last changed a name.
+        self._said_at = 0.0
         self._rested = 0.0
         self._closing = False
         self.infrared_wanted = False
@@ -105,6 +110,8 @@ class Galleries:
         with self._lock:
             missing = self.infrared_wanted and self._known.infrared is None
             if self._made is not names or missing:
+                if names.said != self._asked.said:
+                    self._said_at = monotonic()
                 self._asked = names
                 if self._waiting is None and (patient or monotonic() >= self._rested):
                     self._waiting = self._making.submit(self._make)
@@ -189,8 +196,8 @@ class Galleries:
 
     def _review(self, light: _Light) -> None:
         """Set the threshold of the last large gallery that was made when that
-        is due, and find its suspects. It is given up when a person changes a
-        name meanwhile, which asks for another."""
+        is due, and find its suspects. It is given up once there is a newer one
+        in which a person changed a name, which asks for another."""
         with self._lock:
             waiting, light.waiting = light.waiting, None
         if waiting is None or self._closing:
@@ -200,13 +207,22 @@ class Galleries:
         basis = Basis(version=self._version, said=names.said, count=len(sightings))
         grown = abs(basis.count - last.count) >= GROWN * last.count
         due = (basis.version, basis.said) != (last.version, last.said) or grown
+
+        def outdated() -> bool:
+            newer = light.waiting
+            return self._closing or (newer is not None and newer[0].said != names.said)
+
         if due:
-            self._set(
-                light,
-                sightings,
-                basis,
-                lambda: self._closing or self._asked.said != names.said,
-            )
+            while (
+                light.threshold is not None
+                and monotonic() < self._said_at + QUIET
+                and not outdated()
+            ):
+                sleep(0.1)
+            if not outdated():
+                self._set(light, sightings, basis, outdated)
+            if outdated():
+                return
         suspects = find_suspects(sightings, gallery, light.threshold)
         with self._lock:
             compared = replace(

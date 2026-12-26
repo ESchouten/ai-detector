@@ -32,6 +32,7 @@ class Setting:
         self.asked = []
         monkeypatch.setattr(galleries_module, "calibrate", self)
         monkeypatch.setattr(galleries_module, "LARGE", 1)
+        monkeypatch.setattr(galleries_module, "QUIET", 0)
 
     def __call__(self, sightings, precision, stopped):
         self.asked.append(len(sightings))
@@ -196,6 +197,28 @@ def test_what_a_person_changes_sets_the_threshold_again(tmp_path, monkeypatch):
     register.flush()
     assert register.known().colour.threshold == 0.6
     assert setting.asked == [9, 9]
+
+
+def test_the_threshold_waits_until_nobody_changes_a_name(tmp_path, monkeypatch):
+    setting = Setting(monkeypatch, 0.4, 0.6)
+    setting.released.set()
+    register = register_of(tmp_path)
+    herd(register)
+    register.known(latest=True)
+    register.flush()
+    monkeypatch.setattr(galleries_module, "QUIET", 1)
+    said = {}
+    for _ in range(3):
+        said[keep(register, "9", "412")] = "412"
+        say(register, said)
+        assert register.known(latest=True).colour.threshold == 0.4
+    # The last changes nothing that is compared with.
+    say(register, said | {"f" * 32: "gone"})
+    register.known(latest=True)
+    assert setting.asked == [8]
+    register.flush()
+    assert register.known().colour.threshold == 0.6
+    assert setting.asked == [8, 11]
 
 
 def test_a_run_starts_with_the_threshold_an_earlier_one_set(tmp_path, monkeypatch):

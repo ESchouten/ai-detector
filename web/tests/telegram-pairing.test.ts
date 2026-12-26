@@ -86,18 +86,12 @@ test('only the exact private user start message matches, with bounded polling an
 	const group = start(1, code);
 	group.message.chat.type = 'group';
 	const extraText = start(3, `${code} extra`);
-	const bot = start(4, code);
-	bot.message.from.is_bot = true;
-	const differentSender = start(5, code);
-	differentSender.message.from.id = 999;
 	const mention = start(6, code);
 	mention.message.text = `/start@FarmAlertsBot ${code}`;
 	f.replies.getUpdates = () => [
 		group,
 		start(2, 'unrelated-code'),
 		extraText,
-		bot,
-		differentSender,
 		mention,
 		confirmation(7, code)
 	];
@@ -345,7 +339,7 @@ for (const destination of ['group', 'channel'] as const) {
 		const shared = (update: number, user: number, requestId = request.request_id) => ({
 			update_id: update,
 			message: {
-				from: { id: user, is_bot: false },
+				from: { id: user },
 				chat: { id: user, type: 'private' },
 				chat_shared: { request_id: requestId, chat_id: -456, title: 'Barn team' }
 			}
@@ -361,8 +355,6 @@ for (const destination of ['group', 'channel'] as const) {
 		);
 		f.replies.getUpdates = () => [
 			confirmation(5, code, 999, -456),
-			confirmation(6, code, 123, -789),
-			confirmation(7, code, 123, -456, 51),
 			confirmation(8, 'old-code', 123, -456)
 		];
 		assert.deepEqual(await f.pairings.poll(pairing.id), confirming);

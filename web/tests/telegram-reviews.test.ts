@@ -52,7 +52,7 @@ function callback(
 		callback_query: {
 			id: 'callback-' + update_id,
 			data: `review:${eventId}:${stage}`,
-			from: { id: 123, is_bot: false },
+			from: { id: 123 },
 			message: {
 				message_id: 42,
 				chat: { id: chat, type: chat > 0 ? 'private' : 'channel' },
@@ -120,14 +120,11 @@ test('a review is saved and answered even when its alert cannot be redrawn', asy
 	assert.equal(warn.mock.callCount(), 1);
 });
 
-test('unconnected chats, another bot and bot users cannot review local recordings', async (t) => {
+test('unconnected chats and another bot cannot review local recordings', async (t) => {
 	const f = await fixture(t);
 	await f.receive('fixture-token', callback(10, 'approved', 999));
 	assert.match(String(f.calls.at(-1)?.body.text), /not connected/);
 	await f.receive('different-token', callback());
-	const bot = callback();
-	bot.callback_query!.from.is_bot = true;
-	await f.receive('fixture-token', bot);
 	assert.equal(await f.archive.readReview(address), null);
 	assert.deepEqual(f.sent('editMessageReplyMarkup'), []);
 });

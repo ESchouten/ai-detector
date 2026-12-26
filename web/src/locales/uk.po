@@ -355,24 +355,6 @@ msgstr "Мій Telegram"
 msgid "This bot already has a connection in progress. Finish or cancel it before starting another."
 msgstr "У цього бота вже триває підключення. Завершіть або скасуйте його, перш ніж починати нове."
 
-#: src/lib/server/stream-preview.ts
-msgid "Invalid live picture received."
-msgstr "Отримано неправильне зображення з камери."
-
-#: src/lib/server/stream-preview.ts
-msgid "Live stream ended."
-msgstr "Трансляцію завершено."
-
-#: src/lib/server/stream-preview.ts
-#: src/lib/server/stream-preview.ts
-#: src/lib/server/stream-preview.ts
-msgid "Live stream unavailable."
-msgstr "Трансляція недоступна."
-
-#: src/lib/server/stream-preview.ts
-msgid "Live stream stopped receiving frames."
-msgstr "Трансляція перестала отримувати кадри."
-
 #: src/lib/server/telegram.ts
 #: src/lib/server/telegram.ts
 msgid "Telegram returned an unexpected reply. Please try again later."
@@ -389,10 +371,6 @@ msgstr "Цей токен бота недійсний. Скопіюйте пот
 #: src/lib/server/telegram.ts
 msgid "This bot is receiving messages in another application or has a webhook. Use a dedicated bot for AI Detector, or enter its chat ID manually."
 msgstr "Цей бот отримує повідомлення в іншому застосунку або використовує webhook. Використовуйте окремого бота для AI Detector або введіть ID чату вручну."
-
-#: src/lib/server/telegram.ts
-msgid "Telegram could not complete this request. Check your bot token and try again."
-msgstr "Telegram не зміг виконати цей запит. Перевірте токен бота й спробуйте ще раз."
 
 #: src/lib/server/telegram.ts
 msgid "This bot is connected to another application through a webhook. Its connection has not been changed. Use a dedicated bot for AI Detector, or enter its chat ID manually."

@@ -7,12 +7,11 @@ import { UserError } from '../user-error.ts';
 const chatSchema = v.object({
 	id: v.number(),
 	type: v.string(),
-	title: v.optional(v.string()),
 	first_name: v.optional(v.string()),
 	last_name: v.optional(v.string()),
 	username: v.optional(v.string())
 });
-const userSchema = v.object({ id: v.number(), is_bot: v.boolean() });
+const userSchema = v.object({ id: v.number() });
 const messageSchema = v.object({
 	chat_shared: v.optional(
 		v.object({ request_id: v.number(), chat_id: v.number(), title: v.optional(v.string()) })
@@ -89,10 +88,7 @@ function apiError(error: GrammyError): UserError {
 		return new UserError(
 			'This bot is receiving messages in another application or has a webhook. Use a dedicated bot for AI Detector, or enter its chat ID manually.'
 		);
-	return new UserError(
-		error.description ??
-			'Telegram could not complete this request. Check your bot token and try again.'
-	);
+	return new UserError(error.description);
 }
 
 export async function getTelegramBot(token: string, signal?: AbortSignal) {
@@ -134,14 +130,11 @@ export async function getTelegramUpdates(token: string, offset?: number, signal?
 	);
 }
 
+/** The person of a private chat, as Telegram shows them. */
 export function telegramRecipient(chat: v.InferOutput<typeof chatSchema>): TelegramRecipient {
 	return {
 		id: String(chat.id),
-		name:
-			chat.title ??
-			([chat.first_name, chat.last_name].filter(Boolean).join(' ') ||
-				chat.username ||
-				String(chat.id))
+		name: [chat.first_name, chat.last_name].filter(Boolean).join(' ')
 	};
 }
 
@@ -243,21 +236,17 @@ export async function sendTelegramConfirmation(
 	chat: string,
 	code: string,
 	signal: AbortSignal
-): Promise<number> {
-	const sent = result(
-		v.object({ message_id: v.number() }),
-		await request(
-			api(token, signal).sendMessage(
-				chat,
-				'AI Detector test alert. Choose Confirm connection to receive detector alerts in this chat.',
-				{
-					reply_markup: { inline_keyboard: [[{ text: 'Confirm connection', callback_data: code }]] }
-				}
-			),
-			signal
-		)
+): Promise<void> {
+	await request(
+		api(token, signal).sendMessage(
+			chat,
+			'AI Detector test alert. Choose Confirm connection to receive detector alerts in this chat.',
+			{
+				reply_markup: { inline_keyboard: [[{ text: 'Confirm connection', callback_data: code }]] }
+			}
+		),
+		signal
 	);
-	return sent.message_id;
 }
 
 export async function acknowledgeTelegramConnection(

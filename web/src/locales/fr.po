@@ -355,24 +355,6 @@ msgstr "Mon Telegram"
 msgid "This bot already has a connection in progress. Finish or cancel it before starting another."
 msgstr "Une connexion est déjà en cours pour ce bot. Terminez-la ou annulez-la avant d’en démarrer une autre."
 
-#: src/lib/server/stream-preview.ts
-msgid "Invalid live picture received."
-msgstr "Image en direct non valide reçue."
-
-#: src/lib/server/stream-preview.ts
-msgid "Live stream ended."
-msgstr "Flux en direct terminé."
-
-#: src/lib/server/stream-preview.ts
-#: src/lib/server/stream-preview.ts
-#: src/lib/server/stream-preview.ts
-msgid "Live stream unavailable."
-msgstr "Flux en direct indisponible."
-
-#: src/lib/server/stream-preview.ts
-msgid "Live stream stopped receiving frames."
-msgstr "Le flux en direct ne reçoit plus d’images."
-
 #: src/lib/server/telegram.ts
 #: src/lib/server/telegram.ts
 msgid "Telegram returned an unexpected reply. Please try again later."
@@ -389,10 +371,6 @@ msgstr "Ce jeton du bot n’est pas valide. Copiez le jeton actuel depuis BotFat
 #: src/lib/server/telegram.ts
 msgid "This bot is receiving messages in another application or has a webhook. Use a dedicated bot for AI Detector, or enter its chat ID manually."
 msgstr "Ce bot reçoit des messages dans une autre application ou possède un webhook. Utilisez un bot réservé à AI Detector ou saisissez son identifiant de chat manuellement."
-
-#: src/lib/server/telegram.ts
-msgid "Telegram could not complete this request. Check your bot token and try again."
-msgstr "Telegram n’a pas pu traiter cette demande. Vérifiez le jeton du bot et réessayez."
 
 #: src/lib/server/telegram.ts
 msgid "This bot is connected to another application through a webhook. Its connection has not been changed. Use a dedicated bot for AI Detector, or enter its chat ID manually."

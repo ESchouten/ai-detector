@@ -6,6 +6,7 @@ import sys
 from concurrent.futures import ThreadPoolExecutor
 from io import BytesIO
 from threading import Event
+from time import monotonic, sleep
 
 import pytest
 
@@ -35,6 +36,13 @@ class Output(BytesIO):
 
     def sent(self, kind="status"):
         return messages(self.getvalue().decode(), kind)
+
+
+def until(done):
+    deadline = monotonic() + 5
+    while not done():
+        assert monotonic() < deadline
+        sleep(0.01)
 
 
 @pytest.fixture
@@ -107,8 +115,7 @@ def test_an_application_that_reads_slowly_holds_nobody_up_and_misses_only_what_i
         for camera in ("one", "two"):
             pipe.report(StatusEvent("delivery", camera))
         output.reading.set()
-        while len(output.sent("cameras")) < 3:
-            assert output.writing.wait(5)
+        until(lambda: len(output.sent("cameras")) == 3)
     # What must not be missed goes before the newest of the rest.
     lines = [json.loads(line) for line in output.getvalue().splitlines()]
     assert [line["type"] for line in lines] == ["cameras"] + 2 * ["status"] + 2 * [
@@ -125,8 +132,7 @@ def test_a_picture_that_cannot_be_made_does_not_end_the_connection(
 
     with pipe.open():
         pipe.send_newest("camera", broken)
-        while "A live picture could not be made" not in caplog.text:
-            Event().wait(0.01)
+        until(lambda: "A live picture could not be made" in caplog.text)
         pipe.report(StatusEvent("ready"))
     assert [record["event"] for record in output.sent()] == ["ready"]
 

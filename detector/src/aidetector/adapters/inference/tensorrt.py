@@ -1,9 +1,8 @@
 """Build and run TensorRT engines of checkpoints and ONNX models for this GPU.
 
 Engines take minutes to build and are much faster than PyTorch or ONNX Runtime.
-All TensorRT engines in one process share a single GPU activation scratch pool
-and replay per-shape CUDA graphs to minimise unified-memory footprint and CPU
-kernel-launch overhead on Jetsons.
+All engines in one process compute in the same scratch memory, and replay a CUDA
+graph per input shape instead of launching every kernel again.
 """
 
 from __future__ import annotations
@@ -20,7 +19,7 @@ from dataclasses import dataclass
 from importlib import import_module
 from importlib.metadata import PackageNotFoundError, version
 from pathlib import Path
-from threading import Lock
+from threading import Lock, RLock
 from typing import Any, cast
 
 import numpy as np
@@ -43,9 +42,8 @@ BUILD_TIMEOUT = 1800.0
 ENGINE = "model.engine"
 # The wheels for Windows carry their CUDA version, unlike JetPack's package.
 PACKAGE = "tensorrt-cu13" if sys.platform == "win32" else "tensorrt"
-# Integrated GPUs (Jetsons) share unified RAM and have few SMs: capping engine
-# batch cuts activation and I/O binding memory nearly in half while larger
-# camera counts split into chunks transparently.
+# A Jetson's GPU shares the computer's memory, and an engine reserves memory for its
+# largest batch. More cameras than this are split into several batches.
 INTEGRATED_BATCH_MAX = 4
 # Hot input shapes kept as captured CUDA graphs per dynamic engine (e.g. a
 # 7-camera integrated detector chunked into batch 4 and batch 3).
@@ -56,77 +54,52 @@ class TensorRTWorkspace:
     """One shared CUDA activation scratch buffer and stream for every TensorRT
     engine in this process.
 
-    TensorRT's execution context memory is only used during a forward pass, not
-    by I/O tensors. Sharing one buffer of ``max(device_memory_size_v2)`` across
-    all engines avoids duplicating hundreds of megabytes per model on unified
-    memory devices such as Jetsons.
+    An engine only needs this memory during a forward pass, so one buffer as
+    large as the largest needs serves them all. Who runs on it holds `lock`.
     """
 
     def __init__(self) -> None:
-        self.lock = Lock()
+        self.lock = RLock()
+        self.stream: Any = None
+        self.generation = 0
         self._buffer: torch.Tensor | None = None
         self._device: torch.device | None = None
-        self._stream: Any = None
-        self._generation = 0
-
-    @property
-    def generation(self) -> int:
-        return self._generation
-
-    @property
-    def stream(self) -> Any:
-        return self._stream
 
     def reserve(self, size: int, device: torch.device) -> tuple[int, int, int]:
         """Ensure the shared buffer holds at least `size` bytes on `device`."""
         with self.lock:
-            return self._reserve_locked(size, device)
-
-    def _reserve_locked(self, size: int, device: torch.device) -> tuple[int, int, int]:
-        needed = max(size, 1)
-        if (
-            self._buffer is None
-            or self._buffer.numel() < needed
-            or self._device != device
-        ):
-            if self._buffer is not None:
-                self._buffer = None
-                if device.type == "cuda":
-                    torch.cuda.empty_cache()
-            self._buffer = torch.empty(needed, dtype=torch.uint8, device=device)
-            self._device = device
-            self._generation += 1
-        if self._stream is None and device.type == "cuda":
-            self._stream = torch.cuda.Stream(device)
-        return (
-            int(self._buffer.data_ptr()),
-            int(self._buffer.numel()),
-            self._generation,
-        )
-
-    def pointer_and_size(self, size: int, device: torch.device) -> tuple[int, int, int]:
-        """Must be called with `self.lock` held."""
-        return self._reserve_locked(size, device)
+            needed = max(size, 1)
+            if (
+                self._buffer is None
+                or self._buffer.numel() < needed
+                or self._device != device
+            ):
+                if self._buffer is not None:
+                    self._buffer = None
+                    if device.type == "cuda":
+                        torch.cuda.empty_cache()
+                self._buffer = torch.empty(needed, dtype=torch.uint8, device=device)
+                self._device = device
+                self.generation += 1
+            if self.stream is None and device.type == "cuda":
+                self.stream = torch.cuda.Stream(device)
+            return (
+                int(self._buffer.data_ptr()),
+                int(self._buffer.numel()),
+                self.generation,
+            )
 
     def release(self) -> None:
         with self.lock:
             self._buffer = None
             self._device = None
-            self._stream = None
-            self._generation += 1
+            self.stream = None
+            self.generation += 1
         if torch.cuda.is_available():
             torch.cuda.empty_cache()
 
 
-_WORKSPACE = TensorRTWorkspace()
-
-
-def workspace() -> TensorRTWorkspace:
-    return _WORKSPACE
-
-
-def reset_workspace() -> None:
-    _WORKSPACE.release()
+WORKSPACE = TensorRTWorkspace()
 
 
 def _engine_device_memory_size(engine: Any) -> int:
@@ -228,7 +201,7 @@ def shared_tensorrt_loading() -> Generator[dict[int, tuple[int, int]]]:
         return
     with _LOADING_LOCK:
         original = engine_cls.create_execution_context
-        pool = workspace()
+        pool = WORKSPACE
         device = (
             torch.device("cuda:0") if torch.cuda.is_available() else torch.device("cpu")
         )
@@ -276,7 +249,6 @@ class _TensorRTRunner:
         self._engine: Any = backend.model
         self._context: Any = backend.context
         self._device = backend.device
-        self._is_trt10 = bool(getattr(backend, "is_trt10", False))
         self._dynamic = bool(getattr(backend, "dynamic", False))
         self._input_name = backend.input
         self._output_names = list(backend.output_names)
@@ -298,8 +270,7 @@ class _TensorRTRunner:
         if hasattr(backend, "graph"):
             backend.graph = None
         if (
-            self._is_trt10
-            and self._device.type == "cuda"
+            self._device.type == "cuda"
             and (aux_count := int(getattr(self._engine, "num_aux_streams", 0) or 0)) > 0
             and hasattr(self._context, "set_aux_streams")
         ):
@@ -308,10 +279,8 @@ class _TensorRTRunner:
             ]
             self._context.set_aux_streams([s.cuda_stream for s in self._aux_streams])
         self._can_graph = (
-            self._is_trt10
-            and self._device.type == "cuda"
+            self._device.type == "cuda"
             and hasattr(torch.cuda, "CUDAGraph")
-            and hasattr(self._context, "execute_async_v3")
             and not backend.metadata.get("args", {}).get("nms", False)
             and backend.metadata.get("dla") is None
         )
@@ -319,9 +288,7 @@ class _TensorRTRunner:
     def _ensure_memory(self) -> int:
         if self._needed_mem <= 0:
             return self._pool.generation
-        ptr, size, generation = self._pool.pointer_and_size(
-            self._needed_mem, self._device
-        )
+        ptr, size, generation = self._pool.reserve(self._needed_mem, self._device)
         if generation != self._bound_generation:
             _bind_device_memory(self._context, ptr, size)
             self._bound_generation = generation
@@ -331,13 +298,7 @@ class _TensorRTRunner:
     def _prepare_shapes(self, shape: tuple[int, ...]) -> tuple[int, ...]:
         bindings = self._backend.bindings
         if self._dynamic and shape != bindings[self._input_name].shape:
-            if self._is_trt10:
-                ok = self._context.set_input_shape(self._input_name, shape)
-            else:
-                ok = self._context.set_binding_shape(
-                    self._engine.get_binding_index(self._input_name), shape
-                )
-            if not ok:
+            if not self._context.set_input_shape(self._input_name, shape):
                 raise ValueError(
                     f"input size {shape} is outside the TensorRT optimization profile"
                 )
@@ -346,19 +307,9 @@ class _TensorRTRunner:
                 shape=shape, data=self._input_buf
             )
             for name in self._output_names:
-                out_shape = (
-                    tuple(self._context.get_tensor_shape(name))
-                    if self._is_trt10
-                    else tuple(
-                        self._context.get_binding_shape(
-                            self._engine.get_binding_index(name)
-                        )
-                    )
-                )
-                bindings[name].data.resize_(out_shape)
-        if self._is_trt10:
-            for name, binding in bindings.items():
-                self._context.set_tensor_address(name, int(binding.data.data_ptr()))
+                bindings[name].data.resize_(tuple(self._context.get_tensor_shape(name)))
+        for name, binding in bindings.items():
+            self._context.set_tensor_address(name, int(binding.data.data_ptr()))
         return tuple(int(binding.data.data_ptr()) for binding in bindings.values())
 
     def _run_one(self, im: torch.Tensor) -> list[torch.Tensor]:
@@ -382,11 +333,7 @@ class _TensorRTRunner:
                 stream.synchronize()
                 return [bindings[name].data for name in self._sorted_outputs]
 
-            if (
-                self._is_trt10
-                and stream is not None
-                and hasattr(self._context, "execute_async_v3")
-            ):
+            if stream is not None:
                 count = self._seen.get(shape, 0) + 1
                 self._seen[shape] = count
                 stream.wait_stream(torch.cuda.current_stream(self._device))
@@ -465,7 +412,7 @@ def wrap_tensorrt_backend(
         needed_mem, bound_generation = shared_contexts[id(backend.context)]
     runner = _TensorRTRunner(
         backend,
-        workspace(),
+        WORKSPACE,
         needed_mem=needed_mem,
         bound_generation=bound_generation,
     )
@@ -484,7 +431,7 @@ def prepare_engine(
     models, source = runtime.models, Path(checkpoint.model)
     gpu = torch.cuda.get_device_properties(0)
     built_batch = _engine_batch(batch, gpu)
-    opt_height = min(checkpoint.imgsz, min(picture_heights(checkpoint.imgsz)))
+    opt_height = min(picture_heights(checkpoint.imgsz))
     arguments = {
         **onnx_arguments(
             checkpoint, built_batch, runtime.half, runtime.opset, "engine"
@@ -525,6 +472,19 @@ def prepare_engine(
     return models.faster(key, make, now=gpu.is_integrated)
 
 
+def _computer(gpu: Any, *libraries: str) -> dict[str, Any]:
+    """What an engine is built for, and runs on alone."""
+    return {
+        "platform": [platform.system(), platform.machine()],
+        "gpu": [gpu.name, gpu.major, gpu.minor, gpu.total_memory],
+        "driver": os.environ.get("AI_DETECTOR_NVIDIA_DRIVER", ""),
+        "cuda": torch.version.cuda,
+        "libraries": {
+            name: version(name) for name in (PACKAGE, "torch", "onnx", *libraries)
+        },
+    }
+
+
 def _identity(
     task: str, arguments: dict[str, Any], gpu: Any, opt_height: int
 ) -> dict[str, Any]:
@@ -536,14 +496,7 @@ def _identity(
         "largest": arguments["imgsz"],
         "opt_height": opt_height,
         "max_aux_streams": 0,
-        "platform": [platform.system(), platform.machine()],
-        "gpu": [gpu.name, gpu.major, gpu.minor, gpu.total_memory],
-        "driver": os.environ.get("AI_DETECTOR_NVIDIA_DRIVER", ""),
-        "cuda": torch.version.cuda,
-        "libraries": {
-            name: version(name)
-            for name in (PACKAGE, "torch", "ultralytics", "onnx", "onnxslim")
-        },
+        **_computer(gpu, "ultralytics", "onnxslim"),
     }
 
 
@@ -560,33 +513,25 @@ def _configure_builder(
         set_shape = profile.set_shape
 
         def bounded(self: Any, name: str, min: Any, opt: Any, max: Any) -> Any:
-            opt_shape = (opt[0], opt[1], min_dim(opt[2], opt_height), opt[3])
-            return set_shape(self, name, min, opt_shape, opt)
+            return set_shape(self, name, min, (*opt[:2], opt_height, opt[3]), opt)
 
         profile.set_shape = bounded
         builder_cls = trt.Builder
-        create_config = getattr(builder_cls, "create_builder_config", None)
-        if create_config is not None:
+        create_config = builder_cls.create_builder_config
 
-            def make_config(self: Any) -> Any:
-                config = create_config(self)
-                if hasattr(config, "max_aux_streams"):
-                    config.max_aux_streams = 0
-                return config
+        def make_config(self: Any) -> Any:
+            config = create_config(self)
+            config.max_aux_streams = 0
+            return config
 
-            builder_cls.create_builder_config = make_config
+        builder_cls.create_builder_config = make_config
         try:
             return build(*arguments, **settings)
         finally:
             profile.set_shape = set_shape
-            if create_config is not None:
-                builder_cls.create_builder_config = create_config
+            builder_cls.create_builder_config = create_config
 
     return onnx2engine
-
-
-def min_dim(value: int, target: int) -> int:
-    return min(value, target) if target > 0 else value
 
 
 def build_and_test(checkpoint: str, task: str, arguments: dict[str, Any]) -> None:
@@ -595,8 +540,9 @@ def build_and_test(checkpoint: str, task: str, arguments: dict[str, Any]) -> Non
         logger.info("Building an engine of %s; settings=%s", checkpoint, arguments)
         sdk: Any = import_module("ultralytics.utils.export.engine")
         size = arguments["imgsz"]
-        opt_height = min(size, min(picture_heights(size)))
-        sdk.onnx2engine = _configure_builder(sdk.onnx2engine, opt_height)
+        sdk.onnx2engine = _configure_builder(
+            sdk.onnx2engine, min(picture_heights(size))
+        )
         engine = YOLO(checkpoint, task=task).export(**arguments)
         model = YOLO(str(engine), task=task)
         batch = arguments["batch"]
@@ -648,19 +594,14 @@ def _onnx_input_spec(
     dims = graph.input[0].type.tensor_type.shape.dim
     if len(dims) != 4:
         raise ValueError("An embedding model needs an N×3×H×W input")
-    batch_dim = dims[0].dim_value if dims[0].HasField("dim_value") else 0
-    h_dim = dims[2].dim_value if dims[2].HasField("dim_value") else 0
-    w_dim = dims[3].dim_value if dims[3].HasField("dim_value") else 0
-    if h_dim and w_dim:
-        height, width = int(h_dim), int(w_dim)
-    elif size is not None:
-        height = width = int(size)
-    else:
-        raise ValueError(
-            "The model takes pictures of any size and needs to be told which"
-        )
-    batch = int(batch_dim) if batch_dim > 0 else max(1, int(max_batch))
-    return height, width, batch
+    batch, _, height, width = (dim.dim_value for dim in dims)
+    if not (height and width):
+        if size is None:
+            raise ValueError(
+                "The model takes pictures of any size and needs to be told which"
+            )
+        height = width = size
+    return height, width, batch if batch > 0 else max_batch
 
 
 def _onnx_identity(
@@ -673,11 +614,7 @@ def _onnx_identity(
         "batch": batch,
         "half": half,
         "max_aux_streams": 0,
-        "platform": [platform.system(), platform.machine()],
-        "gpu": [gpu.name, gpu.major, gpu.minor, gpu.total_memory],
-        "driver": os.environ.get("AI_DETECTOR_NVIDIA_DRIVER", ""),
-        "cuda": torch.version.cuda,
-        "libraries": {name: version(name) for name in (PACKAGE, "torch", "onnx")},
+        **_computer(gpu),
     }
 
 
@@ -693,11 +630,10 @@ def prepare_onnx_engine(
     if path.suffix != ".onnx":
         return None
     gpu = torch.cuda.get_device_properties(0)
-    effective_batch = (
-        min(max_batch, INTEGRATED_BATCH_MAX) if gpu.is_integrated else max_batch
-    )
     try:
-        height, width, built_batch = _onnx_input_spec(source, size, effective_batch)
+        height, width, built_batch = _onnx_input_spec(
+            source, size, _engine_batch(max_batch, gpu)
+        )
         key = content_key(
             _onnx_identity(height, width, built_batch, runtime.half, gpu), path
         )
@@ -732,9 +668,7 @@ def _read_onnx_header(
     metadata_map = {prop.key: prop.value for prop in onnx_model.metadata_props}
     orig_in = onnx_model.graph.input[0]
     orig_dims: list[int | str] = [
-        int(dim.dim_value)
-        if dim.HasField("dim_value") and dim.dim_value > 0
-        else dim.dim_param or "dynamic"
+        dim.dim_value if dim.dim_value > 0 else dim.dim_param or "dynamic"
         for dim in orig_in.type.tensor_type.shape.dim
     ]
     if len(orig_dims) == 4 and max_batch == 1 and not isinstance(orig_dims[0], int):
@@ -810,7 +744,7 @@ def _verify_onnx_engine(
     width: int,
     max_batch: int,
 ) -> None:
-    session = TensorRTSession(Path(output), workspace())
+    session = TensorRTSession(Path(output), WORKSPACE)
     try:
         for count in sorted({1, max_batch}):
             sample = np.zeros((count, 3, height, width), dtype=np.float32)
@@ -892,7 +826,7 @@ class TensorRTSession:
     def __init__(self, path: Path, pool: TensorRTWorkspace | None = None):
         trt: Any = import_module("tensorrt")
 
-        self._pool = pool or workspace()
+        self._pool = pool or WORKSPACE
         self._device = (
             torch.device("cuda:0") if torch.cuda.is_available() else torch.device("cpu")
         )
@@ -1022,9 +956,7 @@ class TensorRTSession:
     def _ensure_memory(self) -> int:
         if self._needed_mem <= 0:
             return self._pool.generation
-        ptr, size, generation = self._pool.pointer_and_size(
-            self._needed_mem, self._device
-        )
+        ptr, size, generation = self._pool.reserve(self._needed_mem, self._device)
         if generation != self._bound_generation:
             _bind_device_memory(self._context, ptr, size)
             self._bound_generation = generation
@@ -1208,7 +1140,7 @@ def open_onnx_engine(
     if folder is None:
         return None
     try:
-        return TensorRTSession(folder / ENGINE, workspace())
+        return TensorRTSession(folder / ENGINE, WORKSPACE)
     except (RuntimeError, ImportError, OSError, KeyError, ValueError) as error:
         runtime.models.reject(folder, str(error))
         return None

@@ -582,9 +582,9 @@ def run_application(
             and required
             and inference_mod.nvidia_gpu()
         ):
-            from aidetector.adapters.inference.tensorrt import reset_workspace
+            from aidetector.adapters.inference.tensorrt import WORKSPACE
 
-            resources.callback(reset_workspace)
+            resources.callback(WORKSPACE.release)
             pre_runtime = Runtime(
                 "torch", True, config.onnx.opset, models, tensorrt=True
             )

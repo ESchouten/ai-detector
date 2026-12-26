@@ -23,6 +23,7 @@ from aidetector.adapters.inference.runtime import Runtime
 from aidetector.adapters.inference.tensorrt import (
     ENGINE,
     INTEGRATED_BATCH_MAX,
+    WORKSPACE,
     TensorRTSession,
     TensorRTWorkspace,
     build_and_test,
@@ -30,7 +31,6 @@ from aidetector.adapters.inference.tensorrt import (
     open_onnx_engine,
     prepare_engine,
     prepare_onnx_engine,
-    reset_workspace,
     shared_tensorrt_loading,
     wrap_tensorrt_backend,
 )
@@ -449,7 +449,7 @@ def test_shared_tensorrt_workspace_reuses_buffer_and_grows_on_demand(monkeypatch
 
     fake_trt = SimpleNamespace(ICudaEngine=FakeEngine)
     monkeypatch.setitem(sys.modules, "tensorrt", fake_trt)
-    reset_workspace()
+    WORKSPACE.release()
     try:
         with shared_tensorrt_loading() as shared_contexts:
             first = FakeEngine(4096).create_execution_context()
@@ -465,7 +465,7 @@ def test_shared_tensorrt_workspace_reuses_buffer_and_grows_on_demand(monkeypatch
         assert shared_contexts[id(third)][0] == 16384
         assert shared_contexts[id(third)][1] > shared_contexts[id(first)][1]
     finally:
-        reset_workspace()
+        WORKSPACE.release()
 
 
 def test_bind_device_memory_supports_all_tensorrt_api_shapes():
@@ -557,7 +557,7 @@ def test_shared_tensorrt_loading_falls_back_without_recursion_and_skips_rebind(
 
     fake_trt = SimpleNamespace(ICudaEngine=FakeEngine)
     monkeypatch.setitem(sys.modules, "tensorrt", fake_trt)
-    reset_workspace()
+    WORKSPACE.release()
     try:
         with shared_tensorrt_loading() as shared_contexts:
             engine = FakeEngine()
@@ -612,7 +612,7 @@ def test_shared_tensorrt_loading_falls_back_without_recursion_and_skips_rebind(
         assert ctx.executed == 1
         assert bind_calls == []
     finally:
-        reset_workspace()
+        WORKSPACE.release()
 
 
 def test_shared_tensorrt_loading_supports_user_managed_strategy_and_none_error(
@@ -645,7 +645,7 @@ def test_shared_tensorrt_loading_supports_user_managed_strategy_and_none_error(
         ExecutionContextAllocationStrategy=strategy,
     )
     monkeypatch.setitem(sys.modules, "tensorrt", fake_trt)
-    reset_workspace()
+    WORKSPACE.release()
     try:
         with shared_tensorrt_loading() as shared_contexts:
             engine = StrategyEngine()
@@ -660,7 +660,7 @@ def test_shared_tensorrt_loading_supports_user_managed_strategy_and_none_error(
             ):
                 broken.create_execution_context()
     finally:
-        reset_workspace()
+        WORKSPACE.release()
 
 
 def test_integrated_gpu_caps_engine_batch_and_runner_chunks_larger_batches(
@@ -734,7 +734,7 @@ def test_integrated_gpu_caps_engine_batch_and_runner_chunks_larger_batches(
         bindings=bindings,
         metadata={},
     )
-    reset_workspace()
+    WORKSPACE.release()
     try:
         wrap_tensorrt_backend(backend)
         batch = torch.arange(7, dtype=torch.float32).view(7, 1, 1, 1).expand(7, 3, 8, 8)
@@ -746,7 +746,7 @@ def test_integrated_gpu_caps_engine_batch_and_runner_chunks_larger_batches(
         backend._aidetector_release()
         assert backend.context is None
     finally:
-        reset_workspace()
+        WORKSPACE.release()
 
 
 class _FakeTensorIOMode:

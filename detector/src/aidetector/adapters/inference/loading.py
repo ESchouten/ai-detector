@@ -3,7 +3,7 @@
 import logging
 import pathlib
 from collections.abc import Callable, Generator, Sequence
-from contextlib import contextmanager
+from contextlib import contextmanager, nullcontext
 from pathlib import Path
 from typing import Any, cast
 
@@ -20,6 +20,12 @@ from aidetector.adapters.inference.conversion import (
 )
 from aidetector.adapters.inference.model_assets import ultralytics_path
 from aidetector.adapters.inference.runtime import Runtime
+from aidetector.adapters.inference.tensorrt import (
+    ENGINE,
+    prepare_engine,
+    shared_tensorrt_loading,
+    wrap_tensorrt_backend,
+)
 from aidetector.application.ports import ReportStatus, StatusEvent, ignore_status
 from aidetector.domain.models import Pixels
 
@@ -46,14 +52,8 @@ class LoadedModel:
     ):
         self._size = size
         self._open_shape = open_shape
-        if model is not None:
-            self.names = model.names
-            self._used = False
-            self.models: dict[Shape | None, YOLO] = {self._shape((size, size)): model}
-        else:
-            self.names = {} if names is None else dict(names)
-            self._used = True
-            self.models = {}
+        self.names = names or {} if model is None else model.names
+        self.models: dict[Shape | None, YOLO] = {} if model is None else {None: model}
 
     def _shape(self, picture: Shape) -> Shape | None:
         return None if self._open_shape is None else core_ml_shape(picture, self._size)
@@ -64,11 +64,6 @@ class LoadedModel:
         for index, picture in enumerate(pictures):
             shape = self._shape((picture.shape[0], picture.shape[1]))
             groups.setdefault(shape, []).append(index)
-        if not self._used:
-            # The one opened at the start is square; most cameras are not.
-            for shape in self.models.keys() - groups.keys():
-                self.models.pop(shape).predictor = None
-            self._used = True
         for shape in groups.keys() - self.models.keys():
             assert self._open_shape is not None and shape is not None
             self.models[shape] = self._open_shape(shape)
@@ -130,8 +125,6 @@ def open_model(
 def _open_engine(
     checkpoint: Checkpoint, batch: int, runtime: Runtime, report_status: ReportStatus
 ) -> YOLO | None:
-    from aidetector.adapters.inference.tensorrt import ENGINE, prepare_engine
-
     folder = prepare_engine(checkpoint, batch, runtime, report_status)
     if folder is None:
         return None
@@ -162,25 +155,21 @@ def _open(path: Path, task: str, half: bool, report_status: ReportStatus) -> YOL
         model.predictor = model._smart_load("predictor")(
             overrides=overrides, _callbacks=model.callbacks
         )
+        engine = path.suffix == ".engine"
         try:
-            if path.suffix == ".engine":
-                from aidetector.adapters.inference.tensorrt import (
-                    shared_tensorrt_loading,
-                    wrap_tensorrt_backend,
-                )
-
-                with shared_tensorrt_loading() as shared_contexts:
-                    model.predictor.setup_model(
-                        model=model.model, verbose=logger.isEnabledFor(logging.DEBUG)
-                    )
-                if (
-                    backend := getattr(model.predictor.model, "backend", None)
-                ) is not None and model.predictor.model.format == "engine":
-                    wrap_tensorrt_backend(backend, shared_contexts=shared_contexts)
-            else:
+            with (
+                shared_tensorrt_loading() if engine else nullcontext()
+            ) as shared_contexts:
                 model.predictor.setup_model(
                     model=model.model, verbose=logger.isEnabledFor(logging.DEBUG)
                 )
+            if (
+                engine
+                and (backend := getattr(model.predictor.model, "backend", None))
+                is not None
+                and model.predictor.model.format == "engine"
+            ):
+                wrap_tensorrt_backend(backend, shared_contexts=shared_contexts)
         except BaseException:
             model.predictor = None
             raise

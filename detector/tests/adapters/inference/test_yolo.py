@@ -543,12 +543,12 @@ def test_core_ml_looks_at_each_shape_of_picture_with_a_model_of_its_own():
     class ShapedModel(Model):
         predictor = object()
 
-    square, models = ShapedModel(), {}
+    models = {}
 
     def open_shape(shape):
         return models.setdefault(shape, ShapedModel())
 
-    loaded = LoadedModel(square, 640, open_shape)
+    loaded = LoadedModel(None, 640, open_shape, names=Model.names)
     detector = YoloDetector(
         loaded, YoloConfig(model="model.pt", imgsz=640), ("wide", "tall", "beside")
     )
@@ -561,8 +561,6 @@ def test_core_ml_looks_at_each_shape_of_picture_with_a_model_of_its_own():
         }
 
     assert list(detector.detect(pictures("wide"))) == ["wide"]
-    # The one that was opened at the start is not needed.
-    assert square.predictor is None
     assert list(loaded.models.values()) == [models[384, 640]]
 
     found = detector.detect(pictures("wide", "tall", "beside"))

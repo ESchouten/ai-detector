@@ -7,6 +7,7 @@ import { setTimeout } from 'node:timers/promises';
 import { execFile } from 'node:child_process';
 import { promisify } from 'node:util';
 import ffmpeg from 'ffmpeg-static';
+import { TAKEN } from '../src/lib/server/live-view.ts';
 import { createPreviewStream } from '../src/lib/server/stream-preview.ts';
 import { PreviewPool } from '../src/lib/server/preview-pool.ts';
 import { temporaryDirectory } from './support/files.ts';
@@ -40,6 +41,18 @@ test(
 		await waitFor(() => exited(pid));
 	}
 );
+
+test('a preview ends at once when the detector takes the camera', posixOnly, async (t) => {
+	const { directory, source } = await fixture(t);
+	const pool = new PreviewPool();
+	t.after(() => pool.close());
+	const viewing = new AbortController();
+	const reader = pool.open(source, executable, viewing.signal).getReader();
+	await reader.read();
+	const pid = Number(await readStartedFile(path.join(directory, 'pid')));
+	viewing.abort(TAKEN);
+	await waitFor(() => exited(pid));
+});
 
 test('real camera previews sample frames without filling timestamp gaps with duplicates', async (t) => {
 	const ffmpegPath = ffmpeg;

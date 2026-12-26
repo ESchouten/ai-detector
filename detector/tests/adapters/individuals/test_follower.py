@@ -4,6 +4,7 @@ to who is in an event."""
 from dataclasses import replace
 from datetime import datetime
 from itertools import pairwise
+from threading import Event
 
 import numpy as np
 
@@ -160,6 +161,29 @@ def test_a_track_gone_before_it_settled_is_saved_with_what_was_seen(tmp_path):
     watch(follower, range(2, 12), [(2, "233", PLACES[1])])
     gone = who(follower, 1)
     assert gone is not None and len(pictures(register, gone)) == 2
+
+
+def test_a_stop_does_not_wait_for_what_the_model_sees_of_unnamed_ones(
+    tmp_path, monkeypatch
+):
+    register = register_of(tmp_path)
+    follower = follower_of(register)
+    stopping, close = Event(), register.close
+    monkeypatch.setattr(register, "close", lambda: (stopping.set(), close()))
+    register.worker.submit(stopping.wait)
+    for second in range(7):
+        follower.observe(SOURCE, picture(second, [(1, "412", PLACES[0])]))
+    follower.close()
+
+    [sighting] = saved(register)
+    assert record(register, sighting).crops == 4
+    seen = register.sightings.directory / sighting
+    assert not list(seen.glob("vectors-*"))
+    # It is made of the saved pictures once a person names her.
+    register = register_of(tmp_path)
+    say(register, {sighting: "412"})
+    register.known(latest=True)
+    assert list(seen.glob("vectors-*"))
 
 
 def test_pictures_stay_whole_and_the_model_sees_only_inside_the_outline(tmp_path):

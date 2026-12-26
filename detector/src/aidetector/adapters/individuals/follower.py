@@ -121,6 +121,7 @@ class Follower:
         self._floors = floors
         self._maps = maps
         self._finding: Future[None] | None = None
+        self._closing = False
         self._scene = Scene(
             kind,
             {camera: watched.places for camera, watched in cameras.items()},
@@ -213,6 +214,8 @@ class Follower:
 
     def _look(self, track: Track, visit: Visit | None, seen: Seen, whole: bool) -> None:
         """See another side of a track."""
+        if self._closing and visit is None:
+            return
         shown_masked = masked(seen.picture, seen.outline, infrared=seen.infrared)
         look = usable(self._register.sightings.same([shown_masked]))
         if not len(look):
@@ -272,7 +275,9 @@ class Follower:
         self, track: Track, pictures: Sequence[Seen], whole: bool, moment: datetime
     ) -> None:
         vectors = None
-        if self._recognising:
+        # Once it stops nobody asks who a track is, and what the model sees of a
+        # sighting is made when it has a name.
+        if self._recognising and not self._closing:
             vectors = self._register.sightings.same(
                 [
                     masked(seen.picture, seen.outline, infrared=seen.infrared)
@@ -494,6 +499,7 @@ class Follower:
     def close(self) -> None:
         """Save the pictures of the individuals still followed: the detector
         stops before their visits end."""
+        self._closing = True
         self._readers.worker.close()
         with self._lock:
             for camera in self._cameras:

@@ -76,13 +76,14 @@ def test_what_was_found_is_kept_beside_what_others_found(tmp_path):
     register, other = register_of(tmp_path), register_of(tmp_path)
     register.notes.keep_finding("camera", "Robot 1", Finding(times=3))
     other.notes.keep_finding("camera", "Robot 2", Finding(times=4))
+    register.notes.keep_finding("camera", "Robot 1", Finding(times=5))
     register.notes.keep_floor(A, B, [1.0] * 18)
     other.notes.keep_floor(A, C, [2.0] * 18)
     other.notes.keep_floor(A, B, None)
     assert {
         place: found.times
         for place, found in register.notes.findings()["camera"].items()
-    } == {"Robot 1": 3, "Robot 2": 4}
+    } == {"Robot 1": 5, "Robot 2": 4}
     assert register.notes.floors() == {A: {B: None, C: [2.0] * 18}}
 
 

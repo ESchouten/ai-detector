@@ -46,6 +46,19 @@ ARG TARGETARCH
 # Replace the base image's uv, which takes precedence over /bin on PATH.
 COPY --from=ghcr.io/astral-sh/uv:0.14.0 /uv /uvx /usr/local/bin/
 
+# The server runs on a copy of Python that may listen on port 80 without being root, also when
+# the container shares the host's network. The detector does not: Linux hides settings such as
+# LD_LIBRARY_PATH from a program with a right like that. OpenCV needs libGL and GLib, which the
+# AMD64 base lacks. Before the sources, so that an update of the application does not download
+# these again.
+RUN apt-get update \
+    && apt-get install --yes --no-install-recommends libcap2-bin libgl1 libglib2.0-0 \
+    && rm -rf /var/lib/apt/lists/* \
+    && python="$(readlink -f "$(command -v python3)")" \
+    && cp "$python" "$python-server" \
+    && setcap cap_net_bind_service=+ep "$python-server" \
+    && ln -s "$python-server" /usr/local/bin/python3-server
+
 WORKDIR /app/detector
 
 # Lock torch versions to prevent replacement by system packages. As name==version: the ARM64
@@ -80,29 +93,19 @@ RUN preview=False && if [ "$CHANNEL" = preview ]; then preview=True; fi \
     && printf 'TYPE = "cuda"\nREF_NAME = "%s"\nPREVIEW = %s\n' "$REF_NAME" "$preview" > src/aidetector/version.py \
     && uv pip install --system --break-system-packages --no-deps . \
     # On a Jetson the detector also builds TensorRT engines, before monitoring starts.
-    && if [ "$TARGETARCH" = "arm64" ]; then \
-        printf '#!/bin/sh\nexec aidetector --prefer-tensorrt "$@"\n' > /app/aidetector && chmod +x /app/aidetector; \
-    else \
-        ln -s "$(command -v aidetector)" /app/aidetector; \
-    fi
+    && if [ "$TARGETARCH" = "arm64" ]; then options='--prefer-tensorrt '; fi \
+    # Its many threads otherwise each keep memory of their own that they no longer use. Set
+    # here, as the C library takes this from a program that may listen on port 80, like the server.
+    && printf '#!/bin/sh\nexec env MALLOC_ARENA_MAX=2 aidetector %s"$@"\n' "${options:-}" > /app/aidetector \
+    # The server, which serves the app and starts the detector and keeps it running.
+    && printf '#!/bin/sh\nexec python3-server -m aidetector --serve --port "$PORT" "$@"\n' > /app/server \
+    && chmod +x /app/aidetector /app/server
 
-# The server, which serves the app and starts the detector and keeps it running. Python may
-# listen on port 80 without being root, also when the container shares the host's network.
-# OpenCV needs libGL and GLib, which the AMD64 base lacks.
-RUN apt-get update \
-    && apt-get install --yes --no-install-recommends libcap2-bin libgl1 libglib2.0-0 \
-    && rm -rf /var/lib/apt/lists/* \
-    && setcap cap_net_bind_service=+ep "$(readlink -f "$(command -v python3)")"
 COPY --from=app --chown=nonroot:nonroot /app/app/composeApp/build/dist/wasmJs/productionExecutable /app/app-web
 COPY --chown=nonroot:nonroot config /app/config
 
-# The detector's many threads otherwise each keep memory of their own that they no longer use.
-ENV MALLOC_ARENA_MAX=2
-# Load only used CUDA kernels, cap PyTorch allocator fragmentation on 8 GB Jetsons,
-# and stop OpenMP threads from busy-spinning while cameras decode.
-ENV CUDA_MODULE_LOADING=LAZY
-ENV PYTORCH_CUDA_ALLOC_CONF=max_split_size_mb:64,garbage_collection_threshold:0.6
-ENV OMP_WAIT_POLICY=PASSIVE
+# Cap PyTorch allocator fragmentation on 8 GB Jetsons.
+ENV PYTORCH_CUDA_ALLOC_CONF=max_split_size_mb:64
 # PORT as the container has always read it; the Compose example sets 80.
 ENV PORT=3000
 ENV AIDETECTOR_EXECUTABLE=/app/aidetector
@@ -116,4 +119,13 @@ WORKDIR /data
 
 EXPOSE 3000
 
-CMD ["sh", "-c", "exec aidetector --serve --port \"$PORT\""]
+CMD ["/app/server"]
+
+# Built by the container check only: it runs the image without exporting its gigabytes first.
+FROM runtime AS check
+RUN --mount=type=bind,source=distribution/smoke.py,target=/smoke.py \
+    "$(python3 -c "import imageio_ffmpeg; print(imageio_ffmpeg.get_ffmpeg_exe())")" -version \
+    && python3 /smoke.py python3-server -m aidetector --serve --attached
+
+# The image that is published.
+FROM runtime

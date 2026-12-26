@@ -32,7 +32,8 @@ class InstallerTest(unittest.TestCase):
     "Needs dpkg-deb and desktop-file-validate",
 )
 class LinuxTest(InstallerTest):
-    def test_the_package_has_the_app_and_its_place_in_the_system(self):
+    def setUp(self):
+        super().setUp()
         (self.app / "bin").mkdir()
         (self.app / "bin/AI Detector").write_bytes(b"program")
         (self.app / "bin/AI Detector").chmod(0o755)
@@ -41,6 +42,7 @@ class LinuxTest(InstallerTest):
         settings = self.app / "lib/app/AI Detector.cfg"
         settings.write_text("[Application]\napp.classpath=$APPDIR/app.jar\n")
 
+    def test_the_package_has_the_app_and_its_place_in_the_system(self):
         download = linux(self.app, "1.2.3", self.output)
 
         self.assertEqual(download.name, "AI-Detector-1.2.3-linux-amd64.deb")
@@ -70,6 +72,11 @@ class LinuxTest(InstallerTest):
         # What people may have changed stays as they left it.
         for kept in (got / "DEBIAN/conffiles").read_text().split():
             self.assertTrue((got / kept.lstrip("/")).is_file(), kept)
+        self.assertTrue((got / "etc/apt/sources.list.d/ai-detector.sources").is_file())
+
+    def test_a_preview_is_not_replaced_by_the_release_before_it(self):
+        listed = ("dpkg-deb", "--contents", linux(self.app, "0.0.12", self.output))
+        self.assertNotIn("etc/apt", subprocess.check_output(listed, text=True))
 
     def test_it_is_removed_once_the_app_and_the_detector_have_ended(self):
         """`fuser` finds who uses a program. The app ends when it is told, and the detector two

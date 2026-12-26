@@ -128,6 +128,11 @@ def freeze(target: Target, ref: str, channel: str) -> Path:
     finally:
         version.write_bytes(original)
     frozen = detector / "dist" / target.detector
+    if target.name == "linux-x64":
+        # PyTorch's package for Linux also holds the programs that test it.
+        torch = frozen / "_internal/torch"
+        for program in [*torch.glob("test/*"), *torch.glob("bin/*[Tt]est*")]:
+            program.unlink()
     if target.name == "windows-x64":
         stage_nvidia_runtime(ROOT, frozen / "nvidia-runtime", ref)
     return frozen

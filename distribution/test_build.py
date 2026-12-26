@@ -125,6 +125,19 @@ class BuildTest(unittest.TestCase):
         )
         self.assertEqual(version.read_bytes(), before)
 
+    def test_the_programs_that_test_pytorch_stay_out(self):
+        self.sources()
+        torch = self.root / "detector/dist/aidetector/_internal/torch"
+        for program in ("bin/torch_shm_manager", "bin/test_api", "test/basic"):
+            (torch / program).parent.mkdir(parents=True, exist_ok=True)
+            (torch / program).touch()
+        with patch.object(build, "run"):
+            build.freeze(LINUX, "v1.2.3", "stable")
+        self.assertEqual(
+            [path.name for path in torch.rglob("*") if path.is_file()],
+            ["torch_shm_manager"],
+        )
+
     def test_a_detector_that_was_frozen_before_becomes_one_of_a_new_build(self):
         detector = self.root / "aidetector"
         own = detector / "_internal/aidetector/version.py"

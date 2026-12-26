@@ -116,7 +116,9 @@ def test_a_camera_wrongly_taken_for_a_fisheye_is_soon_shown_as_it_is():
     assert laid_out == [True, True, True, True, False, False]
 
 
-def test_everything_after_a_live_camera_gets_the_picture_from_above(monkeypatch):
+def first_batch(monkeypatch, image, width, whole=()):
+    """What a subscription to a live camera that shows this picture gets first."""
+
     class Camera:
         def isOpened(self):
             return True
@@ -125,16 +127,20 @@ def test_everything_after_a_live_camera_gets_the_picture_from_above(monkeypatch)
             return True
 
         def retrieve(self):
-            return True, disc()
+            return True, image
 
         def release(self):
             pass
 
     monkeypatch.setattr(streams.cv2, "VideoCapture", lambda *_: Camera())
     pool = streams.StreamPool()
-    source = pool.subscribe({"barn": "0"}, 240, retention=1, interval=0, whole=["barn"])
+    source = pool.subscribe({"barn": "0"}, width, retention=1, interval=0, whole=whole)
     with pool.open():
-        batch = next(batch for batch in source.batches() if batch.frames)
+        return next(batch for batch in source.batches() if batch.frames)
+
+
+def test_everything_after_a_live_camera_gets_the_picture_from_above(monkeypatch):
+    batch = first_batch(monkeypatch, disc(), 240, whole=["barn"])
     assert batch.frames["barn"][0].image.shape == (240, 240, 3)
     assert batch.originals["barn"].shape[1] > 480
 
@@ -156,31 +162,13 @@ def test_fisheye_caps_output_width_when_no_subscriber_asks_for_whole(monkeypatch
     assert 4 < 1 / metre < 4.5
     assert green == pytest.approx((0.5 + metre, 0.5), abs=0.015)
 
-    class Camera:
-        def isOpened(self):
-            return True
-
-        def grab(self):
-            return True
-
-        def retrieve(self):
-            return True, disc(960, 960, 480)
-
-        def release(self):
-            pass
-
     requested_caps = []
     real_from_above = streams.FromAbove
 
-    def spy_from_above(camera, *, width_max=None):
+    def spy_from_above(camera, *, width_max):
         requested_caps.append((camera, width_max))
         return real_from_above(camera, width_max=width_max)
 
     monkeypatch.setattr(streams, "FromAbove", spy_from_above)
-    monkeypatch.setattr(streams.cv2, "VideoCapture", lambda *_: Camera())
-    pool = streams.StreamPool()
-    source = pool.subscribe({"barn": "0"}, 320, retention=1, interval=0)
-    with pool.open():
-        batch = next(batch for batch in source.batches() if batch.frames)
-    assert batch.frames["barn"][0].image.shape == (320, 320, 3)
+    first_batch(monkeypatch, disc(960, 960, 480), 320)
     assert requested_caps == [("barn", 320)]

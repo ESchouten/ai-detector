@@ -34,12 +34,26 @@ class FloorsFile(Shape):
     floors: dict[Id, dict[Id, Floor | None]] = {}
 
 
+class Basis(Shape):
+    """What a naming threshold was calculated from."""
+
+    version: str | None = None
+    """The version of the application."""
+    said: tuple[int, int] | None = None
+    """Which names.json: when it was changed, and its size."""
+    count: int = 0
+    """How many named sightings."""
+
+
 class ThresholdsFile(Shape):
     """The naming thresholds last calculated for a large gallery, with the
-    model and precision they hold for. A run starts with them."""
+    model and precision they hold for. A run starts with them, and calculates
+    one again only once what it was calculated from has changed."""
 
     version: Literal[1] = 1
     model: str | None = None
     precision: float | None = None
     colour: float | None = None
     infrared: float | None = None
+    colour_from: Basis = Basis()
+    infrared_from: Basis = Basis()

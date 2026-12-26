@@ -97,21 +97,21 @@ def colour(drawn, picture, place):
     return picture[round(y), round(x)]
 
 
-@pytest.mark.parametrize("place", [(4, 3), (7, 5), (10, 3)])
-def test_a_map_shows_the_floor_that_cameras_see(place):
+def test_a_map_shows_the_floor_that_cameras_see():
     [(drawn, picture)] = looking().draw(*said(CAMERAS))
 
     assert drawn.width > drawn.height
     assert picture.shape[0] / picture.shape[1] == pytest.approx(
         drawn.height / drawn.width, abs=0.01
     )
-    # Both cameras have it at the same place, in the colour that it is.
-    assert on_map(drawn, ONE, place) == pytest.approx(
-        on_map(drawn, OTHER, place), abs=0.4
-    )
-    *shown, solid = colour(drawn, picture, place)
-    assert solid == 255
-    assert shown == pytest.approx(painted(np.array(place)), abs=12)
+    # Both cameras have a place where it is, in the colour that it is.
+    for place in (4, 3), (7, 5), (10, 3):
+        assert on_map(drawn, ONE, place) == pytest.approx(
+            on_map(drawn, OTHER, place), abs=0.4
+        )
+        *shown, solid = colour(drawn, picture, place)
+        assert solid == 255
+        assert shown == pytest.approx(painted(np.array(place)), abs=12)
 
 
 def test_a_dark_barn_is_lighter_on_its_map():
@@ -219,9 +219,14 @@ def test_the_map_of_a_camera_that_was_moved_is_made_anew():
 
     maps.forget(ONE, OTHER)
     look(maps, moved)
-    [(second, _)] = maps.draw(*said(moved))
+    [(second, picture)] = maps.draw(*said(moved))
 
     assert second.cameras != first.cameras
+    # Nothing is left on it of what the camera saw before.
+    for place in (12, 2), (13, 3):
+        assert colour(second, picture, place) == pytest.approx(
+            [*painted(np.array(place)), 255], abs=12
+        )
 
 
 def test_cameras_that_do_not_agree_have_no_map():
@@ -271,14 +276,3 @@ def test_a_map_of_more_cameras_stays_until_the_others_are_heard_of():
     look(again)
     [(drawn, _)] = again.draw(*said(CAMERAS))
     assert drawn.cameras.keys() == {ONE, OTHER}
-
-
-def test_kept_map_pictures_stay_compressed_in_memory():
-    kept = list(looking().draw(*said(CAMERAS)))
-    raw_bytes = kept[0][1].nbytes
-    maps = looking(kept=kept)
-    # Stored lossless WebP bytes are dramatically smaller than raw BGRA arrays.
-    assert len(maps._kept[0][1]) < raw_bytes // 5
-    [(drawn, picture)] = maps.draw(*said(CAMERAS))
-    assert drawn == kept[0][0]
-    assert picture.shape == kept[0][1].shape

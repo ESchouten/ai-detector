@@ -15,9 +15,8 @@ from aidetector.adapters.individuals.readers import (
     Readings,
     TextReader,
     enlarged,
-    prepare_outlines,
     shown_with,
-    wearer_prepared,
+    wearer,
 )
 from aidetector.adapters.individuals.sightings import Sightings
 from aidetector.adapters.individuals.work import Worker
@@ -121,38 +120,27 @@ class Readers:
         word on nobody, or on a track not saved yet, is not read at all."""
         tally = self._tally(camera, name, reader, now)
         tally.looks += 1
-        prepared = prepare_outlines(list(seen.values()))
+        everyone = list(seen.values())
         worn = [
-            (word, wearer_prepared(word, prepared, reader.rules.reach))
+            (word, wearer(word, everyone, reader.rules.reach))
             for word in reader.found(image)
         ]
-        grouped = []
-        all_words = []
         for track, box in seen.items():
             if track.sighting is None:
                 continue
             words = [word for word, by in worn if by is box]
             tally.words += len(words)
             tally.highest = max([tally.highest, *(word.height for word in words)])
-            words = [word for word in words if reader.readable(word)]
-            if words:
-                grouped.append((track, track.sighting.id, box, len(words)))
-                all_words.extend(words)
-        if not all_words:
-            return
-        readings = reader.read_many(image, all_words)
-        offset = 0
-        for track, sighting_id, box, count in grouped:
-            read = readings[offset : offset + count]
-            offset += count
-            self._take(
-                track,
-                sighting_id,
-                name,
-                reader,
-                now,
-                shown_with(image, box, read),
-            )
+            read = [reader.read(image, word) for word in words if reader.readable(word)]
+            if read:
+                self._take(
+                    track,
+                    track.sighting.id,
+                    name,
+                    reader,
+                    now,
+                    shown_with(image, box, read),
+                )
 
     def _tally(
         self, camera: str, name: str, reader: TextReader, now: datetime

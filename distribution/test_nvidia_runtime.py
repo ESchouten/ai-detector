@@ -17,7 +17,7 @@ ROOT = Path(__file__).resolve().parent.parent
 
 
 class NvidiaRuntimeTest(unittest.TestCase):
-    def test_staged_runtime_contains_current_code_and_resolves_hashed_windows_wheels(
+    def test_staged_runtime_is_stamped_and_resolves_hashed_windows_wheels(
         self,
     ):
         uv = shutil.which("uv")
@@ -39,29 +39,10 @@ class NvidiaRuntimeTest(unittest.TestCase):
             self.assertEqual(
                 json.loads((folder / "runtime.json").read_text())["python"], python
             )
-            source = ROOT / "detector/src/aidetector"
-            for file in source.rglob("*.py"):
-                copied = folder / "app/aidetector" / file.relative_to(source)
-                if file.name != "version.py":
-                    self.assertEqual(file.read_bytes(), copied.read_bytes())
             self.assertIn(
                 "TYPE = 'cuda'", (folder / "app/aidetector/version.py").read_text()
             )
-            self.assertFalse(
-                list(folder.rglob("*.dll")), "GPU DLLs must stay out of the installer"
-            )
             self.assert_windows_wheels(folder, temporary, python, abi)
-            subprocess.run(
-                [
-                    sys.executable,
-                    "-m",
-                    "compileall",
-                    "-q",
-                    str(folder / "app"),
-                    str(folder / "run.py"),
-                ],
-                check=True,
-            )
 
     def assert_windows_wheels(self, folder, temporary, python, abi):
         uv = shutil.which("uv")

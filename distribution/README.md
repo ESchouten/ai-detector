@@ -8,7 +8,7 @@ The [user guide](../README.md#install) lists the supported systems and the downl
 
 - **macOS**: `AI Detector.app`, dragged from the disk image to Applications.
 - **Windows**: the program for the current user, in `%LOCALAPPDATA%\AIDetector\current`, with shortcuts on the desktop and in the Start menu.
-- **Ubuntu**: a package with the program under `/opt/ai-detector`, an entry among the applications and one that opens it at sign-in. It also adds our apt index to the system, for updates.
+- **Ubuntu**: a package with the program under `/opt/ai-detector`, an entry among the applications and one that opens it at sign-in. It also adds our apt index to the system, for updates. A preview does not, and is replaced by hand: Ubuntu would put the last release in its place, which has a higher number. An update closes the app, and opens it again for whoever had it open.
 
 The app opens at sign-in, under that user's account, with its window hidden: by a LaunchAgent on macOS, the registry's Run key on Windows, and on Ubuntu an entry in `~/.config/autostart` that goes before the package's own in `/etc/xdg/autostart`. **Settings → This computer** turns it off. It is not a service that watches before anyone signs in. Where a desktop shows no icon beside the clock, as GNOME without an extension, the app goes on without one, and opening it again shows its window.
 
@@ -54,7 +54,7 @@ The Windows installer carries no GPU binaries. When automatic inference finds an
 - The build stages `detector/nvidia-runtime/`: the detector source, an entry script, uv, a `runtime.json` naming the Python version, and two locks exported from the detector's lockfile: `pylock.cuda.toml` from the `nvidia` extra and `pylock.tensorrt.toml` from the optional TensorRT group. Every package is pinned by URL and SHA-256.
 - uv installs Python and the packages under `runtimes/nvidia/<hash>/`, with its cache in `cache/uv/`. The hash covers the Python version and the lock, not the application version, so an application update reuses the environment and runs its own newer detector source in it. An update with other packages gets an environment of its own; once that is ready, the earlier one is removed, and from the cache the packages only it used.
 - A GPU check must pass before `ready.json` marks the environment complete, and runs again at every launch. An interrupted download is retried; a failure stays visible and never silently falls back to the CPU. Pause and quit stop a running preparation.
-- On compute capability 8.0 and newer, TensorRT is installed after the CUDA check. If that fails, CUDA stays in use and the attempt is deferred for 24 hours. Engines are built on the user's GPU by the detector (see [inference backends](../detector/ARCHITECTURE.md#inference-backends)) and are never shipped.
+- On compute capability 8.0 and newer, TensorRT is installed after the CUDA check, while monitoring already runs on CUDA, and monitoring restarts once when it is there. If that fails, CUDA stays in use and the attempt is deferred for 24 hours. Engines are built on the user's GPU by the detector (see [inference backends](../detector/ARCHITECTURE.md#inference-backends)) and are never shipped.
 
 `test_nvidia_runtime.py` checks the staged payload and resolves every lock without downloading GPU binaries. CI installs the real packages on a Windows runner; it has no GPU, so GPU speed and model accuracy still need an NVIDIA machine with representative footage.
 
@@ -94,7 +94,7 @@ Install one inference extra at a time: `default`, `nvidia` or `windowsml`, alway
 Fast checks:
 
 ```sh
-uv run --project detector --extra default --extra server --with-requirements distribution/requirements.txt python -m unittest discover -s distribution -p 'test_*.py'
+uv run --project detector --extra default --extra server --with-requirements distribution/requirements.txt python -m pytest distribution -n logical
 ```
 
 They use temporary folders and public test keys, and install nothing. Some need more and are skipped without it: the Ubuntu package `dpkg-deb` and `desktop-file-validate`, the Windows package the .NET SDK, and the NVIDIA installation Windows with `NVIDIA_RUNTIME_BUNDLE` set to a staged runtime. On a Mac with `SPARKLE_SDK` set to Sparkle's tools (`macos/sparkle.sh DIR`), those make the list for version 1.0 instead of a stand-in.
@@ -126,16 +126,17 @@ Prefer a pushed tag when the branch changes workflow files. Creating the release
 
 Push an increasing `vX.Y.Z` tag. A version with a build suffix is rejected.
 
-A version with a prerelease suffix, such as `v1.0.0-rc.0`, is a release candidate. It is published on the preview channel under that name, which the release page and the app's settings show. Windows, macOS and Linux show its preview version `0.0.N`, by which updaters order it among the previews, so test builds pushed after it still reach its installations. Its installations receive the official release as any preview installation does. Like any preview it keeps the presets it was built with. Its container image is published as `1.0.0-rc.0`, never as `latest`.
+A version with a prerelease suffix, such as `v1.0.0-rc.0`, is a release candidate. It is published on the preview channel under that name, which the release page and the app's settings show. Windows, macOS and Linux show its preview version `0.0.N`, by which updaters order it among the previews, so test builds pushed after it still reach its installations. Its installations receive the official release as any preview installation does; on Ubuntu by hand. Like any preview it keeps the presets it was built with. Its container image is published as `1.0.0-rc.0`, never as `latest`.
 
 The workflow builds, installs and tries every download. The new release takes the place of the one before it in the signed list of its system, where the other channel's newest stays. When every system has succeeded, the release is published with its downloads, and after that the lists are, which installed apps read from the fixed release **app-update-channels**. Runs wait for each other, because every release changes the same lists. Never edit or delete a published version: the lists refer to its packages.
 
-Two entries under **Settings → Secrets and variables → Actions** are required:
+Three entries under **Settings → Secrets and variables → Actions** are required:
 
 - variable `SPARKLE_PUBLIC_KEY`: the base64 public Ed25519 key built into every installed app;
-- secret `SPARKLE_PRIVATE_KEY`: the 32-byte seed, base64-encoded, as exported by Sparkle's `generate_keys -x`.
+- secret `SPARKLE_PRIVATE_KEY`: the 32-byte seed, base64-encoded, as exported by Sparkle's `generate_keys -x`;
+- secret `APT_SIGNING_KEY`: the armored private GPG key that signs the package list Ubuntu updates from, whose public half is in `linux/etc/apt/sources.list.d/ai-detector.sources`. When it is lost, replace both; Ubuntu installations then need one new package installed by hand.
 
-The production key is backed up in the maintainer's macOS login Keychain under account `io.github.eschouten.ai-detector`; `generate_keys --account io.github.eschouten.ai-detector -p` prints its public half. GitHub Secrets cannot be read back, so that Keychain entry is the backup. Never replace one half without the other: installed applications trust the public key they were built with. The public test keys in `fixtures/` must never sign a release.
+The production Sparkle key is backed up in the maintainer's macOS login Keychain under account `io.github.eschouten.ai-detector`; `generate_keys --account io.github.eschouten.ai-detector -p` prints its public half. GitHub Secrets cannot be read back, so that Keychain entry is the backup. Never replace one half without the other: installed applications trust the public key they were built with. The public test keys in `fixtures/` must never sign a release.
 
 Before the first release of the new app, try on a Mac and on Windows: an update from 1.0, and one between two new versions, while it watches; confirm that it goes on watching afterwards with the same settings, recordings and sign-in preference. Also try an update whose download was interrupted.
 

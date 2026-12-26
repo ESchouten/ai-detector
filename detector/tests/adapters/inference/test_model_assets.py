@@ -1,6 +1,7 @@
 import json
 import os
 import socket
+import subprocess
 import sys
 import traceback
 from dataclasses import dataclass
@@ -97,8 +98,11 @@ def test_a_model_of_ultralytics_is_downloaded_once_and_kept_with_the_others(
 
     def download(url, file, **kwargs):
         transfers.append(url)
+        # It goes on with a broken download only when it may be online.
+        assert "YOLO_OFFLINE" not in os.environ
         Path(file).write_bytes(b"checkpoint")
 
+    monkeypatch.setenv("YOLO_OFFLINE", "true")
     monkeypatch.setattr(downloads, "safe_download", download)
     cache = tmp_path / "models"
     for _ in range(2):
@@ -182,6 +186,31 @@ def test_failed_download_can_be_retried_without_reusing_a_partial_file(
     assert requests == [path, path]
 
 
+def test_what_a_killed_detector_left_of_a_download_does_not_stay(
+    tmp_path, asset_server
+):
+    base, assets, _ = asset_server
+    url, cache = base + "/model.onnx", tmp_path / "models"
+    # The process ends the moment it has the first part, as when it is killed.
+    killed = """
+import os, sys
+from pathlib import Path
+from aidetector.adapters.inference import model_assets
+def part(url, target):
+    target.write_bytes(b"part")
+    os._exit(9)
+model_assets._download = part
+model_assets.resolve_model_path(sys.argv[1], Path("."), Path(sys.argv[2]))
+"""
+    for _ in range(2):
+        run = subprocess.run([sys.executable, "-c", killed, url, str(cache)])
+        assert run.returncode == 9
+    assets["/model.onnx"] = Asset(b"model")
+    model = Path(resolve_model_path(url, tmp_path, cache))
+    assert model.read_bytes() == b"model"
+    assert list(cache.rglob("*")) == [model.parent, model]
+
+
 def test_a_run_whose_model_is_refused_says_so_without_its_credentials(
     tmp_path, asset_server
 ):
@@ -254,15 +283,14 @@ def test_untrusted_https_certificate_is_rejected_with_a_useful_diagnostic(
     assert not list(cache.rglob("*.onnx"))
 
 
-@pytest.mark.parametrize("error", [requests.ConnectTimeout, requests.ConnectionError])
 def test_a_server_that_does_not_answer_is_reported_without_credentials(
-    tmp_path, monkeypatch, error
+    tmp_path, monkeypatch
 ):
     def fail(*args, **kwargs):
-        raise error("secret-url")
+        raise requests.ConnectTimeout("secret-url")
 
     monkeypatch.setattr(requests, "get", fail)
-    with pytest.raises(ModelUnavailable, match=error.__name__) as failure:
+    with pytest.raises(ModelUnavailable, match="ConnectTimeout") as failure:
         resolve_model_path(
             "https://user:secret@host/model.onnx?token=secret",
             tmp_path,

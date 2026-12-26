@@ -3,7 +3,9 @@ to who is in an event."""
 
 from dataclasses import replace
 from datetime import datetime
+from functools import partial
 from itertools import pairwise
+from threading import Event
 
 import numpy as np
 
@@ -162,6 +164,29 @@ def test_a_track_gone_before_it_settled_is_saved_with_what_was_seen(tmp_path):
     assert gone is not None and len(pictures(register, gone)) == 2
 
 
+def test_a_stop_does_not_wait_for_what_the_model_sees_of_unnamed_ones(
+    tmp_path, monkeypatch
+):
+    register = register_of(tmp_path)
+    follower = follower_of(register)
+    stopping, close = Event(), register.close
+    monkeypatch.setattr(register, "close", lambda: (stopping.set(), close()))
+    register.worker.submit(stopping.wait)
+    for second in range(7):
+        follower.observe(SOURCE, picture(second, [(1, "412", PLACES[0])]))
+    follower.close()
+
+    [sighting] = saved(register)
+    assert record(register, sighting).crops == 4
+    seen = register.sightings.directory / sighting
+    assert not list(seen.glob("vectors-*"))
+    # It is made of the saved pictures once a person names her.
+    register = register_of(tmp_path)
+    say(register, {sighting: "412"})
+    register.known(latest=True)
+    assert list(seen.glob("vectors-*"))
+
+
 def test_pictures_stay_whole_and_the_model_sees_only_inside_the_outline(tmp_path):
     register = register_of(tmp_path)
     follower = follower_of(register)
@@ -288,7 +313,9 @@ def test_an_events_compressed_and_unscored_frames(tmp_path):
     before = replace(picture(1, EVERYONE), confidence={})
     seen = event(range(2, 5), EVERYONE[:2])
     compressed = tuple(
-        item if item is seen.best else item.with_encoded_image(encode_jpeg(item.image))
+        item
+        if item is seen.best
+        else item.with_encoded_image(partial(encode_jpeg, item.image))
         for item in seen.observations
     )
     individuals = follower.identify(DetectionEvent(SOURCE, (before, *compressed)))
@@ -429,14 +456,12 @@ def test_a_track_in_infrared_light_is_compared_in_grey(tmp_path):
         for name, bright in ("412", 40), ("233", 120), ("87", 250):
             keep(register, name, 3 * (bright,), datetime(2026, 9, day, 12))
     follower = follower_of(register)
-    watch(follower, 6, [(1, (90, 90, 90), PLACES[0])], infrared=True)
+    watch(follower, 6, [(1, (40, 40, 40), PLACES[0])], infrared=True)
     seen = who(follower, 1)
     assert seen is not None
     assert record(register, seen.sighting).monochrome
-    known = register.known()
-    assert known.infrared is not None
     # Brightness is no direction in colour, so only in grey is it anybody.
-    assert known.infrared.gallery.names == ("233", "412", "87")
+    assert seen.name == "412"
 
 
 def test_who_is_on_a_camera_is_written_for_the_web_application(tmp_path):
@@ -498,15 +523,12 @@ def lost(follower, coat, place, seconds=range(8, 14), day=1):
 
 def test_a_new_track_where_one_was_lost_is_the_same_individual(tmp_path):
     register = register_of(tmp_path)
-    before, after = lost(follower_of(register), TURNED, PLACES[0])
+    follower = follower_of(register)
+    before, after = lost(follower, TURNED, PLACES[0])
     assert before.sighting != after.sighting
     # What a person says of either sighting holds for both.
     for sighting in before.sighting, after.sighting:
         say(register, {sighting: "412"})
-        register = register_of(tmp_path / sighting)
-        follower = follower_of(register)
-        before, after = lost(follower, TURNED, PLACES[0])
-        say(register, {before.sighting: "412"})
         assert [called(follower, 1), called(follower, 2)] == ["412", "412"]
 
 

@@ -86,8 +86,8 @@ class ClassTracker:
         return {int(row[-1]): int(row[4]) for row in tracks}
 
 
-# Pixels a tracked box's outline may stray from the segmentation mask, matching
-# crops.OUTLINE_TOLERANCE so downstream overlap/polygon checks see ~4x fewer vertices.
+# Pixels a tracked box's outline may stray from the segmentation mask, as in
+# crops.OUTLINE_TOLERANCE, so that what uses it has fewer corners to go through.
 OUTLINE_TOLERANCE = 1.0
 
 
@@ -151,18 +151,13 @@ def _simplify_outline(segment: np.ndarray) -> tuple[tuple[int, int], ...]:
 def _extract_outlines(
     masks: Any, indices: list[int]
 ) -> dict[int, tuple[tuple[int, int], ...]]:
-    if not indices:
-        return {}
     # Index only qualifying outlined boxes so filtered detections skip GPU->CPU
     # transfer and contour extraction.
-    if hasattr(masks, "__getitem__") and hasattr(masks, "crops"):
-        segments = masks[indices].xy
-        return {
-            index: _simplify_outline(segment)
-            for index, segment in zip(indices, segments, strict=True)
-        }
-    all_segments = masks.xy
-    return {index: _simplify_outline(all_segments[index]) for index in indices}
+    segments = masks[indices].xy
+    return {
+        index: _simplify_outline(segment)
+        for index, segment in zip(indices, segments, strict=True)
+    }
 
 
 def map_observations(
@@ -275,7 +270,6 @@ class YoloDetector:
     ):
         self.model = model
         self.tracking = bool(config.tracking)
-        self.cameras = cameras
         self.areas = areas or {}
         self.classes = resolve_classes(model.names, config.confidence)
         self.labels = frozenset(name for name, _ in self.classes.values())

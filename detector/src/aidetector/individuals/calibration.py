@@ -7,26 +7,18 @@ from collections import defaultdict
 from collections.abc import Callable, Iterator, Sequence
 from dataclasses import dataclass
 from functools import cached_property
-from itertools import accumulate, groupby, pairwise
 
 import numpy as np
 from numpy.typing import NDArray
 
 from aidetector.individuals.scoring import (
     QUERY_PICTURES,
-    Adaptation,
     Gallery,
     NamedSighting,
-    Vectors,
-    _bias,
     centre_of,
-    compare,
-    helmert_contrasts,
     runner_up_margin,
     spread,
 )
-
-_DEFAULT_GALLERY = Gallery
 
 # The names withheld as strangers, two blocks of five at a time. With a quarter
 # of them instead of 40 % the adapted gallery named unknown individuals two to
@@ -164,149 +156,6 @@ def _strangers(names: Sequence[str], rounds: int, seed: str) -> Iterator[set[str
                 yield {*blocks[index - 1], *blocks[index]}
 
 
-@dataclass(frozen=True)
-class _OccasionCache:
-    """Precomputed per-name centered vectors and Helmert contrasts for one
-    occasion, so each stranger fold subtracts withheld scatter via one low-rank
-    product without storing per-cow DxD scatter matrices."""
-
-    names: tuple[str, ...]
-    by_name: dict[str, Vectors]
-    centered: dict[str, Vectors]
-    contrasts: dict[str, NDArray[np.float64]]
-    counts: dict[str, int]
-    total_scatter: NDArray[np.float64] | None
-    centre: NDArray[np.float64]
-    dims: int
-
-    @classmethod
-    def of(
-        cls,
-        others: Sequence[NamedSighting],
-        centre: NDArray[np.float64],
-    ) -> _OccasionCache:
-        ordered = sorted(others, key=lambda sighting: sighting.name)
-        centre_f32 = centre.astype(np.float32)
-        names: list[str] = []
-        by_name: dict[str, Vectors] = {}
-        centered: dict[str, Vectors] = {}
-        contrasts: dict[str, NDArray[np.float64]] = {}
-        counts: dict[str, int] = {}
-        dims = ordered[0].vectors.shape[1]
-        for name, own_iter in groupby(ordered, key=lambda s: s.name):
-            own = list(own_iter)
-            names.append(name)
-            vecs = np.concatenate([s.vectors for s in own])
-            by_name[name] = vecs
-            centered[name] = vecs - centre_f32
-            if len(own) > 1:
-                means = np.stack([s.mean for s in own])
-                contrasts[name] = helmert_contrasts(means)
-                counts[name] = len(own)
-        total_scatter: NDArray[np.float64] | None = None
-        if contrasts:
-            all_rows = np.concatenate(list(contrasts.values()))
-            if len(all_rows) > 96:
-                total_scatter = all_rows.T @ all_rows
-        return cls(
-            tuple(names),
-            by_name,
-            centered,
-            contrasts,
-            counts,
-            total_scatter,
-            centre,
-            dims,
-        )
-
-    def _scatter_without(self, strangers: set[str]) -> NDArray[np.float64] | None:
-        if self.total_scatter is None:
-            return None
-        withheld = [self.contrasts[n] for n in strangers if n in self.contrasts]
-        if not withheld:
-            return self.total_scatter
-        dropped = np.concatenate(withheld)
-        return self.total_scatter - dropped.T @ dropped
-
-    def _adaptation(self, kept: list[str], strangers: set[str]) -> Adaptation | None:
-        count = sum(self.counts[n] for n in kept if n in self.counts)
-        if count == 0:
-            return None
-        df = sum(len(self.contrasts[n]) for n in kept if n in self.contrasts)
-        if df >= self.dims:
-            scatter = self._scatter_without(strangers)
-            if scatter is not None:
-                return Adaptation.from_scatter(
-                    scatter, count, self.centre, symmetric=False
-                )
-        rows = np.concatenate([self.contrasts[n] for n in kept if n in self.contrasts])
-        scatter = self._scatter_without(strangers) if df > 96 else None
-        return Adaptation.from_contrasts(
-            rows, count, self.centre, symmetric=False, scatter=scatter
-        )
-
-    def similarities(
-        self,
-        strangers: set[str],
-        queries_concat: Vectors,
-        queries_centered: Vectors,
-        query_slices: Sequence[slice],
-    ) -> tuple[tuple[str, ...], Vectors]:
-        kept = [name for name in self.names if name not in strangers]
-        offsets = [0, *accumulate(len(self.by_name[n]) for n in kept)]
-        adaptation = self._adaptation(kept, strangers)
-        if adaptation is not None:
-            vectors = adaptation.apply_centered(
-                np.concatenate([self.centered[n] for n in kept])
-            )
-            adapted_q = adaptation.apply_centered(queries_centered)
-        else:
-            vectors = np.concatenate([self.by_name[n] for n in kept])
-            adapted_q = queries_concat
-        queries = [adapted_q[sl] for sl in query_slices]
-        bias = _bias(vectors, offsets)
-        return tuple(kept), compare(queries, vectors, offsets) - bias
-
-
-def _score_occasion(
-    asking: Sequence[NamedSighting],
-    others: Sequence[NamedSighting],
-    strangers_iter: Iterator[set[str]],
-    centre: NDArray[np.float64],
-    stopped: Callable[[], bool],
-) -> list[Answer] | None:
-    queries = [spread(sighting.vectors, QUERY_PICTURES) for sighting in asking]
-    use_fast = Gallery is _DEFAULT_GALLERY
-    cache = _OccasionCache.of(others, centre) if use_fast else None
-    queries_concat = (
-        np.concatenate(queries) if use_fast else np.empty((0, 0), np.float32)
-    )
-    queries_centered = (
-        queries_concat - centre.astype(np.float32) if use_fast else queries_concat
-    )
-    starts = list(accumulate((len(q) for q in queries), initial=0))
-    query_slices = [slice(s, e) for s, e in pairwise(starts)]
-
-    answers: list[Answer] = []
-    for strangers in strangers_iter:
-        if stopped():
-            return None
-        if cache is not None:
-            names, rows = cache.similarities(
-                strangers, queries_concat, queries_centered, query_slices
-            )
-        else:
-            gallery = Gallery.of([s for s in others if s.name not in strangers], centre)
-            names, rows = gallery.names, gallery.similarities(queries)
-        for sighting, row in zip(asking, rows, strict=True):
-            scores = runner_up_margin(row)
-            best = int(scores.argmax())
-            answers.append(
-                Answer(sighting.id, sighting.name, names[best], float(scores[best]))
-            )
-    return answers
-
-
 def calibrate(
     sightings: Sequence[NamedSighting],
     precision: float,
@@ -337,12 +186,17 @@ def calibrate(
         names = {sighting.name for sighting in others}
         if len(names) < 2:
             continue
+        queries = [spread(sighting.vectors, QUERY_PICTURES) for sighting in asking]
         known = sorted(names & {sighting.name for sighting in asking})
-        scored = _score_occasion(
-            asking, others, _strangers(known, rounds, when), centre, stopped
-        )
-        if scored is None:
-            return Calibration(precision)
-        answers.extend(scored)
+        for strangers in _strangers(known, rounds, when):
+            if stopped():
+                return Calibration(precision)
+            gallery = Gallery.of([s for s in others if s.name not in strangers], centre)
+            rows = gallery.similarities(queries)
+            for sighting, row in zip(asking, rows, strict=True):
+                scores = runner_up_margin(row)
+                best = int(scores.argmax())
+                called, score = gallery.names[best], float(scores[best])
+                answers.append(Answer(sighting.id, sighting.name, called, score))
     answers.sort(key=lambda answer: -answer.score)
     return Calibration(precision, tuple(answers))

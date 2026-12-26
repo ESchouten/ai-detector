@@ -53,6 +53,7 @@ class Register:
         model: EmbeddingModel | None,
         likeness: EmbeddingModel,
         precision: float,
+        version: str,
         recorded: Callable[[], Collection[str]] = frozenset,
     ):
         self.folder = Folder(directory)
@@ -63,7 +64,9 @@ class Register:
         self._galleries = (
             None
             if model is None
-            else Galleries(self.sightings.named, self.folder, model.key, precision)
+            else Galleries(
+                self.sightings.named, self.folder, model.key, precision, version
+            )
         )
         self._lock = Lock()
         self._names = Names()

@@ -97,6 +97,10 @@ def linux(app: Path, version: str, output: Path) -> Path:
     package = output / "package"
     shutil.copytree(ASSETS / "linux", package)
     shutil.copytree(app, package / "opt/ai-detector", symlinks=True)
+    if version.startswith("0.0."):
+        # A preview has a lower number than the release it is newer than, with which Ubuntu would
+        # replace it.
+        shutil.rmtree(package / "etc/apt")
     control = package / "DEBIAN/control"
     control.write_text(control.read_text().replace("0.0.0", version, 1))
     # In a package, Java's launcher takes the first folder with this name for its runtime, and

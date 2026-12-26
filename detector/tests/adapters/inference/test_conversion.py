@@ -16,10 +16,8 @@ from aidetector.configuration.detectors import YoloConfig
 from tests.support.onnx_model import write_detection_model
 
 
-def as_onnx(
-    config, models, *, batch=1, half=False, opset=20, report_status=ignore_status
-):
-    return to_onnx(config, batch, half, opset, models, report_status)
+def as_onnx(config, models, *, half=False, opset=20, report_status=ignore_status):
+    return to_onnx(config, half, opset, models, report_status)
 
 
 @pytest.fixture
@@ -78,11 +76,11 @@ def test_conversion_passes_the_onnx_format_and_settings_to_the_sdk(
 ):
     source, calls = checkpoint
     config = YoloConfig(model=str(source), imgsz=128)
-    as_onnx(config, prepared, batch=2, half=True, opset=19)
+    as_onnx(config, prepared, half=True, opset=19)
     assert calls == [
         {
             "format": "onnx",
-            "batch": 2,
+            "batch": 1,
             "dynamic": True,
             "quantize": 16,
             "imgsz": 128,
@@ -95,7 +93,7 @@ def test_conversion_passes_the_onnx_format_and_settings_to_the_sdk(
 
 
 @pytest.mark.parametrize(
-    "change", ["weights", "size", "batch", "precision", "opset", "task", "sdk"]
+    "change", ["weights", "size", "precision", "opset", "task", "sdk"]
 )
 def test_changed_model_or_conversion_contract_never_reuses_an_incompatible_export(
     checkpoint, prepared, monkeypatch, change
@@ -108,8 +106,6 @@ def test_changed_model_or_conversion_contract_never_reuses_an_incompatible_expor
         source.write_bytes(b"checkpoint-two")
     elif change == "size":
         config = config.model_copy(update={"imgsz": 128})
-    elif change == "batch":
-        settings["batch"] = 2
     elif change == "precision":
         settings["half"] = True
     elif change == "opset":

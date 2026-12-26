@@ -11,9 +11,9 @@ from aidetector.configuration.common import (
     ClockTime,
     ConfigModel,
     HttpConfig,
+    HttpUrl,
     NonEmptyString,
     PositiveDuration,
-    http_url,
     one_or_more,
 )
 
@@ -86,15 +86,10 @@ class AgrigateConfig(ConfigModel):
     """Agrigate, which reads who is at a place from a farm's own systems, such
     as its milking robots, and knows the cows of its herd."""
 
-    url: NonEmptyString = Field(repr=False, description="Where it answers.")
+    url: HttpUrl = Field(repr=False, description="Where it answers.")
     token: str | None = Field(
         default=None, repr=False, description="Its token, when it asks for one."
     )
-
-    @field_validator("url")
-    @classmethod
-    def http_url(cls, value: str) -> str:
-        return http_url(value, "Agrigate's URL is invalid")
 
 
 Provider = Literal["agrigate"]

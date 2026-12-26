@@ -9,12 +9,10 @@ def write_windows_ml_sdk(directory: Path, providers: list[tuple[str, str]]) -> P
     implementation = f"PROVIDERS = {providers!r}\nTRACE = {str(trace)!r}\n" + dedent("""
         import ctypes
         import json
-        import logging
         import os
         import sys
         from contextlib import contextmanager
         from pathlib import Path
-        from threading import Event
         from types import SimpleNamespace
 
         assert "onnxruntime" not in sys.modules, "The helper must not load ONNX Runtime"
@@ -56,9 +54,6 @@ def write_windows_ml_sdk(directory: Path, providers: list[tuple[str, str]]) -> P
             def wait(self, timeout):
                 assert timeout == 120
                 record("wait:" + self.name)
-                if self.behavior == "hang":
-                    logging.warning("Simulated native call blocked")
-                    Event().wait()
                 return "started" if self.behavior == "timeout" else "completed"
 
             def cancel(self):

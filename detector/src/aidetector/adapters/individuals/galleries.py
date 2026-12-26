@@ -17,10 +17,10 @@ from dataclasses import dataclass, replace
 from functools import partial
 from operator import is_
 from threading import Lock
-from time import monotonic
+from time import monotonic, sleep
 
 from aidetector.adapters.individuals.folder import Folder
-from aidetector.adapters.individuals.records import ThresholdsFile
+from aidetector.adapters.individuals.records import Basis, ThresholdsFile
 from aidetector.adapters.individuals.work import Worker
 from aidetector.individuals.calibration import calibrate
 from aidetector.individuals.names import Names
@@ -40,6 +40,9 @@ LARGE = 50
 # before its threshold is set again, unless a person changed a name: a few
 # more hardly move it.
 GROWN = 0.1
+# Seconds nobody must have changed a name before a large gallery's threshold is
+# set again: whoever changes one often changes more, and each asks for another.
+QUIET = 30.0
 # Making galleries takes at most one part in so many of a processor's time.
 RESTING = 10
 # Seconds an event waits for galleries that hold the latest names.
@@ -53,21 +56,21 @@ class _Light:
     # Its name in `Known`.
     name: str
     threshold: float | None
+    # What the threshold was set from; nothing in a small gallery, which sets
+    # it each time.
+    basis: Basis
     # What it was last made of.
     sightings: Sequence[NamedSighting] = ()
     # A large one that is not reviewed yet, with its sightings and the names
-    # they had; and what people had said and how many sightings there were
-    # when the threshold was last set.
+    # they had.
     waiting: tuple[Names, Sequence[NamedSighting], Gallery] | None = None
-    said: object = None
-    count: int = 0
 
 
 class Galleries:
     """`named` gives the named sightings to compare in colour, or with True
     those to compare in grey, the same objects again while nothing about them
     changed. The thresholds an earlier run set with this `model` and precision
-    are in the `folder`."""
+    are in the `folder`; another `version` of the application sets them again."""
 
     def __init__(
         self,
@@ -75,16 +78,18 @@ class Galleries:
         folder: Folder,
         model: str,
         precision: float,
+        version: str,
     ):
         self._named = named
         self._folder = folder
         self._model = model
         self._precision = precision
+        self._version = version
         kept = folder.noted(ThresholdsFile, "thresholds.json")
         if (kept.model, kept.precision) != (model, precision):
             kept = ThresholdsFile()
-        self._colour = _Light("colour", kept.colour)
-        self._infrared = _Light("infrared", kept.infrared)
+        self._colour = _Light("colour", kept.colour, kept.colour_from)
+        self._infrared = _Light("infrared", kept.infrared, kept.infrared_from)
         self._making = Worker("individuals-gallery", "Comparing named sightings")
         self._setting = Worker("individuals-threshold", "Setting a threshold")
         self._lock = Lock()
@@ -93,6 +98,8 @@ class Galleries:
         # of, and the work that has not begun.
         self._asked = self._made = Names()
         self._waiting: Future[None] | None = None
+        # When a person last changed a name.
+        self._said_at = 0.0
         self._rested = 0.0
         self._closing = False
         self.infrared_wanted = False
@@ -103,6 +110,8 @@ class Galleries:
         with self._lock:
             missing = self.infrared_wanted and self._known.infrared is None
             if self._made is not names or missing:
+                if names.said != self._asked.said:
+                    self._said_at = monotonic()
                 self._asked = names
                 if self._waiting is None and (patient or monotonic() >= self._rested):
                     self._waiting = self._making.submit(self._make)
@@ -156,7 +165,7 @@ class Galleries:
         large = len(clean) > LARGE
         suspects = last.suspects
         if not large:
-            self._set(light, clean, lambda: False)
+            self._set(light, clean, Basis(), lambda: False)
             suspects = find_suspects(clean, gallery, light.threshold)
         logger.info(
             "Comparing in %s with %d individual(s), in %d picture(s) of %d sighting(s)",
@@ -177,32 +186,43 @@ class Galleries:
         self,
         light: _Light,
         sightings: Sequence[NamedSighting],
+        basis: Basis,
         stopped: Callable[[], bool],
     ) -> None:
         calibration = calibrate(sightings, self._precision, stopped)
         if not stopped():
-            light.threshold = calibration.threshold
+            light.threshold, light.basis = calibration.threshold, basis
             logger.info("The naming threshold in %s is %s", light.name, calibration)
 
     def _review(self, light: _Light) -> None:
         """Set the threshold of the last large gallery that was made when that
-        is due, and find its suspects. It is given up when a person changes a
-        name meanwhile, which asks for another."""
+        is due, and find its suspects. It is given up once there is a newer one
+        in which a person changed a name, which asks for another."""
         with self._lock:
             waiting, light.waiting = light.waiting, None
         if waiting is None or self._closing:
             return
         names, sightings, gallery = waiting
-        count = len(sightings)
-        grown = abs(count - light.count) >= GROWN * light.count
-        due = names.said != light.said or grown
+        last = light.basis
+        basis = Basis(version=self._version, said=names.said, count=len(sightings))
+        grown = abs(basis.count - last.count) >= GROWN * last.count
+        due = (basis.version, basis.said) != (last.version, last.said) or grown
+
+        def outdated() -> bool:
+            newer = light.waiting
+            return self._closing or (newer is not None and newer[0].said != names.said)
+
         if due:
-            light.said, light.count = names.said, count
-            self._set(
-                light,
-                sightings,
-                lambda: self._closing or self._asked.said != names.said,
-            )
+            while (
+                light.threshold is not None
+                and monotonic() < self._said_at + QUIET
+                and not outdated()
+            ):
+                sleep(0.1)
+            if not outdated():
+                self._set(light, sightings, basis, outdated)
+            if outdated():
+                return
         suspects = find_suspects(sightings, gallery, light.threshold)
         with self._lock:
             compared = replace(
@@ -219,6 +239,8 @@ class Galleries:
                     precision=self._precision,
                     colour=self._colour.threshold,
                     infrared=self._infrared.threshold,
+                    colour_from=self._colour.basis,
+                    infrared_from=self._infrared.basis,
                 ),
             )
 

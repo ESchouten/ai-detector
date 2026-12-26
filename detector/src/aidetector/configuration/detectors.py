@@ -27,7 +27,7 @@ from aidetector.configuration.common import (
     Probability,
     ProbabilityMap,
     TrackingMap,
-    one_or_more,
+    or_one,
 )
 
 
@@ -157,39 +157,12 @@ class DiskConfig(ExporterConfig):
 
 
 class ExportersConfig(ConfigModel):
-    disk: tuple[DiskConfig, ...] = ()
-    telegram: tuple[TelegramConfig, ...] = ()
+    disk: Annotated[tuple[DiskConfig, ...], or_one(DiskConfig)] = ()
+    telegram: Annotated[tuple[TelegramConfig, ...], or_one(TelegramConfig)] = ()
     alarm: bool = Field(
         default=False, description="Ring the phones that listen to the `alarm`."
     )
-    webhook: tuple[WebhookConfig, ...] = ()
-
-    @field_validator(
-        "disk",
-        mode="before",
-        json_schema_input_type=DiskConfig | list[DiskConfig] | None,
-    )
-    @classmethod
-    def normalize_disk(cls, value: object) -> object:
-        return one_or_more(value)
-
-    @field_validator(
-        "telegram",
-        mode="before",
-        json_schema_input_type=TelegramConfig | list[TelegramConfig] | None,
-    )
-    @classmethod
-    def normalize_telegram(cls, value: object) -> object:
-        return one_or_more(value)
-
-    @field_validator(
-        "webhook",
-        mode="before",
-        json_schema_input_type=WebhookConfig | list[WebhookConfig] | None,
-    )
-    @classmethod
-    def normalize_webhook(cls, value: object) -> object:
-        return one_or_more(value)
+    webhook: Annotated[tuple[WebhookConfig, ...], or_one(WebhookConfig)] = ()
 
 
 class DinoConfig(ConfigModel):
@@ -236,7 +209,7 @@ class DetectorConfig(ConfigModel):
     detection: DetectionConfig = Field(default_factory=DetectionConfig)
     yolo: YoloConfig | None = None
     dino: DinoConfig | None = None
-    vlm: tuple[VLMConfig, ...] = ()
+    vlm: Annotated[tuple[VLMConfig, ...], or_one(VLMConfig)] = ()
     exporters: ExportersConfig = Field(default_factory=ExportersConfig)
 
     @model_validator(mode="after")
@@ -253,13 +226,6 @@ class DetectorConfig(ConfigModel):
             and bool(self.yolo.tracking)
             and self.yolo.task == "segment"
         )
-
-    @field_validator(
-        "vlm", mode="before", json_schema_input_type=VLMConfig | list[VLMConfig] | None
-    )
-    @classmethod
-    def normalize_vlm(cls, value: object) -> object:
-        return one_or_more(value)
 
     @field_validator(
         "exporters", mode="before", json_schema_input_type=ExportersConfig | None

@@ -27,6 +27,9 @@ def phone_alarm(topic: str, detector: str) -> WebhookConfig:
         data_type="file",
         include_plot=True,
         include_crop=False,
+        # The recording comes after this, and a detector that stops has 30 seconds
+        # for both.
+        timeout=15,
     )
 
 

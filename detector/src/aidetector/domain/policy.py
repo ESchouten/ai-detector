@@ -139,7 +139,10 @@ class Cooldown:
             if isinstance(self.seconds, dict)
             else self.seconds
         )
-        return previous is None or (date - previous).total_seconds() >= duration
+        if previous is None:
+            return True
+        # An event before the one accepted last: the clock was set back since.
+        return not 0 <= (date - previous).total_seconds() < duration
 
     def allows(self, event: DetectionEvent) -> bool:
         labels = {

@@ -32,6 +32,7 @@ from aidetector.individuals.exits import ExitFinder
 from aidetector.individuals.floors import Floors
 from aidetector.individuals.places import ProviderPlace
 from aidetector.individuals.scoring import QUERY_PICTURES
+from aidetector.version import REF_NAME
 
 logger = logging.getLogger(__name__)
 
@@ -43,7 +44,7 @@ type OpenRecognising = Callable[[str], EmbeddingModel]
 type OpenLikeness = Callable[[str, int | None], EmbeddingModel]
 # Shared embedding models, by their resolved file and pictures' size, so that
 # one used in several places is opened once.
-type Embeddings = dict[tuple[str, int | None], EmbeddingModel | None]
+type Embeddings = dict[tuple[str, int | None], EmbeddingModel]
 
 
 @dataclass(frozen=True)
@@ -122,6 +123,7 @@ def open_follower(
         model,
         likeness,
         rules.precision,
+        REF_NAME,
         recorded_sightings(data_directory / "detections"),
     )
     carrier = str if outside is None else partial(outside.carrying, kind)

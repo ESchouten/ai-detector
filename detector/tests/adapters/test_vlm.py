@@ -1,6 +1,5 @@
 import json
 from datetime import datetime
-from pathlib import Path
 
 import numpy as np
 import pytest
@@ -73,7 +72,7 @@ def test_a_video_that_cannot_be_made_leaves_the_next_question(event, monkeypatch
         VlmValidator((video,), EventMedia()).validate(event)
 
 
-@pytest.mark.parametrize("reply", [said("bad JSON"), (401, {}), (404, {})])
+@pytest.mark.parametrize("reply", [said("bad JSON"), (401, {})])
 def test_a_model_without_an_answer_leaves_the_next(event, monkeypatch, reply):
     asked = replying(monkeypatch, reply, YES)
     questions = (asking(("openai/first", "openai/second"), attempts=3),)
@@ -128,18 +127,12 @@ def test_connections_follow_each_other(event, monkeypatch, status):
     ]
 
 
-@pytest.mark.parametrize(
-    "preset_name", ["cow-catcher", "calving-catcher", "calving-catcher-tailup"]
-)
-def test_the_question_of_a_preset_goes_with_a_video(preset_name, event, monkeypatch):
-    presets = Path(__file__).resolve().parents[3] / "config" / "detector"
-    settings = json.loads((presets / f"{preset_name}.json").read_text())["vlm"]
-    assert settings["strategy"] == "VIDEO"
+def test_a_question_can_go_with_a_video(event, monkeypatch):
     asked = replying(monkeypatch, YES)
-    answer = VlmValidator(((VLMConfig(**settings), asking()[1]),), EventMedia())
-    assert answer.validate(event).status is ValidationStatus.APPROVED
+    answer = VlmValidator((asking(strategy="VIDEO"),), EventMedia()).validate(event)
+    assert answer.status is ValidationStatus.APPROVED
     text, video = content(asked)
-    assert text["text"] == settings["prompt"]
+    assert text["text"] == "Detect?"
     assert video["video_url"]["url"].startswith("data:video/mp4;base64,")
 
 
@@ -149,8 +142,7 @@ def connection(tmp_path, **settings):
     return file
 
 
-@pytest.mark.parametrize("reply", [YES, NO])
-@pytest.mark.parametrize("key", ["secret-token", "", None])
+@pytest.mark.parametrize("reply, key", [(YES, "secret-token"), (YES, ""), (NO, None)])
 def test_a_connection_is_checked_with_a_made_up_picture(
     tmp_path, monkeypatch, capsys, reply, key
 ):

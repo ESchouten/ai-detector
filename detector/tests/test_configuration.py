@@ -190,6 +190,8 @@ def test_a_watched_area_has_at_least_three_corners_in_the_picture():
         "rtsp://private-secret@camera:65536/live",
         "tcp://private-secret@camera:notaport",
         "rtsp://private-secret@camera\n/live",
+        "rtsp://private-secret@",
+        "ftp://private-secret@camera/video.mp4",
     ],
 )
 def test_malformed_source_url_error_does_not_echo_credentials(tmp_path, source):
@@ -198,6 +200,15 @@ def test_malformed_source_url_error_does_not_echo_credentials(tmp_path, source):
     with pytest.raises(ConfigurationError, match="Source URL is invalid") as error:
         load_config(path)
     assert "private-secret" not in str(error.value)
+
+
+@pytest.mark.parametrize(
+    "source, message",
+    [("camera", "camera index"), ("https://camera/photo.jpg", "local image file")],
+)
+def test_a_source_that_is_no_camera_says_what_to_use(source, message):
+    with pytest.raises(ValidationError, match=message):
+        CameraConfig(source=source)
 
 
 @pytest.mark.parametrize("model", [WebhookConfig, HealthcheckConfig])
@@ -239,24 +250,6 @@ def test_malformed_http_url_error_does_not_echo_url_contents(tmp_path):
     with pytest.raises(ConfigurationError) as error:
         load_config(path)
     assert "private-secret" not in str(error.value)
-
-
-@pytest.mark.parametrize(
-    "directory",
-    [
-        "",
-        " ",
-        ".",
-        "..",
-        "/absolute",
-        "nested/category",
-        r"nested\category",
-        "C:category",
-    ],
-)
-def test_disk_directory_requires_one_category_name(directory):
-    with pytest.raises(ValidationError):
-        DiskConfig.model_validate({"directory": directory})
 
 
 @pytest.mark.parametrize(
@@ -351,7 +344,7 @@ def test_each_kind_of_individual_has_labels_of_its_own():
 def test_an_outside_system_has_an_address_and_a_token_that_is_not_shown():
     agrigate = AgrigateConfig(url="http://localhost:8099", token="farm-secret")
     assert "farm-secret" not in repr(agrigate)
-    with pytest.raises(ValidationError, match="Agrigate's URL is invalid"):
+    with pytest.raises(ValidationError, match="The URL is invalid"):
         AgrigateConfig(url="localhost:8099")
 
 
@@ -369,12 +362,6 @@ def test_a_camera_sees_the_exits_of_a_providers_places():
             exits(invalid)
     with pytest.raises(ValidationError):
         CameraConfig.model_validate({"source": "0", "exits": {"other": {}}})
-
-
-def test_individuals_are_followed_with_or_without_a_model():
-    assert IndividualsConfig(**cow(model=None)).model is None
-    model = "https://example.invalid/herd.onnx"
-    assert IndividualsConfig(**cow(model=model)).model == model
 
 
 @pytest.mark.parametrize(

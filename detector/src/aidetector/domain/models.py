@@ -14,7 +14,8 @@ if TYPE_CHECKING:
 type Pixels = NDArray[np.uint8]
 """A picture's borrowed read-only uint8 H×W×3 BGR pixels."""
 
-type CompressImage = Callable[[Pixels], bytes]
+type CompressImage = Callable[[Pixels], Callable[[], bytes]]
+"""Starts to compress a picture; what it returns waits for the JPEG."""
 
 
 @dataclass(frozen=True)
@@ -101,8 +102,8 @@ class Observation:
     """A frame with class scores and display boxes; context may be unscored.
 
     Image pixels follow Frame's borrowed read-only uint8 H×W×3 BGR contract.
-    While held in an event window, non-best observations may store compressed
-    JPEG bytes in ``encoded_image`` (with ``image=None``).
+    While held in an event window, non-best observations may store in
+    ``encoded_image`` what gives their JPEG (with ``image=None``).
     Class scores are also borrowed read-only.
     """
 
@@ -110,7 +111,7 @@ class Observation:
     image: Pixels | None
     confidence: Mapping[str, float]
     boxes: tuple[BoundingBox, ...] = ()
-    encoded_image: bytes | None = None
+    encoded_image: Callable[[], bytes] | None = None
 
     @property
     def enclosing_box(self) -> BoundingBox | None:
@@ -120,7 +121,7 @@ class Observation:
     def score(self) -> float:
         return max(self.confidence.values(), default=0.0)
 
-    def with_encoded_image(self, encoded: bytes) -> Observation:
+    def with_encoded_image(self, encoded: Callable[[], bytes]) -> Observation:
         return replace(self, image=None, encoded_image=encoded)
 
 

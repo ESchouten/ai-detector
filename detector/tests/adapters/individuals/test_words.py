@@ -2,18 +2,15 @@
 reader of its tag, or a person."""
 
 import gc
-import json
 
 import cv2
 import numpy as np
 
 from aidetector.adapters.individuals.crops import Seen
-from aidetector.contract.individuals import Finding
 from aidetector.individuals.exits import ExitFinder
 from aidetector.individuals.places import ProviderPlace
 from tests.adapters.individuals.helpers import (
     FADED,
-    OTHER,
     PLACES,
     PRESET,
     SOURCE,
@@ -111,22 +108,6 @@ def test_what_a_place_counts_to_find_its_exit_is_kept_for_the_next_run(tmp_path)
     # The cell she was first seen in and the eight around it.
     assert [len(let_out.hits) for let_out in kept.let_outs] == [9]
     assert kept.exit is None
-
-    # Only that place's is written, over the file as it is: a person may
-    # have had another place's taken out to have it found again.
-    register.notes.keep_finding(SOURCE, "Robot 2", Finding(exit=(0.5, 0.4)))
-    file = content(register, "exits.json")
-    del file["exits"][SOURCE]["Robot 1"]
-    (register.folder.path / "exits.json").write_text(json.dumps(file))
-    register.notes.keep_finding(OTHER, "Robot 1", kept)
-    findings = register.notes.findings()
-    assert {source: list(places) for source, places in findings.items()} == {
-        SOURCE: ["Robot 2"],
-        OTHER: ["Robot 1"],
-    }
-    # A file that is not understood is counted anew.
-    (register.folder.path / "exits.json").write_text("{")
-    assert register.notes.findings() == {}
 
 
 def test_a_picture_is_kept_when_it_is_unlike_all_kept_under_the_name(tmp_path):

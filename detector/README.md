@@ -34,7 +34,7 @@ Install exactly one runtime extra per environment. They share the `onnxruntime` 
 
 **Executables and Docker.** [Releases](https://github.com/ESchouten/ai-detector/releases) carry the application installers, and the detector inside them takes the same flags; `--version` reports the build and runtime type. The [container image](../README.md#docker) holds the detector together with its server, which starts it, and the app for browsers; `docker run --rm IMAGE python3 -m aidetector …` runs the detector by itself from `/data`. A package that passes its smoke test has not shown that every GPU provider works on every machine.
 
-**Jetson.** The ARM64 image is for Orin and Thor with JetPack 7.2; JetPack 6 is not supported. It starts on PyTorch on the GPU and prepares TensorRT engines before monitoring starts, because building one beside a running detector takes more memory than an Orin has. On an Orin Nano with one RTSP camera, the engine of a YOLO26m model took about twenty minutes to build, and then about 16 ms per frame where PyTorch takes 45 ms. A Thor is untested.
+**Jetson.** The ARM64 image is for Orin and Thor with JetPack 7.2; JetPack 6 is not supported. It prepares TensorRT engines before monitoring starts, because building one beside a running detector takes more memory than an Orin has. On an Orin Nano with one RTSP camera, the engine of a YOLO26m model took about twenty minutes to build, and then about 16 ms per frame where PyTorch takes 45 ms. A Thor is untested.
 
 **Stopping and exit codes.** Ctrl+C or SIGTERM stops acquisition, flushes eligible events and drains accepted deliveries. Exit `0` is success or a graceful stop, `1` an application, verification or delivery failure, and `2` a configuration error. The detector does not restart itself.
 
@@ -70,7 +70,7 @@ All options are in [`config.schema.json`](../config/config.schema.json), and the
 | `detectors.<id>.kind` | none | The kind of [individual](#individuals) a detector is about, such as `cow`: its recordings and webhooks say so |
 | `detectors.<id>.facts` | `[]` | What a message on Telegram tells of an individual, and of each that a doubtful one resembles, in this order, such as `inseminated`: IDs of the system that the server is connected to. What that system does not know is left out |
 | `detection.interval` | `0` | Minimum seconds between sampled frames; files use media time and are not paced |
-| `detection.frame_retention` | `15` | Frames kept per live source for each evaluation: the latest is evaluated, earlier ones give context. With an interval, frames between samples are kept evenly spread, so event videos stay smooth |
+| `detection.frame_retention` | `15` | Frames kept per live source for each evaluation: the latest is evaluated, earlier ones give context. With an interval, or when an evaluation takes long, frames in between are kept evenly spread, so event videos stay smooth |
 | `detection.frames_width` | `1280` | Maximum input width; aspect ratio is kept and smaller frames are not upscaled |
 
 - Detectors that watch the **same live camera** share its connection and its decoded frames. Each keeps its own sampling, frame size, tracking and event rules.
@@ -80,7 +80,7 @@ All options are in [`config.schema.json`](../config/config.schema.json), and the
 
 | `yolo` setting | Default | Meaning |
 | --- | --- | --- |
-| `model` | required | Local `.pt`, `.onnx` or `.engine` file, stock Ultralytics weight name, or HTTP(S) model URL |
+| `model` | required | Local `.pt`, `.onnx` or `.engine` file (an engine only where TensorRT is installed: on a Jetson, or on Windows with a recent NVIDIA card), stock Ultralytics weight name, or HTTP(S) model URL |
 | `task` | `"detect"` | `"detect"` or `"segment"`; must match the model |
 | `confidence` | `0` | Minimum score, or a class map such as `{"person": 0.8}`; a map selects only those classes |
 | `imgsz` | `640` | Inference input size |
@@ -183,9 +183,9 @@ Every exporter accepts `confidence`, `crop_padding` (`0.1`) and `export_rejected
 
 What depends on the installation stands beside it: a camera's `exits` says where individuals come out of each place in its picture, such as a milking robot, and its `readers` which readers read it. Who is at a place comes from the server, which asks the systems in `providers`: `providers.agrigate` has the address and token of [Agrigate](https://github.com/ESchouten/agrigate) 2.0 or newer, whose clock has to agree with this computer's. A detector run by itself gets no names from places.
 
-- A track is saved as a sighting a few seconds after it appears, under `individuals/<kind>/sightings/` in the data folder. People name sightings in the app, on the live picture, a recording or the Identities page. Sightings without a name go after half an hour, unless a recording shows them.
+- A track is saved as a sighting a few seconds after it appears, under `individuals/<kind>/sightings/` in the data folder. People name sightings in the app, on the live picture, a recording or the Identities page. Sightings without a name go half an hour after their individual was last seen, unless a recording shows them.
 - An individual that comes by a name, from a person, a place or a reader, is followed for two minutes, and the pictures that differ from those already kept under the name are kept. A person's name stands above the others.
-- Recognition starts by itself once two individuals are named on two days, the least from which the installation can check its own threshold. Until then, and for an individual it is not sure of, it only suggests names.
+- Recognition starts by itself once two individuals are named on two days, or at three different hours of the first day, the least from which the installation can check its own threshold. Until then, and for an individual it is not sure of, it only suggests names.
 - Alerts show `412` for a known individual and `412 / 233?` for suggestions, or `Cow 412` when the server has words for its kind. On Telegram a known one is followed by the `facts` of the detector, such as `Cow 412 · Inseminated 21 days ago`, and below suggestions stands a line with those of each, such as `233 · Dry · 258 days pregnant`. `metadata.json` lists them under `individuals`, or the reason there are none under `individuals_error`. They are those who were inside the event's boxes, so a detector that follows nobody itself, such as one that finds a mounting, names them too when another detector follows them on the same camera.
 - A place's exit is a point, `"exits": {"agrigate": {"Robot 1": [0.45, 0.4]}}` as fractions of the picture's width and height, or `"auto"` to find it from where individuals are first seen when the place lets one out. At a place they walk through, such as a selection gate, it is where one is when the gate identifies it. Only the places listed for a camera are watched there.
 - A reader needs individuals close by: a tag about 40 pixels high, its digits about 11. It reads the camera's own picture, not the one shrunk to `detection.frames_width`. `pattern` says what a name looks like; with a system connected that knows them all, such as Agrigate, a read only counts when one of them carries it, such as a cow her work number or the end of her life number. The Cow presets have a reader of ear tags, `ear-tag`, that reads no camera until one is switched on on the Identities page.
@@ -226,12 +226,14 @@ uv run --no-sync pytest -q tests/domain tests/application tests/test_configurati
 uv run --no-sync ruff check src/aidetector tests
 uv run --no-sync ruff format --check src/aidetector tests
 uv run --no-sync ty check src/aidetector
-uv run --no-sync pytest
+uv run --no-sync pytest -n logical --dist worksteal
 uv run --no-sync generate-schema --check
 uv build --wheel
 ```
 
-Ruff limits a function to complexity 10, 12 branches and 50 statements ([`ruff.toml`](../ruff.toml)); split one where that names a useful operation, never suppress the rule or raise the limit. CI runs the full suite on Linux, Windows and macOS and reports branch coverage on Linux (`coverage run -m pytest`, `coverage combine`, `coverage report`), without a percentage gate. [PERFORMANCE.md](PERFORMANCE.md) covers measuring inference.
+`-n logical` runs the whole suite on every core. Leave it out for a few tests, which finish sooner in one process, or use `-n 4` on a computer that is busy with something else.
+
+Ruff limits a function to complexity 10, 12 branches and 50 statements ([`ruff.toml`](../ruff.toml)); split one where that names a useful operation, never suppress the rule or raise the limit. CI runs the full suite on Linux, Windows and macOS and reports branch coverage on Linux (`coverage run -m pytest -n logical`, `coverage combine`, `coverage report`), without a percentage gate. [PERFORMANCE.md](PERFORMANCE.md) covers measuring inference.
 
 Executables are built with [distribution/build.py](../distribution/build.py). After building one, `uv run --no-sync python -m tests.support.smoke_package /path/to/executable` runs it through a model download, tracking, verification, archives, delivery and shutdown; `--model-format pt` also checks a Torch checkpoint.
 

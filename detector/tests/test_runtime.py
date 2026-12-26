@@ -28,23 +28,20 @@ class FiniteSource:
         self.read = 0
 
     def batches(self):
-        try:
-            for index in range(self.count):
-                if self.closed:
-                    return
-                self.read += 1
-                yield SourceBatch(
-                    {
-                        "camera": (
-                            Frame(
-                                datetime(2026, 1, 1) + timedelta(seconds=index),
-                                np.zeros((8, 8, 3), dtype=np.uint8),
-                            ),
-                        )
-                    }
-                )
-        finally:
-            self.closed = True
+        for index in range(self.count):
+            if self.closed:
+                return
+            self.read += 1
+            yield SourceBatch(
+                {
+                    "camera": (
+                        Frame(
+                            datetime(2026, 1, 1) + timedelta(seconds=index),
+                            np.zeros((8, 8, 3), dtype=np.uint8),
+                        ),
+                    )
+                }
+            )
 
     def close(self):
         self.closed = True

@@ -1,12 +1,16 @@
 import json
 from contextlib import nullcontext
 from datetime import datetime
+from itertools import count
+from threading import Event
 
 import cv2
 import pytest
 
 from aidetector.adapters.exporters.disk import DiskExporter
+from aidetector.adapters.media import MediaError
 from aidetector.adapters.media.event_media import EventMedia
+from aidetector.adapters.media.images import encode_jpeg
 from aidetector.adapters.sources.files import FileSource
 from aidetector.application.delivery import Destination, EventDelivery
 from aidetector.application.pipeline import DetectionPipeline, VerificationPipeline
@@ -215,20 +219,19 @@ def test_each_file_flushes_before_the_next_file_is_read(tmp_path):
     assert pipeline.finish() == []
 
 
-def test_run_application_compresses_non_best_window_frames_end_to_end(
-    tmp_path, monkeypatch
-):
-    recorded_events = []
+def record_every_frame(tmp_path, monkeypatch):
+    """Runs a detector that archives every frame of its one event, and gives the
+    raw pictures it saw and how the run went."""
+    seen = []
 
-    class InspectingExporter(DiskExporter):
-        def export(self, result):
-            recorded_events.append(result.event)
-            super().export(result)
+    class SeeingDetector(ScheduledDetector):
+        def detect(self, sources):
+            seen.extend(frame.image for [frame] in sources.values())
+            return super().detect(sources)
 
-    monkeypatch.setattr("aidetector.bootstrap.DiskExporter", InspectingExporter)
     monkeypatch.setattr(
         "aidetector.adapters.inference.yolo.open_detector",
-        lambda *args, **kwargs: nullcontext(ScheduledDetector()),
+        lambda *args, **kwargs: nullcontext(SeeingDetector()),
     )
     write_video(tmp_path / "input.avi")
     (tmp_path / "test.pt").write_bytes(b"stand-in")
@@ -246,8 +249,22 @@ def test_run_application_compresses_non_best_window_frames_end_to_end(
             exporters={"disk": {"directory": "calving", "strategy": "ALL"}},
         )
     )
+    [stats] = run_application(config, tmp_path, tmp_path)
+    return seen, stats
 
-    run_application(config, tmp_path, tmp_path)
+
+def test_run_application_compresses_non_best_window_frames_end_to_end(
+    tmp_path, monkeypatch
+):
+    recorded_events = []
+
+    class InspectingExporter(DiskExporter):
+        def export(self, result):
+            recorded_events.append(result.event)
+            super().export(result)
+
+    monkeypatch.setattr("aidetector.bootstrap.DiskExporter", InspectingExporter)
+    record_every_frame(tmp_path, monkeypatch)
 
     [event] = recorded_events
     assert len(event.observations) == 5
@@ -257,10 +274,48 @@ def test_run_application_compresses_non_best_window_frames_end_to_end(
     assert all(
         item.image is None
         and item.encoded_image is not None
-        and item.encoded_image.startswith(b"\xff\xd8")
+        and item.encoded_image().startswith(b"\xff\xd8")
         for item in non_best
     )
     [directory] = (tmp_path / "detections/calving/unvalidated").iterdir()
     assert (directory / "best.jpg").is_file()
     assert (directory / "clean.jpg").is_file()
     assert (directory / "video.mp4").is_file()
+
+
+def test_pictures_compressed_beside_detection_keep_their_content_and_order(
+    tmp_path, monkeypatch
+):
+    calls = count()
+    second_done = Event()
+
+    def first_is_done_last(image, quality):
+        call = next(calls)
+        if call == 0:
+            assert second_done.wait(10)
+        jpeg = encode_jpeg(image, quality)
+        if call == 1:
+            second_done.set()
+        return jpeg
+
+    monkeypatch.setattr("aidetector.bootstrap.encode_jpeg", first_is_done_last)
+    seen, stats = record_every_frame(tmp_path, monkeypatch)
+
+    assert not stats.failed
+    [directory] = (tmp_path / "detections/calving/unvalidated").iterdir()
+    # The event is the second to the sixth picture; the fourth is its best.
+    assert [path.read_bytes() for path in sorted(directory.glob("*_?.jpg"))] == [
+        encode_jpeg(image, 95 if index == 3 else 85)
+        for index, image in enumerate(seen[1:6], start=1)
+    ]
+
+
+def test_picture_that_cannot_be_compressed_is_a_failed_delivery(tmp_path, monkeypatch):
+    def failing(image, quality):
+        raise MediaError("JPEG encoding failed")
+
+    monkeypatch.setattr("aidetector.bootstrap.encode_jpeg", failing)
+    _, stats = record_every_frame(tmp_path, monkeypatch)
+
+    assert (stats.events, stats.delivery_failures) == (1, 1)
+    assert list((tmp_path / "detections/calving/unvalidated").iterdir()) == []

@@ -7,6 +7,7 @@ app/.kotlin
 app/local.properties
 !config/
 !config/**
+!distribution/smoke.py
 !detector/pyproject.toml
 !detector/README.md
 !detector/LICENSE

@@ -58,7 +58,7 @@ jobs:
       - name: Packaging, update feed and installer tests
         run: |
           mkdir -p .reports
-          python -m unittest discover -s distribution -p 'test_*.py' -v 2>&1 | tee .reports/distribution-tests.log
+          python -m pytest distribution -v -n logical --dist worksteal 2>&1 | tee .reports/distribution-tests.log
       - name: Upload distribution diagnostics
         if: failure()
         uses: actions/upload-artifact@v7

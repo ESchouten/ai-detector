@@ -120,21 +120,6 @@ def test_what_the_reader_is_not_sure_of_is_kept_but_names_nobody(tmp_path):
     ]
 
 
-def test_the_name_is_the_part_of_a_read_that_the_pattern_marks(tmp_path):
-    # The small check digit after a number, read with it and not surely: the
-    # pattern takes four digits and lets a fifth follow.
-    register = register_of(tmp_path)
-    readers = readers_of(tmp_path, "5359 6")
-    follower = follower_of(register, readers=readers)
-    tagged(follower, range(12))
-    checked = who(follower, 1)
-    kept, _ = read(register, checked)
-    assert (checked.name, kept.name) == ("5359", "5359")
-    assert {(crop.read, crop.confidence < 0.9) for crop in kept.crops} == {
-        ("53596", True)
-    }
-
-
 def test_what_does_not_match_a_readers_pattern_names_nobody(tmp_path):
     # Two readers are shown the same pictures: one takes any read, the other
     # only two letters and two digits.

@@ -120,27 +120,13 @@ def test_startup_failure_persists_runtime_and_safe_configuration_before_hardware
     assert not (tmp_path / "logs").exists()
 
 
-@pytest.mark.parametrize(
-    "source, message",
-    [
-        ("camera", "camera index"),
-        ("ftp://private:secret@camera/video.mp4", "Source URL is invalid"),
-        ("rtsp://", "Source URL is invalid"),
-        ("rtsp://private:secret@", "Source URL is invalid"),
-        ("rtsp://private:secret@camera:99999/live", "Source URL is invalid"),
-        ("rtsp://private:secret@camera with spaces/live", "Source URL is invalid"),
-        ("https://camera/photo.jpg", "local image file"),
-    ],
-)
-def test_config_check_rejects_unsupported_sources_without_side_effects(
-    tmp_path, source, message
-):
-    document = json.dumps(watching(source))
+def test_config_check_rejects_an_unsupported_source_without_side_effects(tmp_path):
+    document = json.dumps(watching("rtsp://private:secret@camera:99999/live"))
     path = tmp_path / "config.json"
     path.write_text(document)
     process = run_cli(tmp_path, "--check-config")
     assert process.returncode == 2, process.stdout + process.stderr
-    assert message in process.stderr
+    assert "Source URL is invalid" in process.stderr
     assert "secret" not in process.stderr
     assert "Ultralytics" not in process.stdout + process.stderr
     assert path.read_text() == document
@@ -419,7 +405,6 @@ def test_tracked_detections_become_sightings_without_a_model_to_recognise_them(
                         pictures={"model": "likeness.onnx"},
                         # A reader that reads no camera: its models, which are not
                         # there, are not asked for.
-                        # No camera has it read there, so it is not opened.
                         readers={
                             "ear-tag": {
                                 "finder": "words.pt",
@@ -541,6 +526,43 @@ def test_cli_identifies_each_detector_when_the_same_destination_fails(tmp_path):
     assert any("[mounts-delivery]" in line for line in failures)
     assert any("[calving-delivery]" in line for line in failures)
     assert "2 delivery failure(s)" in process.stderr
+
+
+def test_a_camera_that_does_not_answer_keeps_no_other_from_opening(
+    tmp_path, monkeypatch
+):
+    # Another test may have called main() in this process, which sets it here too.
+    monkeypatch.delenv("OPENCV_FFMPEG_IS_THREAD_SAFE", raising=False)
+    opening = """
+import socket
+from threading import Thread
+
+from aidetector.cli import main
+
+main(["--init-config"])
+import cv2
+
+silent = socket.create_server(("127.0.0.1", 0))
+address = f"rtsp://127.0.0.1:{silent.getsockname()[1]}/stream"
+options = [cv2.CAP_PROP_OPEN_TIMEOUT_MSEC, 10000]
+waiting = Thread(target=cv2.VideoCapture, args=(address, cv2.CAP_FFMPEG, options))
+waiting.start()
+connection, _ = silent.accept()
+cv2.VideoCapture("missing.mp4", cv2.CAP_FFMPEG)
+print("still waiting" if waiting.is_alive() else "waited for")
+connection.close()
+silent.close()
+waiting.join()
+"""
+    result = subprocess.run(
+        [sys.executable, "-c", opening],
+        cwd=tmp_path,
+        env={**os.environ, "PYTHONPATH": str(SOURCE)},
+        capture_output=True,
+        text=True,
+        timeout=30,
+    )
+    assert result.stdout.splitlines()[-1] == "still waiting", result.stderr
 
 
 @pytest.mark.parametrize("control", ["signal", "command", "eof"])

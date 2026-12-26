@@ -3,10 +3,11 @@ set -eu
 # Before its files are replaced or removed, the app quits for whoever has it open. Its server and the
 # detector finish what they are doing.
 case "$1" in
-    remove|upgrade|deconfigure)
+    # The last is asked of the new version, when the old one refused.
+    remove|upgrade|deconfigure|failed-upgrade)
         app='/opt/ai-detector/bin/AI Detector'
         detector=/opt/ai-detector/lib/app/resources/aidetector/aidetector
-        if [ "$1" = upgrade ]; then
+        if [ "$1" = upgrade ] || [ "$1" = failed-upgrade ]; then
             # They get it back when the new one is in place (postinst).
             for process in $(fuser "$app" 2>/dev/null); do
                 stat --format %U "/proc/$process"

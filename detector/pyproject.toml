@@ -114,7 +114,6 @@ requires = ["hatchling"]
 build-backend = "hatchling.build"
 
 [project.scripts]
-main = "aidetector.cli:main"
 aidetector = "aidetector.cli:main"
 generate-schema = "aidetector.schema:main"
 
@@ -129,6 +128,7 @@ dev = [
     "ty>=0.0.14",
     "pyinstaller>=6.18.0",
     "pytest>=9.1.1",
+    "pytest-xdist>=3.8",
     "trustme>=1.2.1",
     "distlib>=0.4",
     "opencv-stubs>=0.1.1",

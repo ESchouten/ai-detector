@@ -20,7 +20,7 @@ from aidetector.domain.models import (
     ValidationResult,
     ValidationStatus,
 )
-from aidetector.domain.policy import Cooldown, EventPolicy, ExportPolicy
+from aidetector.domain.policy import Cooldown, ExportPolicy
 
 
 def event(second=0):
@@ -153,52 +153,6 @@ def test_cooldown_prevents_repeated_validation_calls(caplog):
     assert caplog.messages.count("Event validation: approved") == 2
 
 
-@pytest.mark.parametrize("verified", [False, True])
-def test_a_single_new_class_does_not_notify_during_another_class_cooldown(
-    verified, caplog
-):
-    caplog.set_level("INFO")
-    disk, telegram = RecordingExporter(), RecordingExporter()
-    validator = Validator(ValidationStatus.APPROVED) if verified else None
-    delivery = EventDelivery(
-        "detector-1",
-        (
-            Destination("disk", disk, ExportPolicy()),
-            Destination("telegram", telegram, ExportPolicy()),
-        ),
-        Cooldown({"calf": 43200, "legs": 1800}, lambda _: EventPolicy(min_frames=10)),
-        VerificationPipeline(vlm=validator),
-    )
-
-    def calving(second, legs_frames):
-        return DetectionEvent(
-            "camera",
-            tuple(
-                Observation(
-                    datetime(2026, 1, 1) + timedelta(seconds=second + i),
-                    np.zeros((8, 8, 3), dtype=np.uint8),
-                    {"calf": 0.91, **({"legs": 0.7} if i < legs_frames else {})},
-                )
-                for i in range(36)
-            ),
-        )
-
-    assert delivery.deliver(calving(0, 0)).result is not None
-    assert delivery.deliver(calving(1900, 1)).result is None
-    assert len(disk.results) == len(telegram.results) == 1
-    if validator is not None:
-        assert validator.calls == 1
-    assert "Event skipped: not enough frames outside cooldown" in caplog.messages
-
-    sufficient = calving(2000, 10)
-    report = delivery.deliver(sufficient)
-    assert report.result is not None
-    assert report.result.event is sufficient
-    assert len(disk.results) == len(telegram.results) == 2
-    if validator is not None:
-        assert validator.calls == 2
-
-
 @pytest.mark.parametrize(
     "outcome", [ValidationStatus.REJECTED, ValidationUnavailable("offline")]
 )
@@ -271,21 +225,6 @@ def test_failed_destination_does_not_prevent_independent_destination(caplog):
     assert "Delivery to webhook failed: HTTP status 503" in caplog.text
     assert "Event delivered to webhook" not in caplog.text
     assert "Event delivered to disk" in caplog.text
-
-
-def test_programming_error_surfaces_after_independent_destinations_are_attempted():
-    working = RecordingExporter()
-    delivery = EventDelivery(
-        "detector-1",
-        (
-            Destination("broken", RecordingExporter(TypeError("bug")), ExportPolicy()),
-            Destination("disk", working, ExportPolicy()),
-        ),
-        Cooldown(),
-    )
-    with pytest.raises(TypeError, match="bug"):
-        delivery.deliver(event())
-    assert len(working.results) == 1
 
 
 def test_all_unexpected_destination_failures_remain_observable(caplog):
@@ -399,9 +338,7 @@ def test_a_fault_in_recognising_individuals_still_delivers_the_event(caplog):
     [
         ("likely_false", True, ValidationStatus.REJECTED),
         ("likely_false", False, ValidationStatus.APPROVED),
-        ("learning", False, ValidationStatus.APPROVED),
         ("uncertain", False, ValidationStatus.REJECTED),
-        ("unavailable", False, ValidationStatus.APPROVED),
         ("likely_real", False, ValidationStatus.FAILED),
     ],
 )

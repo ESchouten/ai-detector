@@ -2,12 +2,14 @@ import gc
 import subprocess
 import sys
 from datetime import datetime, timedelta
+from functools import partial
 from unittest.mock import Mock
 from weakref import ref
 
 import cv2
 import numpy as np
 import pytest
+from imageio_ffmpeg import get_ffmpeg_exe
 
 from aidetector.adapters.media import MediaError
 from aidetector.adapters.media.annotation import BOX, WHITE, YELLOW
@@ -15,10 +17,9 @@ from aidetector.adapters.media.event_media import EventMedia
 from aidetector.adapters.media.images import (
     compress_jpeg,
     crop_observation,
-    decode_jpeg,
     draw_boxes,
     encode_jpeg,
-    observation_image,
+    read_image,
     shrink_image,
 )
 from aidetector.adapters.media.video import encode_video
@@ -253,29 +254,7 @@ def test_empty_reversed_and_fully_outside_boxes_leave_pixels_unchanged():
         BoundingBox(-20, -20, -1, -1),
         BoundingBox(170, 110, 190, 130),
     )
-    assert np.array_equal(draw_boxes(original), original.image)
-
-
-def test_images_without_boxes_do_not_import_inference_or_copy_pixels(tmp_path):
-    script = """
-import sys
-from datetime import datetime
-import numpy as np
-from aidetector.adapters.media.images import draw_boxes
-from aidetector.domain.models import Observation
-image = np.zeros((8, 8, 3), dtype=np.uint8)
-assert draw_boxes(Observation(datetime(2026, 1, 1), image, {})) is image
-assert 'ultralytics' not in sys.modules
-assert 'torch' not in sys.modules
-"""
-    process = subprocess.run(
-        [sys.executable, "-c", script],
-        cwd=tmp_path,
-        capture_output=True,
-        text=True,
-        timeout=10,
-    )
-    assert process.returncode == 0, process.stderr
+    assert draw_boxes(original) is original.image
 
 
 def test_shrink_does_not_upscale_and_uses_even_dimensions():
@@ -417,18 +396,8 @@ def test_ffmpeg_that_cannot_start_is_a_media_error(monkeypatch):
     monkeypatch.setattr(
         "aidetector.adapters.media.video.get_ffmpeg_exe", lambda: "/nonexistent/ffmpeg"
     )
-    with pytest.raises(MediaError, match="could not finish"):
+    with pytest.raises(MediaError, match="Cannot start FFmpeg"):
         encode_video((observation(),), width=None, crf=28, padding=0.1)
-
-
-def test_ffmpeg_discovery_failure_is_a_media_error(monkeypatch):
-    def unavailable():
-        raise RuntimeError("No ffmpeg exe could be found")
-
-    monkeypatch.setattr("aidetector.adapters.media.video.get_ffmpeg_exe", unavailable)
-    with pytest.raises(MediaError, match="FFmpeg is unavailable") as error:
-        encode_video((observation(),), width=None, crf=28, padding=0.1)
-    assert isinstance(error.value.__cause__, RuntimeError)
 
 
 def test_preferred_aspect_ratio_never_cuts_off_the_detected_region():
@@ -439,11 +408,16 @@ def test_preferred_aspect_ratio_never_cuts_off_the_detected_region():
 
 def _stand_in_for_ffmpeg(monkeypatch, script, *arguments):
     """Start this script wherever FFmpeg would start, with FFmpeg's command after it."""
+    # Found by starting it once, and what is found is kept for the tests after this one.
+    get_ffmpeg_exe()
     children = []
     start = subprocess.Popen
+    # Python in a virtual environment on Windows starts a second process, which outlives
+    # the first for a moment and keeps the files of the clip open.
+    python = getattr(sys, "_base_executable", sys.executable)
 
     def start_script(command, **options):
-        process = start([sys.executable, "-c", script, *arguments, *command], **options)
+        process = start([python, "-c", script, *arguments, *command], **options)
         children.append(process)
         return process
 
@@ -519,7 +493,7 @@ def test_frame_that_cannot_be_prepared_stops_ffmpeg_and_is_the_error(monkeypatch
         monkeypatch, "import sys, time; sys.stdin.buffer.read(); time.sleep(60)"
     )
     unreadable = Observation(
-        datetime(2026, 1, 1, 0, 0, 9), None, {}, encoded_image=b"not-a-jpeg"
+        datetime(2026, 1, 1, 0, 0, 9), None, {}, encoded_image=lambda: b"not-a-jpeg"
     )
     with pytest.raises(MediaError, match="JPEG decoding failed"):
         encode_video((*_clip(1), unreadable), width=None, crf=28, padding=0.1)
@@ -533,7 +507,7 @@ def test_video_temporary_storage_errors_are_media_failures(monkeypatch):
     monkeypatch.setattr(
         "aidetector.adapters.media.video.tempfile.TemporaryDirectory", unavailable
     )
-    with pytest.raises(MediaError, match="Cannot prepare or read video data") as error:
+    with pytest.raises(MediaError, match="prepare or read its video") as error:
         encode_video((observation(),), width=None, crf=28, padding=0.1)
     assert isinstance(error.value.__cause__, PermissionError)
 
@@ -620,7 +594,7 @@ def test_compressed_observations_render_images_and_video(tmp_path):
             None,
             {},
             boxes=(box_a,),
-            encoded_image=encode_jpeg(first_raw, quality=85),
+            encoded_image=partial(encode_jpeg, first_raw, quality=85),
         ),
         Observation(started + timedelta(seconds=1), best_raw, {"cow": 0.95}, (box_a,)),
         Observation(
@@ -628,7 +602,7 @@ def test_compressed_observations_render_images_and_video(tmp_path):
             None,
             {"cow": 0.8},
             boxes=(box_b,),
-            encoded_image=encode_jpeg(last_raw, quality=85),
+            encoded_image=partial(encode_jpeg, last_raw, quality=85),
         ),
     )
     mixed = DetectionEvent("camera", observations)
@@ -652,9 +626,12 @@ def test_compressed_observations_render_images_and_video(tmp_path):
         capture.release()
 
 
-def test_decode_jpeg_and_missing_observation_image_raise_media_error():
-    with pytest.raises(MediaError, match="JPEG decoding failed"):
-        decode_jpeg(b"not-a-jpeg")
-    empty = Observation(datetime(2026, 1, 1), None, {"cow": 0.9})
-    with pytest.raises(MediaError, match="no image data"):
-        observation_image(empty)
+def test_a_picture_is_read_from_a_folder_with_any_name(tmp_path, monkeypatch):
+    path = tmp_path / "Koeien Müller 牛.png"
+    path.write_bytes(cv2.imencode(".png", np.full((4, 6, 3), 9, np.uint8))[1].tobytes())
+    # OpenCV opens a file by a name that Windows may not be able to give it.
+    monkeypatch.setattr(cv2, "imread", lambda *_: None)
+    image = read_image(path)
+    assert image is not None and image.shape == (4, 6, 3)
+    path.write_bytes(b"")
+    assert read_image(path) is None

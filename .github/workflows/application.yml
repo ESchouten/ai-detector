@@ -392,13 +392,15 @@ jobs:
             REF_NAME=${{ needs.configuration.outputs.reference }}
             CHANNEL=${{ needs.configuration.outputs.channel }}
           outputs: type=image,name=${{ env.IMAGE }},push-by-digest=true,name-canonical=true,push=true
-          cache-from: type=registry,ref=${{ env.IMAGE }}:cache-${{ matrix.arch }}
-          cache-to: type=registry,ref=${{ env.IMAGE }}:cache-${{ matrix.arch }},mode=max
+          # Official releases keep their own. In one cache each channel replaces the layers of the
+          # other, and everyone downloads gigabytes again at the next update.
+          cache-from: type=registry,ref=${{ env.IMAGE }}:cache-${{ matrix.arch }}${{ needs.configuration.outputs.channel == 'stable' && '-stable' || '' }}
+          cache-to: type=registry,ref=${{ env.IMAGE }}:cache-${{ matrix.arch }}${{ needs.configuration.outputs.channel == 'stable' && '-stable' || '' }},mode=max
       - name: Check the container serves the app, records an event and stops
         timeout-minutes: 5
         env:
           DIGEST: ${{ steps.build.outputs.digest }}
-        run: docker run --rm --entrypoint python3 --volume "$GITHUB_WORKSPACE/distribution/smoke.py:/smoke.py:ro" "$IMAGE@$DIGEST" /smoke.py aidetector --serve --attached
+        run: docker run --rm --entrypoint python3 --volume "$GITHUB_WORKSPACE/distribution/smoke.py:/smoke.py:ro" "$IMAGE@$DIGEST" /smoke.py python3-server -m aidetector --serve --attached
       - name: Export tested digest
         env:
           DIGEST: ${{ steps.build.outputs.digest }}

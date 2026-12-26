@@ -28,8 +28,8 @@ class Robot:
 
     name = "robot"
 
-    def __init__(self, names=(("Robot 1", "10.4.1.101"),)):
-        self.names = list(names)
+    def __init__(self):
+        self.now = START
 
     def named(self, place, after, until):
         return None
@@ -43,7 +43,7 @@ class Robot:
             (at(60 * visit + 30), str(visit), "visit_ended")
             for visit in range(minute - 1, 90)
         ]
-        return [out for out in outs if out[0] > after and out[0] > START]
+        return [out for out in outs if max(after, START) < out[0] <= self.now]
 
     def identified(self, place, after):
         return next(
@@ -76,14 +76,15 @@ def watch(places, minutes, start=0):
                 for track, (left, top, right, bottom) in shown.items()
             }
             for place in places:
+                place.provider.now = now
                 words, _ = place.departures(now, shown, outlines)
                 for track, word in words.items():
                     named[track] = (60 * visit + second, word.name)
     return named
 
 
-def unmarked(robot=None, kept=None):
-    provider = robot or Robot()
+def unmarked(kept=None):
+    provider = Robot()
     saved = (kept or {}).get("Robot 1")
     if saved is not None and saved.exit is not None:
         return [ProviderPlace("Robot 1", provider, DEPARTURE, saved.exit)]
@@ -111,31 +112,8 @@ def test_a_place_nobody_marked_finds_where_its_cows_come_out_and_names_them():
 
 
 def test_tally_starts_once_an_auto_found_exit_is_discovered():
-    class LiveRobot(Robot):
-        def __init__(self):
-            super().__init__()
-            self.now = START
-
-        def left(self, place, after):
-            return [out for out in super().left(place, after) if out[0] <= self.now]
-
-    robot = LiveRobot()
-    places = unmarked(robot)
-    for visit in range(16):
-        boxes = minute(visit)
-        for second, shown in enumerate(boxes):
-            now = at(60 * visit + second)
-            robot.now = now
-            outlines = {
-                track: ((left, top), (right, top), (right, bottom), (left, bottom))
-                for track, (left, top, right, bottom) in shown.items()
-            }
-            for place in places:
-                place.departures(now, shown, outlines)
-        if visit == 11:
-            # Still searching before the 12th window closes.
-            [place] = places
-            assert place.exit is None
+    places = unmarked()
+    watch(places, [minute(visit) for visit in range(16)])
     [place] = places
     assert place.exit == (14.5 / 32, 9.5 / 24)
     # Visits 0..11 happened during search and must not count against the tally;

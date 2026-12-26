@@ -5,9 +5,8 @@ import json
 from pathlib import Path
 
 _COW = Path(__file__).resolve().parents[3] / "config" / "identity" / "cow.json"
-# No bundled preset has a reader; these are what one that reads the four
-# digits on an ear tag was tried with, but for the height: the tests' pictures
-# are small.
+# The numbers of the preset's reader of ear tags, but for the interval, the
+# finder's confidence and the height: the tests' pictures are small.
 READER_RULES = {
     "size": 1600,
     "pattern": r"(\d{4})\d?",

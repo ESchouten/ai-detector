@@ -1,4 +1,5 @@
 import argparse
+import ctypes
 import json
 import logging
 import os
@@ -153,9 +154,18 @@ def main(argv: list[str] | None = None) -> int:
     ):
         os.environ.setdefault(variable, "2")
     os.environ.setdefault("OMP_WAIT_POLICY", "PASSIVE")
+    # OpenCV otherwise opens one camera at a time, so that all others wait ten
+    # seconds for one that does not answer. FFmpeg itself needs no such lock.
+    os.environ["OPENCV_FFMPEG_IS_THREAD_SAFE"] = "1"
+    if sys.platform == "win32":
+        # Its FFmpeg there reads the variables of another C library than Python's.
+        ctypes.cdll.msvcrt._putenv(b"OPENCV_FFMPEG_IS_THREAD_SAFE=1")
     # Ultralytics would otherwise install packages that it misses.
     os.environ["ULTRALYTICS_SKIP_REQUIREMENTS_CHECKS"] = "1"
     os.environ["YOLO_AUTOINSTALL"] = "false"
+    # And look for the internet at every start, which takes 20 seconds when that is
+    # down, and tell Google Analytics every 30 seconds how a model is used.
+    os.environ["YOLO_OFFLINE"] = "true"
     if (status := _tool(args)) is not None:
         return status
     config_path = args.config.expanduser().resolve()

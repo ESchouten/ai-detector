@@ -79,6 +79,7 @@ To build a complete desktop preview with the same stages used in CI, follow the 
 | `config/` | Presets, the generated schemas and configuration guidance |
 | `distribution/` | Building, installing and updating what people download, the tools for that and their tests |
 | `ruff.toml` | Shared Python formatting, import and complexity rules |
+| `AGENTS.md`, `evals/` | What coding agents must know to work here, and the [small tasks](evals/README.md) that test it |
 | `.github/` | CI orchestration using those same build stages and quality tools |
 | `.vscode/` | Editor settings and recommended extensions |
 

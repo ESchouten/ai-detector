@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { text } from 'node:stream/consumers';
 import { test } from 'node:test';
 import type { RuntimeStatus } from '../src/lib/runtime.ts';
 import type { Config } from '../src/lib/schema.ts';
@@ -17,6 +18,7 @@ import {
 	settingsStore
 } from './support/configuration.ts';
 import { server } from './support/http.ts';
+import { answerOnvif } from './support/onvif.ts';
 
 test('neighbour tables of Linux, macOS and Windows give each address its MAC address', () => {
 	const linux = [
@@ -56,23 +58,12 @@ test('a moved camera keeps its port, path and login', () => {
 
 test('ONVIF identity keeps the serial number exactly as the camera writes it', async (t) => {
 	const address = await server(t, async (req, res) => {
-		const chunks = [];
-		for await (const chunk of req) chunks.push(chunk);
-		const body = Buffer.concat(chunks).toString();
-		const replies: Record<string, string> = {
-			GetSystemDateAndTime:
-				'<tds:GetSystemDateAndTimeResponse><tds:SystemDateAndTime><tt:DateTimeType>NTP</tt:DateTimeType></tds:SystemDateAndTime></tds:GetSystemDateAndTimeResponse>',
-			GetServices: `<tds:GetServicesResponse><tds:Service><tds:Namespace>http://www.onvif.org/ver10/media/wsdl</tds:Namespace><tds:XAddr>${address}/media</tds:XAddr></tds:Service><tds:Service><tds:Namespace>http://www.onvif.org/ver10/device/wsdl</tds:Namespace><tds:XAddr>${address}/onvif/device_service</tds:XAddr></tds:Service></tds:GetServicesResponse>`,
+		answerOnvif(res, address, await text(req), {
 			GetDeviceInformation:
 				'<tds:GetDeviceInformationResponse><tds:Manufacturer>Cam</tds:Manufacturer><tds:SerialNumber>00012345678901234567</tds:SerialNumber></tds:GetDeviceInformationResponse>',
 			GetNetworkInterfaces:
 				'<tds:GetNetworkInterfacesResponse><tds:NetworkInterfaces token="eth0"><tt:Info><tt:HwAddress>A4-14-37-0B-2C-9E</tt:HwAddress></tt:Info></tds:NetworkInterfaces></tds:GetNetworkInterfacesResponse>'
-		};
-		const operation = Object.keys(replies).find((name) => body.includes(`<${name}`));
-		res.writeHead(operation ? 200 : 400, { 'Content-Type': 'application/soap+xml' });
-		res.end(
-			`<s:Envelope xmlns:s="http://www.w3.org/2003/05/soap-envelope" xmlns:tds="http://www.onvif.org/ver10/device/wsdl" xmlns:tt="http://www.onvif.org/ver10/schema"><s:Body>${operation ? replies[operation] : '<s:Fault/>'}</s:Body></s:Envelope>`
-		);
+		});
 	});
 	assert.deepEqual(await onvifIdentity(`${address}/onvif/device_service`, 'farm', 'secret'), {
 		serial: '00012345678901234567',

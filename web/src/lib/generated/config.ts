@@ -109,6 +109,10 @@ export interface DetectorConfig {
 	cameras: {
 		[k: string]: WatchedConfig;
 	};
+	/**
+	 * Classes of its model that it does not look for. What a preset has here is only how a detector begins: a person chooses.
+	 */
+	classes_off?: string[];
 	detection?: DetectionConfig;
 	yolo?: YoloConfig | null;
 	dino?: DinoConfig | null;
@@ -194,6 +198,14 @@ export interface YoloConfig {
 		| {
 				[k: string]: number;
 		  };
+	/**
+	 * Seconds between the pictures that an event is made of, for what goes on for long; with 0, all of them. One value, or a value per class; a class left out has the default. Classes with different values make events of their own.
+	 */
+	frames_interval?:
+		| number
+		| {
+				[k: string]: number;
+		  };
 	imgsz?: number;
 }
 /**
@@ -229,6 +241,10 @@ export interface VLMConfig {
 	 */
 	connection?: string | null;
 	prompt: string;
+	/**
+	 * Asked only about an event with one of these classes, instead of the questions that name none.
+	 */
+	classes?: string[];
 	strategy?: 'IMAGE' | 'VIDEO';
 	crop_padding?: number;
 	timeout?: number;

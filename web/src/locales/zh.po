@@ -4389,3 +4389,11 @@ msgstr "Agrigate 正在连接。"
 #: src/routes/(admin)/identities/name-readers.svelte
 msgid "This camera gives a picture of {0}, usually too small to read a name or number in. <0>Choose its largest stream</0>."
 msgstr "此摄像头的画面为 {0}，通常太小，无法从中读取名称或编号。<0>请选择其最大的视频流</0>。"
+
+#: src/lib/components/detector-editor.svelte
+msgid "What should it look for?"
+msgstr "它应该留意什么？"
+
+#: src/lib/components/detector-editor.svelte
+msgid "What you switch off is not recorded and gives no alerts."
+msgstr "关闭的内容不会录像，也不会发送通知。"

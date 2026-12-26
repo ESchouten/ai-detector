@@ -69,6 +69,7 @@ All options are in [`config.schema.json`](../config/config.schema.json), and the
 | `detectors.<id>.cameras` | required | The cameras a detector watches, by ID. `area` limits one to a part of its picture, by its corners as fractions of the width and height: a detection counts only when the middle of its box is inside |
 | `detectors.<id>.kind` | none | The kind of [individual](#individuals) a detector is about, such as `cow`: its recordings and webhooks say so |
 | `detectors.<id>.facts` | `[]` | What a message on Telegram tells of an individual, and of each that a doubtful one resembles, in this order, such as `inseminated`: IDs of the system that the application is connected to. What that system does not know is left out |
+| `detectors.<id>.classes_off` | `[]` | Classes of its model that a detector does not look for, whatever `yolo` says of them. At least one has to be left |
 | `detection.interval` | `0` | Minimum seconds between sampled frames; files use media time and are not paced |
 | `detection.frame_retention` | `15` | Frames kept per live source for each evaluation: the latest is evaluated, earlier ones give context. With an interval, or when an evaluation takes long, frames in between are kept evenly spread, so event videos stay smooth |
 | `detection.frames_width` | `1280` | Maximum input width; aspect ratio is kept and smaller frames are not upscaled |
@@ -85,6 +86,7 @@ All options are in [`config.schema.json`](../config/config.schema.json), and the
 | `confidence` | `0` | Minimum score, or a class map such as `{"person": 0.8}`; a map selects only those classes |
 | `imgsz` | `640` | Inference input size |
 | `frames_min` | `3` | Matching observations an event needs; they need not be consecutive |
+| `frames_interval` | `0` | Seconds between the pictures an event is made of, whatever the detector's own interval, for what goes on for long; `0` takes all |
 | `time_max` | `60` | Event duration limit, from the first matching observation |
 | `timeout` | `5` | Inactivity limit since the last match; `0` disables it |
 | `include_trailing_time` | `1` | Maximum trailing context after the last match |
@@ -133,6 +135,7 @@ In `metadata.json`, `dino.source` says whether the `model` or the camera's `revi
 | Field | Default | Meaning |
 | --- | --- | --- |
 | `prompt` | required | The question |
+| `classes` | `[]` | Asks it only about an event with one of these classes, instead of the questions that name none |
 | `connection` | `null` | Whom to ask: the ID of one of `ai_connections` |
 | `strategy` | `"VIDEO"` | `"VIDEO"` sends the event clip, `"IMAGE"` the best cropped frame |
 | `crop_padding` | `0.1` | Extra crop margin |

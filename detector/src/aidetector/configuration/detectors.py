@@ -71,6 +71,11 @@ class YoloConfig(ConfigModel):
     cooldown: Duration | DurationMap = 0
     include_trailing_time: Duration = 1
     frames_min: PositiveInt | PositiveIntMap = Field(default=3, description=_PER_CLASS)
+    frames_interval: Duration | DurationMap = Field(
+        default=0,
+        description="Seconds between the pictures that an event is made of, for "
+        "what goes on for long; with 0, all of them. " + _PER_CLASS,
+    )
     imgsz: PositiveInt = 640
 
     @model_validator(mode="after")
@@ -104,6 +109,11 @@ class VLMConfig(ConfigModel):
         "question waits and nothing is asked.",
     )
     prompt: NonEmptyString
+    classes: tuple[NonEmptyString, ...] = Field(
+        default=(),
+        description="Asked only about an event with one of these classes, instead "
+        "of the questions that name none.",
+    )
     strategy: Literal["IMAGE", "VIDEO"] = "VIDEO"
     crop_padding: PaddingRatio = 0.1
     timeout: PositiveDuration = 30
@@ -205,6 +215,11 @@ class DetectorConfig(ConfigModel):
         min_length=1,
         description="The cameras it watches, by their IDs.",
         json_schema_extra=ONLY_IDS,
+    )
+    classes_off: tuple[NonEmptyString, ...] = Field(
+        default=(),
+        description="Classes of its model that it does not look for. What a preset "
+        "has here is only how a detector begins: a person chooses.",
     )
     detection: DetectionConfig = Field(default_factory=DetectionConfig)
     yolo: YoloConfig | None = None

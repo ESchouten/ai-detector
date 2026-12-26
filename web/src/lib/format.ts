@@ -1,5 +1,13 @@
 import { language } from './locales.ts';
 
+/** An ID as people read it: `cow-catcher` is Cow Catcher, `low-power` is Low Power. */
+export function readableName(id: string): string {
+	return id
+		.split(/[-_.\s]+/)
+		.map((word) => word.charAt(0).toUpperCase() + word.slice(1))
+		.join(' ');
+}
+
 const formats = new Map<string, Intl.DateTimeFormat>();
 
 /** Dates and times follow the interface language, not the browser's, so a page reads as one. */

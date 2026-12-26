@@ -4409,3 +4409,11 @@ msgstr "Agrigate stellt die Verbindung her."
 #: src/routes/(admin)/identities/name-readers.svelte
 msgid "This camera gives a picture of {0}, usually too small to read a name or number in. <0>Choose its largest stream</0>."
 msgstr "Diese Kamera liefert ein Bild von {0}, meist zu klein, um darin einen Namen oder eine Nummer zu lesen. <0>Wählen Sie ihren größten Stream</0>."
+
+#: src/lib/components/detector-editor.svelte
+msgid "What should it look for?"
+msgstr "Worauf soll er achten?"
+
+#: src/lib/components/detector-editor.svelte
+msgid "What you switch off is not recorded and gives no alerts."
+msgstr "Was Sie ausschalten, wird nicht aufgenommen und löst keine Benachrichtigungen aus."

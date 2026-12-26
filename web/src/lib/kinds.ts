@@ -1,3 +1,4 @@
+import { readableName } from './format.ts';
 import { language } from './locales.ts';
 
 /** What the individuals of a kind are called within a sentence, in one language. */
@@ -6,6 +7,8 @@ export interface KindWords {
 	one: string;
 	/** Several of them, such as cows. */
 	many: string;
+	/** The classes of a model that say something about them, such as a raised tail. */
+	classes?: Record<string, string>;
 }
 
 /** Kinds by their IDs in the settings. One that is not here is followed all the same. */
@@ -18,7 +21,7 @@ const capital = (text: string) => text.charAt(0).toLocaleUpperCase(language()) +
  * dictionary has, so a translation gives that word a place where its language needs no other.
  */
 export function wordsFor(kinds: Kinds = {}, id?: string) {
-	const { one, many } = (id && kinds[id]) || {
+	const { one, many, classes }: KindWords = (id && kinds[id]) || {
 		one: '',
 		many: /* @wc-include */ 'identities'
 	};
@@ -35,7 +38,9 @@ export function wordsFor(kinds: Kinds = {}, id?: string) {
 		/** Asks whether one is this one. */
 		isIt: (name: string) => `Is this ${called(one, name)}?`,
 		/** One in full, where it is not clear yet what it is. */
-		called: (name: string) => called(capital(one), name)
+		called: (name: string) => called(capital(one), name),
+		/** What a detector can look for. */
+		ofClass: (name: string) => classes?.[name] ?? readableName(name)
 	};
 }
 

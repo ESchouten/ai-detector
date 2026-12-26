@@ -33,6 +33,8 @@ A preset can come in more than one mode, chosen under the preset in a detector's
 
 A detector whose detection settings you changed keeps them and is not updated. Choose the preset again to follow it.
 
+**What should it look for?** in a detector's settings switches off what you do not want to hear of, such as the calf after a calving. It is then not recorded and gives no alerts. Newer models and another mode keep your choice. Calving Catcher can also look for a raised tail, often the first sign, which is off until you switch it on: a tail can stay up for hours after the calving too, and each ten minutes of it can give an alert.
+
 A detector watches the whole picture of each of its cameras. **Whole picture** on a chosen camera in the detector's settings limits it to a part: tap the corners of the area to watch, and a detection counts only when the middle of its box is inside it.
 
 ### Recordings

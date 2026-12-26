@@ -4428,3 +4428,11 @@ msgstr "Agrigate si sta connettendo."
 #: src/routes/(admin)/identities/name-readers.svelte
 msgid "This camera gives a picture of {0}, usually too small to read a name or number in. <0>Choose its largest stream</0>."
 msgstr "Questa telecamera fornisce un’immagine di {0}, di solito troppo piccola per leggervi un nome o un numero. <0>Scegli il suo stream più grande</0>."
+
+#: src/lib/components/detector-editor.svelte
+msgid "What should it look for?"
+msgstr "A cosa deve fare attenzione?"
+
+#: src/lib/components/detector-editor.svelte
+msgid "What you switch off is not recorded and gives no alerts."
+msgstr "Ciò che disattivi non viene registrato e non genera avvisi."

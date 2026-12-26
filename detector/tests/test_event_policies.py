@@ -16,8 +16,9 @@ def test_a_class_a_map_leaves_out_has_the_default():
             frames_min={"tail_up": 5},
             timeout=8,
             time_max={"legs": 30},
+            frames_interval={"tail_up": 10},
             include_trailing_time=2,
         )
     )
-    assert policy("tail_up") == EventPolicy(5, 60, 8, 2)
+    assert policy("tail_up") == EventPolicy(5, 60, 8, 2, 10)
     assert policy("legs") == EventPolicy(3, 30, 8, 2)

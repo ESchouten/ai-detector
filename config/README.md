@@ -43,12 +43,12 @@ Each JSON file in [detector/](detector/) is a preset. The filename without `.jso
 
 A second file named after a preset, with a mode before `.json`, is one of that preset's modes, named the way presets are: `calving-catcher.low-power.json` is Calving Catcher's **Low Power** mode. It is not listed as a preset of its own: the detector editor offers **Default** and the preset's modes under the preset. Default is the preset's own file, and a new detector starts in it.
 
-The file of a mode holds only what it changes and is laid over the preset's own file, setting by setting, so a newer model in `calving-catcher.json` is in every mode. This is all of `calving-catcher.low-power.json`. It looks every 5 seconds instead of every second and needs 5 matching pictures instead of 10, which asks less of the computer and notices an event later.
+The file of a mode holds only what it changes and is laid over the preset's own file, setting by setting, so a newer model in `calving-catcher.json` is in every mode. This is all of `calving-catcher.low-power.json`. It looks every 5 seconds instead of every second and needs 5 matching pictures instead of 10 for every sign of a birth, which asks less of the computer and notices an event later.
 
 ```json
 {
     "detection": { "interval": 5 },
-    "yolo": { "frames_min": 5 }
+    "yolo": { "frames_min": { "waterbag": 5, "legs": 5, "head": 5, "body": 5, "calf": 5 } }
 }
 ```
 
@@ -57,6 +57,8 @@ A preset may include a `dino` block; no bundled preset has one yet. The preset c
 A mode file without a preset of that name is an ordinary preset. Version 1.0 expects a whole preset in every file and skips the file of a mode: a detector that follows one keeps the settings it has until the application is updated.
 
 A preset is one entry of `detectors` in the [configuration schema](config.schema.json), without what each installation chooses for itself: its name, its cameras, whom it alerts and which AI it asks.
+
+`classes_off` in a preset names the classes of its model that a detector does not look for at first, such as `tail_up` of Calving Catcher; a person switches each on or off in the detector editor. The editor has a switch for every class that `yolo.confidence` names, so name each there. A class that means something else than the others can have a question of its own: a `vlm` entry with `classes`.
 
 `exporters.telegram` in a preset is a single object and may set only some Telegram settings, such as `{ "include_video": false, "alert_every": 3 }`. Each Telegram alert of a detector that follows the preset takes them in place of the defaults. A detector takes them when it is saved in the editor, when it is given a recipient under Alerts, and when the preset changes them, even if nothing else in the preset changed.
 
@@ -92,11 +94,11 @@ A preset can prepare verification without choosing a provider. The question wait
 
 ## Saved detectors
 
-Applying a preset copies its settings into the saved detector, which then follows that preset. Before monitoring starts, and once a day while the application runs, the application looks for the preset's newest version: in the installation's own `presets/` folder when it has one, otherwise in [`config/detector/` on the `main` branch](https://github.com/ESchouten/ai-detector/tree/main/config/detector). When its detection settings have changed, as when it names a newer model, the application first downloads that model while monitoring goes on. Then the detector takes the settings and monitoring restarts with them. Its cameras, delivery settings, AI connection and question stay as saved. Without an internet connection nothing changes, and renaming or removing a preset file changes nothing that is saved.
+Applying a preset copies its settings into the saved detector, which then follows that preset. Before monitoring starts, and once a day while the application runs, the application looks for the preset's newest version: in the installation's own `presets/` folder when it has one, otherwise in [`config/detector/` on the `main` branch](https://github.com/ESchouten/ai-detector/tree/main/config/detector). When its detection settings have changed, as when it names a newer model, the application first downloads that model while monitoring goes on. Then the detector takes the settings and monitoring restarts with them. Its cameras, delivery settings, AI connection, question and the classes that are off stay as saved; a class that is new to it begins as the preset has it and brings its question. Without an internet connection nothing changes, and renaming or removing a preset file changes nothing that is saved.
 
 Publishing is therefore a change to a file in `config/detector/` on `main`: every detector that follows that preset and updates automatically has it within a day, without a new release. [Identity presets](#identity-presets) and [kinds](#kinds) are published the same way. A file that some version of the application cannot use is ignored by that version. Versions from before presets were followed read the same folder when a detector is added. Test builds, release candidates and development keep the presets they were built with. `AIDETECTOR_PRESETS_URL` names another place, with a folder listing in GitHub's format at `detector`, `identity` and `kind` under it, or nothing to switch this off.
 
-- A detector keeps following its preset when its own name, cameras or delivery settings change. Changing its detection settings, in the editor, under Advanced or in `config.json` itself, makes it a custom detector: it keeps its settings and no preset updates it. Choosing the preset again makes it follow once more.
+- A detector keeps following its preset when its own name, cameras, delivery settings or the classes it looks for change. Changing its detection settings, in the editor, under Advanced or in `config.json` itself, makes it a custom detector: it keeps its settings and no preset updates it. Choosing the preset again makes it follow once more.
 - A detector that follows a preset names it under `preset`: its `id`; its `mode`, such as `low-power`, whose file it takes newer settings from; and the `version` of the detection settings it was given, which is how the application tells a detector that still follows from one that was changed. One that no longer follows loses `preset`.
 - **Update automatically** in the detector editor switches following off for one detector: `auto_update: false` keeps it on the settings it has. It stays linked to its preset and follows again when the switch is turned back on.
 - A new detector takes the preset's recording and delivery defaults. An existing detector keeps its delivery settings when another preset is applied.
@@ -126,6 +128,6 @@ An installation's own files go in `presets/identity/` in the data folder and rep
 Each JSON file in [kind/](kind/) tells the application about one kind of individual. Its name is the ID that `individuals` and a detector's `kind` use, such as `cow`. A kind without a file works too, without a word of its own. The file holds:
 
 - `presets`: the detector presets that are about this kind, by ID, each with the facts its alerts on Telegram tell of an individual, or of each that a doubtful one resembles, in that order, such as `inseminated`. The plug-in of the connected system names these; Agrigate's are `production` (dry, young stock or days in milk), `fertility`, `inseminated`, `expected_calving` and `lactation`. A fact it does not know is left out. A detector made from one of these presets, or from one of its modes, gets the kind and the facts.
-- `words`: per language, English at least, what `one` and what `many` of them are called, as a dictionary has it and as it stands within a sentence. The application's own sentences take these in: cow 412, Recognise cows. `tasks` has the detector presets that setup offers to tick per camera, each with what it detects, which is also what the detector is then called, and its recordings with it. Setup offers the identity preset of a kind by itself.
+- `words`: per language, English at least, what `one` and what `many` of them are called, as a dictionary has it and as it stands within a sentence. The application's own sentences take these in: cow 412, Recognise cows. `tasks` has the detector presets that setup offers to tick per camera, each with what it detects, which is also what the detector is then called, and its recordings with it. Setup offers the identity preset of a kind by itself. `classes`, which may be left out, has what the detector editor calls the classes of those presets' models.
 
 A new kind, such as goats, is therefore a file here, with its detector preset in `detector/` or its identity preset in `identity/`. An installation's own files go in `presets/kind/` in the data folder, replace the others, and are read when the application starts.

@@ -29,13 +29,29 @@ class EventAssembler:
         self.policy = policy
         self._compress_image = compress_image
         self._windows: dict[str, _Window] = {}
+        # Per camera the last stretch of the policy's interval with a picture.
+        self._stretches: dict[str, float] = {}
+
+    def _spaced(
+        self, camera: str, observations: tuple[Observation, ...]
+    ) -> tuple[Observation, ...]:
+        """Of these, what the policy's interval leaves: one picture per stretch
+        of that long, however often there is one."""
+        if not self.policy.interval or not observations:
+            return observations
+        latest = observations[-1]
+        stretch = latest.date.timestamp() // self.policy.interval
+        if self._stretches.get(camera) == stretch:
+            return ()
+        self._stretches[camera] = stretch
+        return (latest,)
 
     def observe(
         self, camera: str, observations: tuple[Observation, ...]
     ) -> list[DetectionEvent]:
         events: list[DetectionEvent] = []
         context: list[Observation] = []
-        for observation in observations:
+        for observation in self._spaced(camera, observations):
             # Expire first so an observation at the boundary starts the next window.
             events.extend(self._expire(camera, observation.date))
             window = self._windows.get(camera)

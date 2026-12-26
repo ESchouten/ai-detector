@@ -38,7 +38,16 @@ test('a check is turned on and off without losing its questions', () => {
 	assert.deepEqual(on.vlm, [{ ...off.vlm[0], connection: 'connection-1' }, off.vlm[1]]);
 	// Without a question there is nothing to ask.
 	const silent: DetectorConfig = detectorOn(['barn']);
-	assert.equal(askThrough(silent, 'connection-1'), silent);
+	assert.deepEqual(askThrough(silent, 'connection-1'), silent);
+});
+
+test('a class with a question of its own is asked about too', () => {
+	const tail = { classes: ['tail'], prompt: 'Is the tail raised?' };
+	const detector = detectorOn(['barn'], { vlm: [{ prompt: 'Is it a calving?' }, tail, tail] });
+	assert.deepEqual(
+		askThrough(detector, 'connection-1').vlm.map((question) => question.connection),
+		['connection-1', 'connection-1', undefined]
+	);
 });
 
 test('the first connection starts asking the questions of presets; a later one leaves them', async (t) => {

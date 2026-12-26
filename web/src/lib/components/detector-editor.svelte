@@ -2,6 +2,7 @@
 	import CategoryDot from '#lib/components/category-dot.svelte';
 	import { onMount, untrack } from 'svelte';
 	import { toast } from 'svelte-sonner';
+	import { page } from '$app/state';
 	import { Bell, BellRing } from '@lucide/svelte';
 	import CameraSelection from '#lib/components/camera-selection.svelte';
 	import ConfirmRemove from '#lib/components/confirm-remove.svelte';
@@ -21,8 +22,9 @@
 	import { askThrough } from '#lib/ai-check.ts';
 	import { alertsTo, type WithId } from '#lib/configuration.ts';
 	import { readDraft, restoreDraft, writeDraft } from '#lib/detector-draft.ts';
-	import { choosePreset, newDetector } from '#lib/detector-editor.ts';
+	import { choosePreset, detectorClasses, lookingFor, newDetector } from '#lib/detector-editor.ts';
 	import { Attempt } from '#lib/hooks/attempt.svelte.ts';
+	import { wordsFor } from '#lib/kinds.ts';
 	import { refresh } from '#lib/remote-calls.ts';
 	import type { DetectorConfig } from '#lib/schema.ts';
 	import { version } from '#lib/version.ts';
@@ -88,6 +90,15 @@
 		{ value: '', label: 'Default' },
 		...(selectedPreset?.modes ?? []).map(({ id, name }) => ({ value: id, label: name }))
 	]);
+	const classes = $derived(
+		detectorClasses(detector).map((name) => ({
+			name,
+			label: wordsFor(page.data.kinds, detector.kind ?? undefined).ofClass(name),
+			on: !detector.classes_off?.includes(name)
+		}))
+	);
+	/** A detector that looks for nothing is no detector, so the last one stays on. */
+	const lastOn = $derived(classes.filter(({ on }) => on).length === 1);
 	function deliver(exporters: Partial<DetectorConfig['exporters']>) {
 		detector = { ...detector, exporters: { ...detector.exporters, ...exporters } };
 	}
@@ -239,6 +250,31 @@
 				</p>
 			{/if}
 		</Field.Set>
+
+		{#if classes.length > 1}
+			<Field.Set>
+				<Field.Legend>What should it look for?</Field.Legend>
+				<Field.Description>
+					What you switch off is not recorded and gives no alerts.
+				</Field.Description>
+				<div class="panel divide-y overflow-hidden">
+					{#each classes as { name, label, on } (name)}
+						<label
+							for={`class-${name}`}
+							class="flex cursor-pointer items-center gap-3 px-4 py-3 transition-colors hover:bg-accent/60"
+						>
+							<Checkbox
+								id={`class-${name}`}
+								disabled={saving.pending || (on && lastOn)}
+								checked={on}
+								onCheckedChange={(checked) => (detector = lookingFor(detector, name, checked))}
+							/>
+							<span class="text-sm font-medium">{label}</span>
+						</label>
+					{/each}
+				</div>
+			</Field.Set>
+		{/if}
 
 		<!-- A new detector is named after its preset; ask only once there is a name to change. -->
 		{#if id || detector.preset}

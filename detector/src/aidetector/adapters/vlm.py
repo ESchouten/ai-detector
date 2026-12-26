@@ -33,7 +33,8 @@ class VlmUnavailable(ValidationUnavailable):
 
 
 class VlmValidator:
-    """Asks the questions in turn, each to its connection, until one is answered."""
+    """Asks the questions about an event in turn, each to its connection, until
+    one is answered."""
 
     def __init__(
         self,
@@ -43,9 +44,21 @@ class VlmValidator:
         self.questions = questions
         self.media = media
 
+    def _about(
+        self, event: DetectionEvent
+    ) -> list[tuple[VLMConfig, AiConnectionConfig]]:
+        """Those for a class in it, or else those for any."""
+        found = {name for seen in event.observations for name in seen.confidence}
+        return [
+            one for one in self.questions if found.intersection(one[0].classes)
+        ] or [one for one in self.questions if not one[0].classes]
+
     def validate(self, event: DetectionEvent) -> ValidationResult:
+        questions = self._about(event)
+        if not questions:
+            return ValidationResult(ValidationStatus.UNVALIDATED)
         failures: list[Failure] = []
-        for number, (question, connection) in enumerate(self.questions, start=1):
+        for number, (question, connection) in enumerate(questions, start=1):
             try:
                 media = self._media(event, question)
             except MediaError as error:

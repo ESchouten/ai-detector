@@ -1,4 +1,5 @@
 import json
+from dataclasses import replace
 from datetime import datetime
 
 import numpy as np
@@ -125,6 +126,19 @@ def test_connections_follow_each_other(event, monkeypatch, status):
         "Bearer primary-key",
         "Bearer backup-key",
     ]
+
+
+def test_a_class_can_have_a_question_of_its_own(event, monkeypatch):
+    asked = replying(monkeypatch, YES, YES)
+    general, tail = asking("openai/general"), asking("openai/tail", classes=["tail_up"])
+    [best] = event.observations
+    raised = replace(event, observations=(replace(best, confidence={"tail_up": 0.8}),))
+    both = VlmValidator((general, tail), EventMedia())
+    assert both.validate(raised).status is ValidationStatus.APPROVED
+    assert both.validate(event).status is ValidationStatus.APPROVED
+    assert models(asked) == ["tail", "general"]
+    only = VlmValidator((tail,), EventMedia())
+    assert only.validate(event).status is ValidationStatus.UNVALIDATED
 
 
 def test_a_question_can_go_with_a_video(event, monkeypatch):

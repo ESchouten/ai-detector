@@ -15,10 +15,19 @@ export function checked(detector: DetectorConfig): boolean {
 	return detector.vlm.some(({ connection }) => connection);
 }
 
-/** The detector's first question asked through this connection; the ones after it keep theirs. */
+/**
+ * The detector's first question about the same classes asked through this connection; the ones
+ * after it keep theirs.
+ */
 export function askThrough(detector: DetectorConfig, connection: string): DetectorConfig {
-	const [first, ...others] = detector.vlm;
-	return first ? { ...detector, vlm: [{ ...first, connection }, ...others] } : detector;
+	const asked = new Set<string>();
+	const vlm = detector.vlm.map((question) => {
+		const about = String(question.classes ?? []);
+		if (asked.has(about)) return question;
+		asked.add(about);
+		return { ...question, connection };
+	});
+	return { ...detector, vlm };
 }
 
 /** The detector with none of its questions asked; they stay for when the check is turned on. */

@@ -214,6 +214,24 @@ def test_a_setting_for_a_class_that_the_model_lacks_is_an_error(settings):
         YoloDetector(LoadedModel(Model()), config, ("pen",))
 
 
+def test_a_class_that_is_off_is_not_looked_for_unless_it_is_followed():
+    def looking_for(off, **settings):
+        config = YoloConfig(
+            model="barn.pt", confidence={"cow": 0.5, "horse": 0.3}, **settings
+        )
+        model = Model()
+        detector = YoloDetector(LoadedModel(model), config, ("pen",), off=off)
+        detector.detect({"pen": (frame(),)})
+        assert model.calls[0]["conf"] == min(c for _, c in detector.classes.values())
+        return detector.labels
+
+    # A setting for it stays, for when it is on again, and so can an old name.
+    assert looking_for(["horse", "pony"], frames_min={"horse": 9}) == {"cow"}
+    assert looking_for(["cow"], tracking={"cow": True}) == {"cow", "horse"}
+    with pytest.raises(ValueError, match="is off"):
+        looking_for(["cow", "horse"])
+
+
 def test_a_tracking_map_leaves_the_other_classes_unfollowed_and_forgets_who_left():
     class MixedModel(Model):
         boxes = [[5, 6, 9, 10, 0.9, 1], [1, 1, 50, 50, 0.93, 0]]

@@ -73,13 +73,7 @@ test('bundled preset files preserve their models, options and recording destinat
 	const presets = await loadPresets(directory);
 	assert.deepEqual(
 		presets.map(({ id }) => id),
-		[
-			'calving-catcher-tailup',
-			'calving-catcher',
-			'calving-catcher.low-power',
-			'cow-catcher',
-			'general'
-		]
+		['calving-catcher', 'calving-catcher.low-power', 'cow-catcher', 'general']
 	);
 	for (const preset of presets) {
 		// A mode's file holds only what the mode changes.
@@ -90,7 +84,7 @@ test('bundled preset files preserve their models, options and recording destinat
 		assert.equal(preset.detector.dino, undefined);
 		if (preset.id !== 'general') {
 			// Its question waits for an AI connection.
-			assert.deepEqual(preset.detector.vlm, [raw.vlm]);
+			assert.deepEqual(preset.detector.vlm, [raw.vlm].flat());
 		}
 		assert.deepEqual(preset.detector.exporters.disk, [raw.exporters.disk]);
 		assert.deepEqual(preset.telegram, raw.exporters.telegram);
@@ -99,20 +93,14 @@ test('bundled preset files preserve their models, options and recording destinat
 		assert.equal(raw.kind, undefined);
 		assert.equal(preset.detector.kind, preset.id === 'general' ? undefined : 'cow');
 	}
-	assert.equal(
-		presets.find(({ id }) => id === 'calving-catcher-tailup')!.detector.yolo?.model,
-		presets.find(({ id }) => id === 'calving-catcher')!.detector.yolo?.model
-	);
 });
 
 test('a mode is its preset with what the mode’s file changes', async () => {
 	const presets = await readTestPresets();
 	const calving = presets.find(({ id }) => id === 'calving-catcher')!;
 	const lowPower = presets.find(({ id }) => id === 'calving-catcher.low-power')!;
-	assert.deepEqual(
-		[calving.detector.detection.interval, calving.detector.yolo?.frames_min],
-		[1, 10]
-	);
+	const { tail_up, ...signs } = calving.detector.yolo?.frames_min as Record<string, number>;
+	assert.deepEqual([calving.detector.detection.interval, signs.calf], [1, 10]);
 	assert.deepEqual(lowPower, {
 		...calving,
 		id: 'calving-catcher.low-power',
@@ -120,7 +108,10 @@ test('a mode is its preset with what the mode’s file changes', async () => {
 		detector: {
 			...calving.detector,
 			detection: { ...calving.detector.detection, interval: 5 },
-			yolo: { ...calving.detector.yolo, frames_min: 5 }
+			yolo: {
+				...calving.detector.yolo,
+				frames_min: { tail_up, waterbag: 5, legs: 5, head: 5, body: 5, calf: 5 }
+			}
 		}
 	});
 });

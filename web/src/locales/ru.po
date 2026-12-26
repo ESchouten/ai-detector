@@ -4445,3 +4445,11 @@ msgstr "Agrigate подключается."
 #: src/routes/(admin)/identities/name-readers.svelte
 msgid "This camera gives a picture of {0}, usually too small to read a name or number in. <0>Choose its largest stream</0>."
 msgstr "Эта камера даёт изображение {0}: обычно оно слишком мало, чтобы прочитать на нём имя или номер. <0>Выберите её самый большой поток</0>."
+
+#: src/lib/components/detector-editor.svelte
+msgid "What should it look for?"
+msgstr "На что он должен обращать внимание?"
+
+#: src/lib/components/detector-editor.svelte
+msgid "What you switch off is not recorded and gives no alerts."
+msgstr "То, что вы отключите, не записывается и не вызывает уведомлений."

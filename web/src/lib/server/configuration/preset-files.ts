@@ -2,17 +2,10 @@ import { readdir, readFile } from 'node:fs/promises';
 import path from 'node:path';
 import * as v from 'valibot';
 import { normalizeConfig, normalizeDetector } from '../../configuration.ts';
+import { readableName } from '../../format.ts';
 import type { DetectorPreset, IdentityPreset, PresetInfo } from '../../schema.ts';
 import { UserError } from '../../user-error.ts';
 import { aboutPreset, type KindPreset } from '../kinds.ts';
-
-/** A file name as people read it: `cow-catcher` is Cow Catcher, `low-power` is Low Power. */
-export function readableName(id: string): string {
-	return id
-		.split(/[-_.\s]+/)
-		.map((word) => word.charAt(0).toUpperCase() + word.slice(1))
-		.join(' ');
-}
 
 /** A file `<preset>.<mode>` beside its preset is one of that preset's modes. */
 function presetMode(id: string, ids: Set<string>): { preset: string; mode: string } | undefined {
@@ -106,6 +99,7 @@ function identitySettings(input: unknown): Omit<IdentityPreset, 'id' | 'name'> {
 const words = v.object({
 	one: v.string(),
 	many: v.string(),
+	classes: v.optional(v.record(v.string(), v.string())),
 	tasks: v.record(v.string(), v.string())
 });
 const kindShape = v.object({

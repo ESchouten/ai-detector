@@ -24,7 +24,6 @@ export async function reviewTelegramDetection(
 	const approved = stage === 'approved';
 	const chat = callback.message?.chat;
 	const allowed =
-		!callback.from.is_bot &&
 		chat &&
 		recipients.some(
 			(recipient) =>

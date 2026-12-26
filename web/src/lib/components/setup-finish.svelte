@@ -3,8 +3,8 @@
 	import { resolve } from '$app/paths';
 	import { Bell, BellRing, Cctv, LoaderCircle, Play } from '@lucide/svelte';
 	import { Button } from '#lib/components/ui/button/index.ts';
-	import * as Alert from '#lib/components/ui/alert/index.ts';
 	import * as Dialog from '#lib/components/ui/dialog/index.ts';
+	import ErrorAlert from '#lib/components/error-alert.svelte';
 	import IdentityProvider from '#lib/components/identity-provider.svelte';
 	import NotificationEditor from '#lib/components/notification-editor.svelte';
 	import PhoneAlarmEditor from '#lib/components/phone-alarm-editor.svelte';
@@ -60,12 +60,10 @@
 </script>
 
 <div class="flex flex-col gap-6">
-	{#if monitor.stale}
-		<Alert.Root variant="destructive">
-			<Alert.Title>Status unavailable</Alert.Title>
-			<Alert.Description>Connection to the app was lost. Reconnecting…</Alert.Description>
-		</Alert.Root>
-	{/if}
+	<ErrorAlert
+		title="Status unavailable"
+		message={monitor.stale ? 'Connection to the app was lost. Reconnecting…' : ''}
+	/>
 
 	<ul class="panel divide-y">
 		{#each cameras as { id, name, detectors } (id)}
@@ -144,12 +142,7 @@
 			{runtime.preparation ?? runtime.message}
 		</p>
 	{/if}
-	{#if problem}
-		<Alert.Root variant="destructive">
-			<Alert.Title>Setup needs attention</Alert.Title>
-			<Alert.Description>{problem}</Alert.Description>
-		</Alert.Root>
-	{/if}
+	<ErrorAlert title="Setup needs attention" message={problem} />
 
 	<div class="flex flex-wrap gap-3">
 		{#if !detectors.length}

@@ -17,8 +17,9 @@ import {
 	presetsFromFiles
 } from './preset-files.ts';
 import {
-	identityAvailable,
-	modelAvailable,
+	detectorModels,
+	identityModels,
+	modelsAvailable,
 	publishedPresets,
 	withPublished
 } from './published-presets.ts';
@@ -114,14 +115,15 @@ async function updateFollowedPresets(): Promise<void> {
 		await fetchPresets(signal);
 		const ready: DetectorPreset[] = [];
 		for (const preset of newerPresets(await configuration.read(), await readPresets())) {
-			if (await modelAvailable(preset.detector, signal, DATA_DIRECTORY)) ready.push(preset);
+			if (await modelsAvailable(detectorModels(preset.detector), signal, DATA_DIRECTORY))
+				ready.push(preset);
 			else webLog.warn(`The model of preset "${preset.name}" cannot be downloaded now.`);
 		}
 
 		for (const label of await configuration.followPresets(ready))
 			webLog.info(`Detector "${label}" now has the current settings of its preset.`);
 		for (const identity of newerIdentities(await configuration.read(), await readIdentities()))
-			if (!(await identityAvailable(identity, signal, DATA_DIRECTORY)))
+			if (!(await modelsAvailable(identityModels(identity), signal, DATA_DIRECTORY)))
 				webLog.warn(`The models of identity preset "${identity.name}" cannot be downloaded now.`);
 			else if (await configuration.followIdentity(identity))
 				webLog.info(`Identities now have the current settings of preset "${identity.name}".`);
@@ -134,7 +136,7 @@ async function updateFollowedPresets(): Promise<void> {
 export async function requireModels(
 	preset: Pick<IdentityPreset, 'individuals' | 'detector'>
 ): Promise<void> {
-	if (!(await identityAvailable(preset, AbortSignal.timeout(10_000), DATA_DIRECTORY)))
+	if (!(await modelsAvailable(identityModels(preset), AbortSignal.timeout(10_000), DATA_DIRECTORY)))
 		throw new UserError('The models of this preset cannot be downloaded now. Try again later.');
 }
 

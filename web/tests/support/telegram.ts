@@ -38,21 +38,21 @@ export function start(update: number, code: string, chat = 123) {
 		update_id: update,
 		message: {
 			text: `/start ${code}`,
-			from: { id: chat, is_bot: false },
+			from: { id: chat },
 			chat: { id: chat, type: 'private', first_name: 'Farmer', last_name: 'One' }
 		}
 	};
 }
 
 /** The press on the button under a pairing's test message. */
-export function confirmation(update: number, code: string, user = 123, chat = 123, message = 50) {
+export function confirmation(update: number, code: string, user = 123, chat = 123) {
 	return {
 		update_id: update,
 		callback_query: {
 			id: 'callback-' + update,
 			data: code,
-			from: { id: user, is_bot: false },
-			message: { message_id: message, chat: { id: chat, type: chat > 0 ? 'private' : 'channel' } }
+			from: { id: user },
+			message: { message_id: 50, chat: { id: chat, type: chat > 0 ? 'private' : 'channel' } }
 		}
 	};
 }

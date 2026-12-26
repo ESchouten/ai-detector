@@ -14,7 +14,7 @@ const browserUrl = (port: number) => new URL(`http://127.0.0.1:${port}/`).href;
 /** Bind before initializing SvelteKit: only the port owner may start monitoring. */
 export async function startDesktop(initialize: () => Promise<Handler>): Promise<void> {
 	if (process.argv.includes('--background')) process.env.OPEN_BROWSER = 'false';
-	process.env.AIDETECTOR_DATA_DIR = dataDirectory(true);
+	process.env.AIDETECTOR_DATA_DIR = dataDirectory();
 	const instance = new DesktopInstance(process.env.AIDETECTOR_DATA_DIR);
 	// A port the dashboard moved to is tried first, so its address and the instance lock stay.
 	const ports = process.env.PORT

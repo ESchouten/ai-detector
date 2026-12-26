@@ -7,6 +7,7 @@
 	import type { DiscoveredCamera } from '#lib/cameras.ts';
 	import { errorMessage } from '#lib/remote-calls.ts';
 	import { discoverCameras } from '#lib/remote/camera.remote.ts';
+	import { toggled } from '#lib/toggled.ts';
 	import Pill from './pill.svelte';
 
 	// The cameras that answer on the network, to choose one or several from.
@@ -88,10 +89,7 @@
 						id={`discovered-${index}`}
 						checked={chosen.includes(camera.address)}
 						disabled={disabled || fixed(camera.address)}
-						onCheckedChange={(checked) =>
-							(chosen = checked
-								? [...chosen, camera.address]
-								: chosen.filter((address) => address !== camera.address))}
+						onCheckedChange={(checked) => (chosen = toggled(chosen, camera.address, checked))}
 					/>
 					{@render details(camera)}
 				</label>

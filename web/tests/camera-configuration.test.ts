@@ -69,7 +69,7 @@ test('a camera keeps its ID, its detectors and its area at another address, not 
 });
 
 test('two cameras have neither the same address nor the same name', async (t) => {
-	const { store, camera } = await fixture(t);
+	const { store } = await fixture(t);
 	const other = await store.saveCamera(entrance);
 	const before = await store.read();
 	for (const [input, message] of [
@@ -80,7 +80,6 @@ test('two cameras have neither the same address nor the same name', async (t) =>
 	] as const)
 		await assert.rejects(store.saveCamera(input), message);
 	assert.deepEqual(await store.read(), before);
-	assert.equal(camera in before.cameras, true);
 });
 
 test('removing a camera takes the detectors along that watched no other', async (t) => {

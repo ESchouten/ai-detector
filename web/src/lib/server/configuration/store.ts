@@ -337,10 +337,6 @@ export class ConfigurationStore {
 		}, exit === 'auto');
 	}
 
-	/**
-	 * The readers of a kind read these cameras, of those the individuals are followed on, and no
-	 * other; none turns reading off.
-	 */
 	saveReaderCameras({ kind, cameras }: v.InferOutput<typeof readerCamerasInput>): Promise<void> {
 		return this.update((config) => {
 			for (const id of cameras) savedCamera(config, id);
@@ -357,10 +353,8 @@ export class ConfigurationStore {
 	}
 
 	/**
-	 * Follow the kind of individual that `preset` is for as it sets that. `watched` are the cameras
-	 * its detector follows them on; without them it stays on the ones it has. Without `autoUpdate`
-	 * a kind that follows the preset already keeps the settings it has, now and when the preset
-	 * gets newer ones.
+	 * Without `autoUpdate` a kind that follows the preset already keeps the settings it has, now
+	 * and when the preset gets newer ones.
 	 */
 	saveIdentity(
 		preset: IdentityPreset,

@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { execFile } from 'node:child_process';
-import { mkdtemp, rm } from 'node:fs/promises';
+import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import type { TestContext } from 'node:test';
@@ -26,6 +26,24 @@ export function recordingMetadata(timestamp: string) {
 		end: '2026-09-22T10:00:02',
 		duration: 2
 	};
+}
+
+/** Writes a recording with a clip in the archive `root`, and returns its folder. */
+export async function writeRecording(
+	root: string,
+	category: string,
+	stage: string,
+	timestamp: string,
+	changes: Record<string, unknown> = {}
+) {
+	const folder = path.join(root, category, stage, timestamp);
+	await mkdir(folder, { recursive: true });
+	await writeFile(
+		path.join(folder, 'metadata.json'),
+		JSON.stringify({ ...recordingMetadata(timestamp), ...changes })
+	);
+	await writeFile(path.join(folder, 'video.mp4'), `original video ${timestamp}`);
+	return folder;
 }
 
 /** Writes three seconds of video, as a camera in a test streams it, and returns its path. */

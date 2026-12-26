@@ -4,7 +4,6 @@
 	import { Button } from '#lib/components/ui/button/index.ts';
 	import { Input } from '#lib/components/ui/input/index.ts';
 	import { Checkbox } from '#lib/components/ui/checkbox/index.ts';
-	import * as Alert from '#lib/components/ui/alert/index.ts';
 	import * as Field from '#lib/components/ui/field/index.ts';
 	import * as NativeSelect from '#lib/components/ui/native-select/index.ts';
 	import {
@@ -21,24 +20,23 @@
 	} from '#lib/telegram-pairing.ts';
 	import { Attempt } from '#lib/hooks/attempt.svelte.ts';
 	import type { Recipient } from '#lib/schema.ts';
+	import ErrorAlert from './error-alert.svelte';
 	import TelegramBotHelp from './telegram-bot-help.svelte';
 
 	let {
 		initial,
-		token = $bindable(''),
-		chat = $bindable(''),
-		received = $bindable(false),
-		busy = $bindable(false),
-		disabled = false,
+		token = $bindable(),
+		chat = $bindable(),
+		received = $bindable(),
+		disabled,
 		onRecipient
 	}: {
 		initial?: Recipient;
-		token?: string;
-		chat?: string;
-		received?: boolean;
-		busy?: boolean;
-		disabled?: boolean;
-		onRecipient?: (name: string) => void;
+		token: string;
+		chat: string;
+		received: boolean;
+		disabled: boolean;
+		onRecipient: (name: string) => void;
 	} = $props();
 	const recipients = await getRecipients();
 	const bots = [...new Map(recipients.map((recipient) => [recipient.token, recipient])).values()];
@@ -64,14 +62,14 @@
 			if (state.state === 'matched') {
 				chat = state.chat.id;
 				received = true;
-				onRecipient?.(state.chat.name);
+				onRecipient(state.chat.name);
 				testSent = false;
 			}
 		}
 	);
-	$effect(() => {
-		busy = disabled || testing.pending || switching || pairingState.state === 'starting';
-	});
+	const busy = $derived(
+		disabled || testing.pending || switching || pairingState.state === 'starting'
+	);
 	onDestroy(() => void pairing.cancel());
 
 	function clearTest() {
@@ -83,6 +81,12 @@
 		void pairing.cancel();
 		chat = '';
 		clearTest();
+	}
+	/** Use the bot of a saved recipient, or a new one with -1. */
+	function useBot(index: number) {
+		savedBot = index;
+		token = bots[index]?.token ?? '';
+		tokenChanged();
 	}
 	function changeConnection() {
 		editing = true;
@@ -170,11 +174,7 @@
 						id="saved-bot"
 						value={String(savedBot)}
 						disabled={busy}
-						onchange={(event) => {
-							savedBot = Number(event.currentTarget.value);
-							token = bots[savedBot].token;
-							tokenChanged();
-						}}
+						onchange={(event) => useBot(Number(event.currentTarget.value))}
 					>
 						{#each bots as bot, index (bot.token)}
 							<NativeSelect.Option value={String(index)}>{bot.name}</NativeSelect.Option>
@@ -227,47 +227,26 @@
 				{pairingState.state === 'starting' ? 'Checking your bot…' : 'Connect Telegram'}
 			</Button>
 			{#if pairingState.state === 'failed'}
-				<Alert.Root variant="destructive">
-					<Alert.Title>Connection needs attention</Alert.Title>
-					<Alert.Description>{pairingState.message}</Alert.Description>
-				</Alert.Root>
+				<ErrorAlert title="Connection needs attention" message={pairingState.message} />
 			{/if}
 		{/if}
 		<div class="flex flex-wrap gap-x-1 gap-y-1">
-			{#if savedBot >= 0}
+			{#if bots.length}
 				<Button
 					variant="ghost"
 					size="sm"
 					class="-ml-2.5"
 					disabled={busy}
-					onclick={() => {
-						savedBot = -1;
-						token = '';
-						tokenChanged();
-					}}
+					onclick={() => useBot(savedBot >= 0 ? -1 : 0)}
 				>
-					Use another bot
-				</Button>
-			{:else if bots.length}
-				<Button
-					variant="ghost"
-					size="sm"
-					class="-ml-2.5"
-					disabled={busy}
-					onclick={() => {
-						savedBot = 0;
-						token = bots[0].token;
-						tokenChanged();
-					}}
-				>
-					Use saved bot
+					{savedBot >= 0 ? 'Use another bot' : 'Use saved bot'}
 				</Button>
 			{/if}
 			{#if token.trim()}
 				<Button
 					variant="ghost"
 					size="sm"
-					class={savedBot >= 0 || bots.length ? '' : '-ml-2.5'}
+					class={bots.length ? '' : '-ml-2.5'}
 					disabled={busy}
 					onclick={changeMethod}
 				>
@@ -299,10 +278,5 @@
 			Send test again
 		</Button>
 	{/if}
-	{#if testing.error}
-		<Alert.Root variant="destructive">
-			<Alert.Title>Alerts need attention</Alert.Title>
-			<Alert.Description>{testing.error}</Alert.Description>
-		</Alert.Root>
-	{/if}
+	<ErrorAlert title="Alerts need attention" message={testing.error} />
 </div>

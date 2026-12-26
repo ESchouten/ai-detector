@@ -18,7 +18,6 @@ export const detector = new ManagedDetector({
 	executable: DETECTOR_EXECUTABLE,
 	dataDirectory: DATA_DIRECTORY
 });
-let initialization: Promise<void> | undefined;
 let storageCheckedAt = 0;
 let storageWarning: string | undefined;
 export const watchHistory = new WatchHistory(path.join(DATA_DIRECTORY, 'history'));
@@ -109,14 +108,7 @@ async function followMonitoring(
 	}, 10_000).unref();
 }
 
-export function initializeDetector(
-	prepareConfiguration: () => Promise<Config>,
-	cameras: CameraMoves
-): Promise<void> {
-	return (initialization ??= initialize(prepareConfiguration, cameras));
-}
-
-async function initialize(
+export async function initializeDetector(
 	prepareConfiguration: () => Promise<Config>,
 	cameras: CameraMoves
 ): Promise<void> {

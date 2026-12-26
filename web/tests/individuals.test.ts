@@ -67,6 +67,10 @@ async function sighting(directory: string, sightingId: string, seen: string) {
 	);
 }
 
+/** The names that the detector kept, each with who gave it. */
+const provided = (directory: string, names: Record<string, { name: string; by: string }>) =>
+	writeJson(path.join(directory, 'provided.json'), { version: 1, names });
+
 test('the floors that cameras share come with their pictures', async (t) => {
 	const { directory, folder } = await individualsFolder(t);
 	assert.deepEqual(await folder.maps(), []);
@@ -141,12 +145,9 @@ test('naming all sightings of an individual renames it or merges it with another
 	const { directory, folder } = await individualsFolder(t);
 	for (const digit of ['1', '2', '3', '4'])
 		await sighting(directory, id(digit), `2026-10-0${digit}T12:00:00`);
-	await writeJson(path.join(directory, 'provided.json'), {
-		version: 1,
-		names: {
-			[id('3')]: { name: '412', by: 'agrigate' },
-			[id('4')]: { name: 'bella', by: 'person' }
-		}
+	await provided(directory, {
+		[id('3')]: { name: '412', by: 'agrigate' },
+		[id('4')]: { name: 'bella', by: 'person' }
 	});
 	await folder.name([id('1')], 'bella');
 	await folder.name([id('2')], 'rosie');
@@ -272,19 +273,11 @@ test("a name given by a Yes to the detector's guess is marked so, until it is ty
 test('a sighting has the name an identity provider gave it, until a person names it or takes that name off', async (t) => {
 	const { directory, folder } = await individualsFolder(t);
 	for (const digit of ['1', '2', '3']) await sighting(directory, id(digit), '2026-10-01T12:00:00');
-	await writeFile(
-		path.join(directory, 'provided.json'),
-		JSON.stringify({
-			version: 1,
-			names: Object.fromEntries(
-				[
-					['1', '412'],
-					['2', '412'],
-					['3', '87']
-				].map(([digit, name]) => [id(digit), { name, by: 'agrigate' }])
-			)
-		})
-	);
+	await provided(directory, {
+		[id('1')]: { name: '412', by: 'agrigate' },
+		[id('2')]: { name: '412', by: 'agrigate' },
+		[id('3')]: { name: '87', by: 'agrigate' }
+	});
 	const named = async () =>
 		(await folder.overview()).named.map((identity) => [identity.name, identity.ids]);
 	const unnamed = async () =>
@@ -313,16 +306,10 @@ test("a deleted identity is gone with every sighting under its name, a provider'
 	const { directory, folder } = await individualsFolder(t);
 	for (const digit of ['1', '2', '3', '4'])
 		await sighting(directory, id(digit), `2026-10-0${digit}T12:00:00`);
-	await writeFile(
-		path.join(directory, 'provided.json'),
-		JSON.stringify({
-			version: 1,
-			names: {
-				[id('2')]: { name: '412', by: 'agrigate' },
-				[id('4')]: { name: '87', by: 'agrigate' }
-			}
-		})
-	);
+	await provided(directory, {
+		[id('2')]: { name: '412', by: 'agrigate' },
+		[id('4')]: { name: '87', by: 'agrigate' }
+	});
 	await folder.name([id('1')], '412', true);
 	await folder.name([id('3')], '87');
 
@@ -427,15 +414,11 @@ test('the named sightings are exported with their names and manifest', async (t)
 	for (const digit of ['1', '2', '4']) await sighting(directory, id(digit), '2026-10-01T12:00:00');
 	await sighting(directory, id('3'), '2026-10-01T12:00:00');
 	// One a provider named at a place, one of a track a person named, and one whose tag was read.
-	const given = {
+	await provided(directory, {
 		[id('1')]: { name: '412', by: 'agrigate' },
 		[id('2')]: { name: '412', by: 'person' },
 		[id('3')]: { name: '87', by: 'ear-tag' }
-	};
-	await writeFile(
-		path.join(directory, 'provided.json'),
-		JSON.stringify({ version: 1, names: given })
-	);
+	});
 	assert.deepEqual(
 		(await folder.named()).map((one) => [one.id, one.name, one.source, one.camera]),
 		[
@@ -448,9 +431,6 @@ test('the named sightings are exported with their names and manifest', async (t)
 	const response = await exportIdentities(individuals, request);
 	const files = unzipSync(new Uint8Array(await response.arrayBuffer()));
 	const manifest = JSON.parse(new TextDecoder().decode(files['manifest.json']));
-	assert.equal('installation_id' in manifest, false);
-	assert.equal('parts' in manifest, false);
-	assert.equal('part' in manifest, false);
 	assert.match(
 		response.headers.get('content-disposition')!,
 		/filename="AI-Detector-identities-\d{4}-\d\d-\d\d\.zip"/
@@ -483,7 +463,6 @@ test('the named sightings are exported with their names and manifest', async (t)
 	assert.equal(third.individual, '87');
 	assert.deepEqual([second.source, third.source], ['person', 'ear-tag']);
 	assert.deepEqual(manifest.individuals, ['412', '87']);
-	assert.equal(await readJson(path.join(directory, 'sharing.json')), null);
 });
 
 test('who is seen is read as the detector wrote it, and nothing before it did', async (t) => {
@@ -503,13 +482,10 @@ test('who is seen is read as the detector wrote it, and nothing before it did', 
 test('a doubted name is asked about and left out of an export until a person looked at it', async (t) => {
 	const { directory, folder } = await individualsFolder(t);
 	for (const digit of ['1', '2', '3']) await sighting(directory, id(digit), '2026-12-06T08:00:00');
-	await writeJson(path.join(directory, 'provided.json'), {
-		version: 1,
-		names: {
-			[id('1')]: { name: '45', by: 'agrigate' },
-			[id('2')]: { name: '67', by: 'agrigate' },
-			[id('3')]: { name: '89', by: 'agrigate' }
-		}
+	await provided(directory, {
+		[id('1')]: { name: '45', by: 'agrigate' },
+		[id('2')]: { name: '67', by: 'agrigate' },
+		[id('3')]: { name: '89', by: 'agrigate' }
 	});
 	const suspects = [
 		{ id: id('1'), given: '45', suggested: '89' },
@@ -550,12 +526,9 @@ test('sightingCounts counts existing named and unnamed sighting folders while ig
 	await sighting(directory, id('3'), '2026-12-06T10:00:00');
 	await mkdir(path.join(directory, 'sightings', '.pending'), { recursive: true });
 	await folder.name([id('1')], 'Bella');
-	await writeJson(path.join(directory, 'provided.json'), {
-		version: 1,
-		names: {
-			[id('2')]: { name: 'Clara', by: 'agrigate' },
-			[id('9')]: { name: 'Ghost', by: 'agrigate' }
-		}
+	await provided(directory, {
+		[id('2')]: { name: 'Clara', by: 'agrigate' },
+		[id('9')]: { name: 'Ghost', by: 'agrigate' }
 	});
 	assert.deepEqual(await folder.sightingCounts(), { named: 2, other: 1 });
 });

@@ -1,9 +1,8 @@
 <script lang="ts">
-	import { resolve } from '$app/paths';
 	import CategoryDot from '#lib/components/category-dot.svelte';
 	import { onMount, untrack } from 'svelte';
 	import { toast } from 'svelte-sonner';
-	import { Bell, BellRing, Plus } from '@lucide/svelte';
+	import { Bell, BellRing } from '@lucide/svelte';
 	import CameraSelection from '#lib/components/camera-selection.svelte';
 	import ConfirmRemove from '#lib/components/confirm-remove.svelte';
 	import * as Dialog from '#lib/components/ui/dialog/index.ts';
@@ -11,6 +10,7 @@
 	import PhoneAlarmEditor from '#lib/components/phone-alarm-editor.svelte';
 	import AiConnectionEditor from '#lib/components/ai-connection-editor.svelte';
 	import DetectorVerification from '#lib/components/detector-verification.svelte';
+	import ErrorAlert from '#lib/components/error-alert.svelte';
 	import SegmentedControl from '#lib/components/segmented-control.svelte';
 	import { Button } from '#lib/components/ui/button/index.ts';
 	import { Input } from '#lib/components/ui/input/index.ts';
@@ -18,7 +18,6 @@
 	import { Switch } from '#lib/components/ui/switch/index.ts';
 	import * as Field from '#lib/components/ui/field/index.ts';
 	import * as RadioGroup from '#lib/components/ui/radio-group/index.ts';
-	import * as Alert from '#lib/components/ui/alert/index.ts';
 	import { askThrough } from '#lib/ai-check.ts';
 	import { alertsTo, type WithId } from '#lib/configuration.ts';
 	import { readDraft, restoreDraft, writeDraft } from '#lib/detector-draft.ts';
@@ -47,7 +46,7 @@
 		/** The saved detector to edit; without one, a detector is added. */
 		initial?: WithId<DetectorConfig> & { identity: boolean };
 		onDone: () => Promise<void>;
-		onCancel?: () => Promise<void>;
+		onCancel: () => Promise<void>;
 		/** Shared with a page that shows more than this editor. */
 		saving?: Attempt;
 	} = $props();
@@ -69,9 +68,18 @@
 		if (!id && cameras.length === 1) opened.cameras = { [cameras[0].id]: {} };
 	});
 	let detector = $state.raw<DetectorConfig>(opened);
-	let addingRecipient = $state(false);
-	let addingAlarm = $state(false);
-	let addingConnection = $state(false);
+	/** What the dialog connects; kept while that closes. */
+	let connecting = $state<'ai' | 'telegram' | 'alarm'>('ai');
+	let connectOpen = $state(false);
+	const connectTitles = {
+		ai: 'Connect AI check',
+		telegram: 'Connect Telegram',
+		alarm: 'Connect ntfy'
+	};
+	function connect(what: typeof connecting) {
+		connecting = what;
+		connectOpen = true;
+	}
 	/** Until a person chose, a new detector's question is asked when there is one connection. */
 	let suggestCheck = $state(!id);
 	const selectedPreset = $derived(presets.find((item) => item.id === detector.preset?.id));
@@ -152,14 +160,10 @@
 			Your unsaved choices were restored. Review them before saving.
 		</p>
 	{/if}
-	{#if warning}
-		<Alert.Root variant="destructive">
-			<Alert.Title>Monitoring presets are unavailable</Alert.Title>
-			<Alert.Description>
-				{warning} You can still edit and save the current configuration.
-			</Alert.Description>
-		</Alert.Root>
-	{/if}
+	<ErrorAlert
+		title="Monitoring presets are unavailable"
+		message={warning && `${warning} You can still edit and save the current configuration.`}
+	/>
 	<form
 		class="flex flex-col gap-8"
 		onsubmit={(event) => {
@@ -250,24 +254,11 @@
 			</Field.Field>
 		{/if}
 
-		{#if cameras.length}
-			<CameraSelection
-				{cameras}
-				bind:watched={() => detector.cameras, (cameras) => (detector = { ...detector, cameras })}
-				disabled={saving.pending}
-			/>
-		{:else}
-			<Alert.Root>
-				<Alert.Title>Add a camera first</Alert.Title>
-				<Alert.Description>
-					A detector watches cameras you have connected.
-
-					<Button href={resolve('streams/add')} variant="outline" size="sm" class="mt-2">
-						<Plus data-icon="inline-start" aria-hidden="true" />Add cameras
-					</Button>
-				</Alert.Description>
-			</Alert.Root>
-		{/if}
+		<CameraSelection
+			{cameras}
+			bind:watched={() => detector.cameras, (cameras) => (detector = { ...detector, cameras })}
+			disabled={saving.pending}
+		/>
 
 		<Field.Set>
 			<Field.Legend>
@@ -298,7 +289,7 @@
 				variant="outline"
 				class="self-start"
 				disabled={saving.pending}
-				onclick={() => (addingRecipient = true)}
+				onclick={() => connect('telegram')}
 			>
 				<Bell data-icon="inline-start" aria-hidden="true" />{recipients.length
 					? 'Connect another phone or group'
@@ -334,7 +325,7 @@
 					variant="outline"
 					class="self-start"
 					disabled={saving.pending}
-					onclick={() => (addingAlarm = true)}
+					onclick={() => connect('alarm')}
 				>
 					<BellRing data-icon="inline-start" aria-hidden="true" />Connect ntfy
 				</Button>
@@ -345,32 +336,25 @@
 			bind:detector
 			{connections}
 			disabled={saving.pending}
-			addConnection={() => (addingConnection = true)}
+			addConnection={() => connect('ai')}
 			onChoose={() => (suggestCheck = false)}
 		/>
 
-		{#if saving.error}
-			<Alert.Root variant="destructive">
-				<Alert.Title>Could not update detector</Alert.Title>
-				<Alert.Description>{saving.error}</Alert.Description>
-			</Alert.Root>
-		{/if}
+		<ErrorAlert title="Could not update detector" message={saving.error} />
 		<div class="flex flex-wrap gap-3">
 			<Button type="submit" disabled={saving.pending || !Object.keys(detector.cameras).length}>
 				{saving.pending ? 'Saving…' : 'Save detector'}
 			</Button>
-			{#if onCancel}
-				<Button
-					onclick={async () => {
-						forgetDraft();
-						await onCancel?.();
-					}}
-					disabled={saving.pending}
-					variant="outline"
-				>
-					Cancel
-				</Button>
-			{/if}
+			<Button
+				onclick={async () => {
+					forgetDraft();
+					await onCancel();
+				}}
+				disabled={saving.pending}
+				variant="outline"
+			>
+				Cancel
+			</Button>
 		</div>
 
 		{#if id}
@@ -387,59 +371,45 @@
 	</form>
 </div>
 
-<Dialog.Root bind:open={addingConnection}>
+<Dialog.Root bind:open={connectOpen}>
 	<Dialog.Content class="max-h-[90dvh] overflow-y-auto sm:max-w-xl">
 		<Dialog.Header>
-			<Dialog.Title>Connect AI check</Dialog.Title>
+			<Dialog.Title>{connectTitles[connecting]}</Dialog.Title>
 			<Dialog.Description>
-				Your detector changes stay here until you save the detector.
+				{#if connecting === 'alarm'}
+					A loud alarm on your phone for each detection, also at night. Your detector changes stay
+					here until you save the detector.
+				{:else}
+					Your detector changes stay here until you save the detector.
+				{/if}
 			</Dialog.Description>
 		</Dialog.Header>
-		<AiConnectionEditor
-			onSaved={(connection) => {
-				detector = askThrough(detector, connection);
-				addingConnection = false;
-			}}
-			onCancel={() => (addingConnection = false)}
-		/>
-	</Dialog.Content>
-</Dialog.Root>
-
-<Dialog.Root bind:open={addingRecipient}>
-	<Dialog.Content class="max-h-[90dvh] overflow-y-auto sm:max-w-xl">
-		<Dialog.Header>
-			<Dialog.Title>Connect Telegram</Dialog.Title>
-			<Dialog.Description>
-				Your detector changes stay here until you save the detector.
-			</Dialog.Description>
-		</Dialog.Header>
-		<NotificationEditor
-			inline
-			onSaved={(recipient) => {
-				if (!alertsTo(detector, recipient)) alertRecipient(recipient, true);
-				addingRecipient = false;
-			}}
-			onCancel={() => (addingRecipient = false)}
-		/>
-	</Dialog.Content>
-</Dialog.Root>
-
-<Dialog.Root bind:open={addingAlarm}>
-	<Dialog.Content class="max-h-[90dvh] overflow-y-auto sm:max-w-xl">
-		<Dialog.Header>
-			<Dialog.Title>Connect ntfy</Dialog.Title>
-			<Dialog.Description>
-				A loud alarm on your phone for each detection, also at night. Your detector changes stay
-				here until you save the detector.
-			</Dialog.Description>
-		</Dialog.Header>
-		<PhoneAlarmEditor
-			inline
-			onSaved={() => {
-				deliver({ alarm: true });
-				addingAlarm = false;
-			}}
-			onCancel={() => (addingAlarm = false)}
-		/>
+		{#if connecting === 'ai'}
+			<AiConnectionEditor
+				onSaved={(connection) => {
+					detector = askThrough(detector, connection);
+					connectOpen = false;
+				}}
+				onCancel={() => (connectOpen = false)}
+			/>
+		{:else if connecting === 'telegram'}
+			<NotificationEditor
+				inline
+				onSaved={(recipient) => {
+					if (!alertsTo(detector, recipient)) alertRecipient(recipient, true);
+					connectOpen = false;
+				}}
+				onCancel={() => (connectOpen = false)}
+			/>
+		{:else}
+			<PhoneAlarmEditor
+				inline
+				onSaved={() => {
+					deliver({ alarm: true });
+					connectOpen = false;
+				}}
+				onCancel={() => (connectOpen = false)}
+			/>
+		{/if}
 	</Dialog.Content>
 </Dialog.Root>

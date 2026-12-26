@@ -10,12 +10,8 @@
 	const summary = $derived(monitor.summary);
 </script>
 
-{#if summary.attention}
-	<AttentionBanner
-		tone={summary.tone === 'bad' ? 'bad' : 'warn'}
-		title={summary.label}
-		detail={summary.detail}
-	>
+{#if summary.tone === 'warn' || summary.tone === 'bad'}
+	<AttentionBanner tone={summary.tone} title={summary.label} detail={summary.detail}>
 		{#snippet actions()}
 			{#if summary.action === 'start' || summary.action === 'retry'}
 				<MonitoringControl action={summary.action} size="sm" />

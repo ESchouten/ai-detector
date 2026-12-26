@@ -1,7 +1,6 @@
 <script lang="ts">
 	import { resolve } from '$app/paths';
 	import { goto } from '$app/navigation';
-	import { page } from '$app/state';
 	import { untrack } from 'svelte';
 	import { ArrowRight, Plus } from '@lucide/svelte';
 	import { Button } from '#lib/components/ui/button/index.ts';
@@ -13,13 +12,11 @@
 	import SetupSteps from '#lib/components/setup-steps.svelte';
 	import { Attempt } from '#lib/hooks/attempt.svelte.ts';
 	import { getCameras } from '#lib/remote/camera.remote.ts';
-	import { getDetectors } from '#lib/remote/detector.remote.ts';
-	import { setupStep } from '#lib/setup.ts';
+	import type { PageProps } from './$types';
 
-	const [cameras, detectors] = $derived(await Promise.all([getCameras(), getDetectors()]));
-	const step = $derived(
-		setupStep(page.url.searchParams.get('step'), cameras.length, detectors.length)
-	);
+	let { data }: PageProps = $props();
+	const cameras = $derived(await getCameras());
+	const step = $derived(data.step);
 	// Without a camera its form opens directly; later visits show the saved ones.
 	let addingCamera = $state(untrack(() => cameras.length === 0));
 	const saving = new Attempt();

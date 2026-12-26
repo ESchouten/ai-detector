@@ -3,7 +3,7 @@
 	import { toast } from 'svelte-sonner';
 	import { Button } from '#lib/components/ui/button/index.ts';
 	import { Input } from '#lib/components/ui/input/index.ts';
-	import * as Alert from '#lib/components/ui/alert/index.ts';
+	import ErrorAlert from './error-alert.svelte';
 	import * as Field from '#lib/components/ui/field/index.ts';
 	import SecretInput from './secret-input.svelte';
 	import { Attempt } from '#lib/hooks/attempt.svelte.ts';
@@ -85,12 +85,7 @@
 						required
 					/>
 				</Field.Field>
-				{#if saving.error}
-					<Alert.Root variant="destructive">
-						<Alert.Title>Heartbeat needs attention</Alert.Title>
-						<Alert.Description>{saving.error}</Alert.Description>
-					</Alert.Root>
-				{/if}
+				<ErrorAlert title="Heartbeat needs attention" message={saving.error} />
 				<p class="text-sm text-muted-foreground">
 					Saving restarts monitoring for a moment so the detector picks up the change.
 				</p>

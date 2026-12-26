@@ -64,15 +64,6 @@ for (const event of options.statusEvents ?? []) {
 }
 if (options.crash) process.exit(1);
 
-let stopping = false;
-function stop() {
-	if (options.ignoreStop || stopping) return;
-	stopping = true;
-	setTimeout(() => {
-		writeFileSync('flushed.txt', 'flushed');
-		process.exit(options.stopExitCode ?? 0);
-	}, options.stopDelayMs ?? 0);
-}
 for await (const line of createInterface({ input: process.stdin })) {
 	const command = JSON.parse(line);
 	if (command.type === 'stop') break;
@@ -81,5 +72,9 @@ for await (const line of createInterface({ input: process.stdin })) {
 	for (const camera of command.pictures ?? [])
 		console.log(JSON.stringify({ type: 'picture', camera, jpeg: btoa(`picture of ${camera}`) }));
 }
-stop();
 if (options.ignoreStop) setInterval(() => {}, 1000);
+else
+	setTimeout(() => {
+		writeFileSync('flushed.txt', 'flushed');
+		process.exit(options.stopExitCode ?? 0);
+	}, options.stopDelayMs ?? 0);

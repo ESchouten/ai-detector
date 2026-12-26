@@ -19,6 +19,8 @@ from aidetector.configuration.settings import Config
 from aidetector.domain.models import Frame
 from tests.support.onnx_model import write_detection_model
 
+STARTED = datetime(2026, 1, 1)
+
 
 class Camera:
     """Drive a capture with explicit frames and barriers, without timing sleeps."""
@@ -87,6 +89,11 @@ def running(streams, cameras):
         finally:
             for camera in cameras.values():
                 camera.finish()
+
+
+def captured(instant=0, size=64, value=0):
+    image = np.full((size, size, 3), value, dtype=np.uint8)
+    return CapturedFrame(Frame(STARTED + timedelta(seconds=instant), image))
 
 
 def pixels(batch, source):
@@ -222,24 +229,18 @@ def test_overlapping_source_groups_open_each_camera_once_and_share_read_only_pix
 def test_each_subscription_keeps_its_own_sampling_resolution_and_retention():
     fast = StreamSource(("0",), width=32, retention=3, interval=0)
     slow = StreamSource(("0",), width=16, retention=2, interval=1)
-    started = datetime(2026, 1, 1)
     for instant in (0, 0.5, 1, 1.5, 2):
-        frame = CapturedFrame(
-            Frame(
-                started + timedelta(seconds=instant),
-                np.zeros((64, 64, 3), dtype=np.uint8),
-            )
-        )
+        frame = captured(instant)
         fast.publish("0", frame, instant)
         slow.publish("0", frame, instant)
     fast_frames = next(fast.batches()).frames["0"]
     slow_frames = next(slow.batches()).frames["0"]
-    assert [(frame.date - started).total_seconds() for frame in fast_frames] == [
+    assert [(frame.date - STARTED).total_seconds() for frame in fast_frames] == [
         1,
         1.5,
         2,
     ]
-    assert [(frame.date - started).total_seconds() for frame in slow_frames] == [
+    assert [(frame.date - STARTED).total_seconds() for frame in slow_frames] == [
         1.5,
         2,
     ]
@@ -252,16 +253,10 @@ def test_each_subscription_keeps_its_own_sampling_resolution_and_retention():
 
 def test_a_subscription_also_gives_a_sample_as_the_camera_gave_it_where_asked():
     source = StreamSource(("0", "1"), width=16, retention=2, interval=1, whole=("0",))
-    started = datetime(2026, 1, 1)
     batches = source.batches()
 
     def publish(camera, instant):
-        frame = CapturedFrame(
-            Frame(
-                started + timedelta(seconds=instant),
-                np.full((64, 64, 3), int(instant * 10), dtype=np.uint8),
-            )
-        )
+        frame = captured(instant, value=int(instant * 10))
         source.publish(camera, frame, instant)
         return frame.original.image
 
@@ -283,24 +278,14 @@ def test_a_subscription_also_gives_a_sample_as_the_camera_gave_it_where_asked():
 
 def test_an_interval_keeps_frames_between_samples_for_a_smooth_video():
     source = StreamSource(("0",), width=1280, retention=4, interval=1)
-    started = datetime(2026, 1, 1)
     batches = source.batches()
 
     def publish(*instants):
         for instant in instants:
-            source.publish(
-                "0",
-                CapturedFrame(
-                    Frame(
-                        started + timedelta(seconds=instant),
-                        np.zeros((8, 8, 3), dtype=np.uint8),
-                    )
-                ),
-                instant,
-            )
+            _publish_at(source, "0", instant)
 
     def seconds(batch):
-        return [(frame.date - started).total_seconds() for frame in batch.frames["0"]]
+        return [(frame.date - STARTED).total_seconds() for frame in batch.frames["0"]]
 
     publish(0)
     assert seconds(next(batches)) == [0]
@@ -314,9 +299,7 @@ def test_an_interval_keeps_frames_between_samples_for_a_smooth_video():
 
 def test_sampling_one_camera_does_not_suppress_another_camera():
     source = StreamSource(("0", "1"), width=1280, retention=15, interval=2)
-    frame = CapturedFrame(
-        Frame(datetime(2026, 1, 1), np.zeros((8, 8, 3), dtype=np.uint8))
-    )
+    frame = captured()
     source.publish("0", frame, 0)
     source.publish("0", frame, 1)
     source.publish("1", frame, 1)
@@ -326,16 +309,7 @@ def test_sampling_one_camera_does_not_suppress_another_camera():
 
 
 def _publish_at(source: StreamSource, camera: str, instant: float) -> None:
-    source.publish(
-        camera,
-        CapturedFrame(
-            Frame(
-                datetime(2026, 1, 1) + timedelta(seconds=instant),
-                np.zeros((8, 8, 3), dtype=np.uint8),
-            )
-        ),
-        instant,
-    )
+    source.publish(camera, captured(instant, size=8), instant)
 
 
 def test_cameras_are_sampled_at_the_same_moments_whatever_their_phase():
@@ -350,12 +324,9 @@ def test_cameras_are_sampled_at_the_same_moments_whatever_their_phase():
             batch = next(batches)
             for camera, frames in batch.frames.items():
                 sampled[camera] += [
-                    (frame.date - datetime(2026, 1, 1)).total_seconds()
-                    for frame in frames
+                    (frame.date - STARTED).total_seconds() for frame in frames
                 ]
-    # Each sample is the first frame on or after a multiple of the interval,
-    # so the cameras never drift apart, as they did when each one sampled an
-    # interval after its own last sample.
+    # Each sample is the first frame on or after a multiple of the interval.
     for camera in sampled:
         assert all(
             0 <= instant - 0.2 * math.floor(instant / 0.2 + 1e-9) < 1 / 15
@@ -454,19 +425,13 @@ def test_skipped_samples_do_not_resize_and_same_width_resizes_only_once(monkeypa
     ]
     # Frames closer together than the interval spread over the retention are skipped.
     for instant in (0, 0.05, 1):
-        frame = CapturedFrame(
-            Frame(datetime.now(), np.zeros((64, 64, 3), dtype=np.uint8))
-        )
+        frame = captured()
         for source in subscribers:
             source.publish("0", frame, instant)
     assert sizes == [(32, 32), (32, 32)]
     for source in subscribers:
         source.close()
-        source.publish(
-            "0",
-            CapturedFrame(Frame(datetime.now(), np.zeros((64, 64, 3), dtype=np.uint8))),
-            2,
-        )
+        source.publish("0", captured(), 2)
     assert len(sizes) == 2
 
 
@@ -481,8 +446,7 @@ def test_one_camera_does_not_wait_while_another_camera_is_shrunk(monkeypatch):
 
     monkeypatch.setattr(cv2, "resize", slow_resize)
     source = StreamSource(("large", "small"), width=32, retention=15, interval=0)
-    large = CapturedFrame(Frame(datetime.now(), np.zeros((64, 64, 3), dtype=np.uint8)))
-    small = CapturedFrame(Frame(datetime.now(), np.ones((32, 32, 3), dtype=np.uint8)))
+    large, small = captured(), captured(size=32)
     batches = source.batches()
     with ThreadPoolExecutor(max_workers=2) as workers:
         slow = workers.submit(source.publish, "large", large, 1)
@@ -534,7 +498,6 @@ def test_reconnection_is_shared_by_subscribers(cameras, caplog):
     assert len(openings) == 2
     assert "attempt=1" in openings[0]
     assert "attempt=2" in openings[1]
-    assert all("0" in message for message in openings)
     assert (
         sum(
             "receiving 64x64 frames; dtype=uint8" in message

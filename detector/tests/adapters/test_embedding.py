@@ -230,7 +230,6 @@ def test_embedding_model_uses_session_run_uint8(tmp_path):
 
         def run_uint8(self, outputs, images, mean, std):
             calls.append((outputs, images.dtype, images.shape))
-            # Return RGB channel means.
             return [images[:, :, :, ::-1].mean(axis=(1, 2)).astype(np.float32) / 255.0]
 
     model = EmbeddingModel("unused.onnx", "key", session=CustomSession())

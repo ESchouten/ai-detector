@@ -2,14 +2,14 @@ import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
 import { once } from 'node:events';
 import { createServer, request } from 'node:http';
+import { existsSync } from 'node:fs';
 import { mkdir, readFile, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import { test } from 'node:test';
-import { setTimeout as delay } from 'node:timers/promises';
 import { parse, stringify } from 'devalue';
 import { unzipSync } from 'fflate';
-// The adapter bundles the manifest into a chunk with a hashed name; this is the one it bundled.
-import { manifest } from '../../.svelte-kit/output/server/manifest.js';
+import { manifest } from '../../build/server/manifest.js';
+import { waitFor } from '../support/timers.ts';
 import { cameraSource, startServer } from './server.mjs';
 
 const names = ['startDetector', 'saveCamera', 'saveDetector', 'restoreBackup', 'setLanguage'];
@@ -210,20 +210,6 @@ function pairingCode(logs) {
 	const code = logs().match(/initial pairing code: (\d{6})/)?.[1];
 	assert.ok(code, logs());
 	return code;
-}
-
-/** Waits for a file that appears only after its request was answered. */
-async function fileWritten(file) {
-	for (let i = 0; i < 100; i++) {
-		try {
-			await readFile(file);
-			return;
-		} catch (error) {
-			if (error.code !== 'ENOENT') throw error;
-		}
-		await delay(20);
-	}
-	assert.fail(`${path.basename(file)} was not written`);
 }
 
 function restoreSettings(base, headers) {
@@ -500,7 +486,7 @@ for (const deployment of ['local HTTP', 'LAN HTTP', 'HTTPS proxy']) {
 			const started = await command(base, 'startDetector', undefined, headers);
 			assert.equal(started.status, 200);
 			await started.arrayBuffer();
-			await fileWritten(path.join(directory, 'starts.txt'));
+			await waitFor(() => existsSync(path.join(directory, 'starts.txt')));
 			assert.equal(await readFile(path.join(directory, 'starts.txt'), 'utf8'), 'started\n');
 			assert.deepEqual(await stop(), [0, null], logs());
 			assert.equal(await readFile(path.join(directory, 'flushed.txt'), 'utf8'), 'flushed');

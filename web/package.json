@@ -27,7 +27,6 @@
 		"quality": "pnpm quality:static && pnpm test && pnpm test:desktop"
 	},
 	"devDependencies": {
-		"@eslint/compat": "^2.1.1",
 		"@eslint/js": "^10.0.1",
 		"@homebridge/ciao": "^1.4.2",
 		"@internationalized/date": "^3.12.4",

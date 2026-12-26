@@ -93,7 +93,7 @@ Install one inference extra at a time: `default`, `nvidia` or `windowsml`. On Li
 Fast checks:
 
 ```sh
-uv run --project detector --extra default --with-requirements distribution/requirements.txt python -m unittest discover -s distribution -p 'test_*.py'
+uv run --project detector --extra default --with-requirements distribution/requirements.txt python -m pytest distribution -n logical
 pnpm --dir web quality
 bun test ./web/desktop/host.test.ts
 ```

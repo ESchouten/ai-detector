@@ -188,15 +188,11 @@ def light_words(image):
 def write_reader_model(directory, number="5359", characters="ab0123456789"):
     """A real, tiny model that reads words as PP-OCR's do. It reads `number`
     in any word, surer the lighter the word is: sure of a white one, not of a
-    grey one. Digits after a space in `number` are small print, read but
-    never surely."""
-    large, _, small = number.partition(" ")
-    number = large + small
+    grey one."""
     # Nothing, the characters, then a space; nothing stands between two characters.
     places = np.zeros((2 * len(number), len(characters) + 2), np.float32)
     for position, digit in enumerate(number):
-        sure = 7.5 if position < len(large) else 2
-        places[2 * position, 1 + characters.index(digit)] = sure
+        places[2 * position, 1 + characters.index(digit)] = 7.5
         places[2 * position + 1, 0] = 7.5
     graph = helper.make_graph(
         [

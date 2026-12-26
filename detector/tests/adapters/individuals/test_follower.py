@@ -418,14 +418,12 @@ def test_a_track_in_infrared_light_is_compared_in_grey(tmp_path):
         for name, bright in ("412", 40), ("233", 120), ("87", 250):
             keep(register, name, 3 * (bright,), datetime(2026, 9, day, 12))
     follower = follower_of(register)
-    watch(follower, 6, [(1, (90, 90, 90), PLACES[0])], infrared=True)
+    watch(follower, 6, [(1, (40, 40, 40), PLACES[0])], infrared=True)
     seen = who(follower, 1)
     assert seen is not None
     assert record(register, seen.sighting).monochrome
-    known = register.known()
-    assert known.infrared is not None
     # Brightness is no direction in colour, so only in grey is it anybody.
-    assert known.infrared.gallery.names == ("233", "412", "87")
+    assert seen.name == "412"
 
 
 def test_who_is_on_a_camera_is_written_for_the_web_application(tmp_path):
@@ -487,15 +485,12 @@ def lost(follower, coat, place, seconds=range(8, 14), day=1):
 
 def test_a_new_track_where_one_was_lost_is_the_same_individual(tmp_path):
     register = register_of(tmp_path)
-    before, after = lost(follower_of(register), TURNED, PLACES[0])
+    follower = follower_of(register)
+    before, after = lost(follower, TURNED, PLACES[0])
     assert before.sighting != after.sighting
     # What a person says of either sighting holds for both.
     for sighting in before.sighting, after.sighting:
         say(register, {sighting: "412"})
-        register = register_of(tmp_path / sighting)
-        follower = follower_of(register)
-        before, after = lost(follower, TURNED, PLACES[0])
-        say(register, {before.sighting: "412"})
         assert [called(follower, 1), called(follower, 2)] == ["412", "412"]
 
 

@@ -75,9 +75,9 @@ def watch(follower, seconds, cows, source=SOURCE, day=1, **how):
         follower.flush()
 
 
-def event(seconds, cows=(), source=SOURCE, day=1, **how):
+def event(seconds, cows=(), day=1, **how):
     return DetectionEvent(
-        source, tuple(picture(second, cows, day, **how) for second in seconds)
+        SOURCE, tuple(picture(second, cows, day, **how) for second in seconds)
     )
 
 
@@ -183,13 +183,11 @@ def at_robot(register, robot, **others):
     return follower_of(register, [place], **others)
 
 
-def coat(colour, size=60):
-    return np.full((size, size, 3), COATS.get(colour, colour), np.uint8)
+def coat(colour):
+    return np.full((60, 60, 3), COATS.get(colour, colour), np.uint8)
 
 
-def keep(
-    register, name, colour, seen=None, by="robot", infrared=False, confirmed=False
-):
+def keep(register, name, colour, seen=None, infrared=False):
     """Save a sighting of one picture of a colour, under a name if any."""
     shown = to_gray(coat(colour)) if infrared else coat(colour)
     number = next(_numbers)
@@ -202,7 +200,7 @@ def keep(
         crops=1,
         monochrome=infrared,
     )
-    given = None if name is None else Given(name=name, by=by, confirmed=confirmed)
+    given = None if name is None else Given(name=name, by="robot")
     sightings = register.sightings
     vectors = None if sightings.model is None else sightings.same([shown])
     register.save(record, [shown], vectors, given)
@@ -254,11 +252,7 @@ def records(register, by="robot"):
 
 
 def saved(register):
-    return {
-        folder.name
-        for folder in register.sightings.directory.glob("*")
-        if not folder.name.startswith(".")
-    }
+    return register.sightings.saved()
 
 
 def pictures(register, individual):

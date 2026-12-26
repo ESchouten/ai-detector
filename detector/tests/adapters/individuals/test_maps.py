@@ -219,9 +219,14 @@ def test_the_map_of_a_camera_that_was_moved_is_made_anew():
 
     maps.forget(ONE, OTHER)
     look(maps, moved)
-    [(second, _)] = maps.draw(*said(moved))
+    [(second, picture)] = maps.draw(*said(moved))
 
     assert second.cameras != first.cameras
+    # Nothing is left on it of what the camera saw before.
+    for place in (12, 2), (13, 3):
+        assert colour(second, picture, place) == pytest.approx(
+            [*painted(np.array(place)), 255], abs=12
+        )
 
 
 def test_cameras_that_do_not_agree_have_no_map():

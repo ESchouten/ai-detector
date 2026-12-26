@@ -100,9 +100,9 @@ def test_a_disk_without_room_does_not_keep_monitoring_off(serve, tmp_path, port)
     watched = {"at": ended.isoformat(), "camera": "barn", "state": "watched"}
     (history / f"{ended.date()}.jsonl").write_text(json.dumps(watched) + "\n")
 
-    # Every file is full after sixteen bytes.
+    # Every file is full after sixteen bytes, also one that pytest keeps errors in.
     full = partial(resource.setrlimit, resource.RLIMIT_FSIZE, (16, 16))
-    server = serve("--port", str(port), preexec_fn=full)
+    server = serve("--port", str(port), preexec_fn=full, stderr=subprocess.PIPE)
     server.stdout.readline()
     with httpx.Client(base_url=f"http://127.0.0.1:{port}/api/v1") as app:
         starts = tmp_path / "starts.txt"

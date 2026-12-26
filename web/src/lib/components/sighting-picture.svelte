@@ -19,7 +19,7 @@
 	let height = $state(0);
 	const picture = $derived(read ? `read-${read.reader}-picture` : `crop-${index + 1}`);
 	const points = $derived.by(() => {
-		if (!read) return sighting.outlines[index]?.join(' ') ?? '';
+		if (!read) return sighting.outlines[index] ?? '';
 		const [x1, y1, x2, y2] = read.box;
 		return `${x1},${y1} ${x2},${y1} ${x2},${y2} ${x1},${y2}`;
 	});

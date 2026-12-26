@@ -229,5 +229,5 @@ def test_a_status_can_name_every_destination_that_settings_have(tmp_path, pipe, 
             pipe.report(
                 StatusEvent("delivery", "barn", detector="mounts", destination=name)
             )
-    assert names == ["disk-1", "disk-2", "telegram-1", "alarm", "webhook-1"]
+    assert names == ["alarm", "disk-1", "disk-2", "telegram-1", "webhook-1"]
     assert [record["destination"] for record in output.sent()] == names

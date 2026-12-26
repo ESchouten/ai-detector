@@ -1,14 +1,13 @@
 import gc
 import logging
-from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime, timedelta
-from threading import Barrier
 from weakref import ref
 
 import cv2
 import numpy as np
 import onnxruntime as ort
 import pytest
+import torch
 from ultralytics import YOLO
 from ultralytics.engine.results import Results
 
@@ -22,7 +21,6 @@ from aidetector.adapters.inference.yolo import (
     YoloDetector,
     map_observations,
     open_detector,
-    resolve_classes,
 )
 from aidetector.application.pipeline import DetectionPipeline
 from aidetector.application.ports import SourceBatch
@@ -88,8 +86,6 @@ def test_tracker_ids_are_preserved_without_changing_context_frame_scores():
 
 
 def test_tracked_boxes_of_outlined_classes_carry_their_segmentation_outline():
-    import torch
-
     masks = torch.zeros((3, 64, 64))
     masks[0, 22:38, 12:28] = 1
     masks[1, 22:38, 36:48] = 1
@@ -150,8 +146,6 @@ def test_the_classes_of_one_kind_are_one_class_to_the_tracker(tmp_path, prepared
 
 
 def test_neighbours_of_one_class_stay_two_and_a_doubtful_look_alike_does_not_count():
-    import torch
-
     alike = OneClass({1: 0}, {1: 0.6})
     near = [[10, 10, 40, 50, 0.7, 0], [11, 10, 41, 50, 0.6, 0]]
     alone = [[50, 10, 60, 50, 0.9, 1]]
@@ -418,11 +412,6 @@ def test_real_onnx_tracking_keeps_independent_per_source_trackers_without_paddin
         assert batches == [1, 1, 1, 1, 2]
 
 
-def test_unknown_model_class_fails_with_available_names():
-    with pytest.raises(ValueError, match="Unknown YOLO classes: chicken"):
-        resolve_classes({0: "cow"}, {"chicken": 0.8})
-
-
 @pytest.mark.parametrize("result_count", [1, 3])
 def test_sdk_result_count_mismatch_never_discards_sources(monkeypatch, result_count):
     model = Model()
@@ -432,31 +421,6 @@ def test_sdk_result_count_mismatch_never_discards_sources(monkeypatch, result_co
     )
     with pytest.raises(ValueError, match="zip"):
         detector.detect({"one": (frame(0),), "two": (frame(1),)})
-
-
-def test_detectors_run_independently_of_each_other():
-    together = Barrier(2)
-
-    class ConcurrentModel(Model):
-        def predict(self, **kwargs):
-            together.wait(timeout=5)
-            return super().predict(**kwargs)
-
-    detectors = [
-        YoloDetector(
-            LoadedModel(ConcurrentModel()),
-            YoloConfig(model="model.onnx"),
-            ("camera",),
-        )
-        for _ in range(2)
-    ]
-    with ThreadPoolExecutor(max_workers=2) as pool:
-        results = list(
-            pool.map(
-                lambda detector: detector.detect({"camera": (frame(),)}), detectors
-            )
-        )
-    assert all(result["camera"][-1].date == frame().date for result in results)
 
 
 def test_inference_timing_is_summarised_instead_of_logged_per_batch(

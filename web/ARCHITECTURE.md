@@ -85,7 +85,7 @@ Services take their dependencies as constructor arguments and are tested with No
 
 **Readiness comes from the detector's status records** (`runtime-status.ts`), never from log text or from the process having started. A record carries a reason, never a sentence; `status-words.ts` says it in the installation's language. Every detector of a camera must report completed processing on fresh frames. A recording or delivery failure stays attached to its own destination.
 
-**Logs.** `logs.ts` keeps the start and the latest part of a transcript, redacted, and writes it at most once a second: the current monitoring attempt's, and through `web-log.ts` the server's warnings and errors. The diagnostics download does not load the settings store, so it works with broken settings.
+**Logs.** `logs.ts` keeps the start and the latest part of a transcript, redacted, and writes the whole of it again each time: the current monitoring attempt's at most once a minute and as soon as the detector stops or fails, since `logs/detector.log` has every line at once, and through `web-log.ts` the server's warnings and errors at most once a second. The diagnostics download does not load the settings store, so it works with broken settings.
 
 **Cameras.** Discovery uses the ONVIF SDK; taking a picture with FFmpeg is the real check. Checks are temporary, bounded and addressed by opaque IDs; credentials never appear in a URL. A camera request only adds a view-only camera or changes an existing one, keeping its ID, detectors and alerts. Detectors are created only in the detector editor.
 

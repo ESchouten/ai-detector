@@ -1,3 +1,4 @@
+import { setTimeout as delay } from 'node:timers/promises';
 import type { Handle, HandleServerError, ServerInit } from '@sveltejs/kit/hooks';
 import { building } from '$app/env';
 import { cameraSoftware } from '#lib/server/cameras/index.ts';
@@ -36,7 +37,8 @@ export const init: ServerInit = async () => {
 		await individuals
 			.adopt('cow')
 			.catch((error) => webLog.error('Could not move the identities of a test version', error));
-		await followPresets();
+		// A network that never answers may not hold up monitoring.
+		await Promise.race([followPresets(), delay(3000)]);
 		await initializeDetector(() => configuration.read(), {
 			remember: (id, source, device) => configuration.rememberCameraDevice(id, source, device),
 			relocate: (moves) => configuration.relocateCameras(moves)

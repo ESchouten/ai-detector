@@ -179,7 +179,7 @@ export class ManagedDetector {
 		};
 		try {
 			const config = await this.settings();
-			await this.validate(config, signal);
+			await this.preparation.validateSaved(signal);
 			this.progress.configure(config);
 			signal.throwIfAborted();
 			const command = await this.preparation.command(config, signal);

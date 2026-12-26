@@ -145,7 +145,6 @@ def checkpoint_names(source: Path, task: str, models: PreparedModels) -> dict[in
 
 def to_onnx(
     checkpoint: Checkpoint,
-    batch: int,
     half: bool,
     opset: int,
     models: PreparedModels,
@@ -153,7 +152,8 @@ def to_onnx(
 ) -> Path:
     return _convert(
         checkpoint,
-        onnx_arguments(checkpoint, batch, half, opset),
+        # Its batch is left open, so the same file serves any number of cameras.
+        onnx_arguments(checkpoint, 1, half, opset),
         {"onnx": version("onnx"), "onnxslim": version("onnxslim")},
         "model.onnx",
         models,

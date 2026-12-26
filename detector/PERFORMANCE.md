@@ -21,7 +21,7 @@ On an 8 GB Jetson, CPU and GPU share one memory pool:
 - All TensorRT engines (YOLO checkpoints, tag finders, and ONNX image embedding models) share one activation scratch buffer (`TensorRTWorkspace`), build with `max_aux_streams = 0` and widescreen `opt` heights, cap engine batch size to `4` (chunking larger camera sets transparently), and capture per-shape CUDA graphs.
 - Preparing TensorRT FP16 engines for the ONNX embedding models avoids loading ONNX Runtime's CUDA execution provider alongside PyTorch and TensorRT.
 - CPU ONNX Runtime sessions disable the CPU memory arena and memory pattern reuse, and cap intra-op threads; the container sets `CUDA_MODULE_LOADING=LAZY`, `PYTORCH_CUDA_ALLOC_CONF`, `OMP_WAIT_POLICY=PASSIVE`, and Node's `--max-old-space-size=384`.
-- Empty-floor background updates run on the register's background worker rather than the detection thread, live-view queues retain box coordinates and image dimensions rather than full BGR frames, and kept floor maps stay compressed as lossless WebP.
+- Empty-floor background updates run on the register's background worker rather than the detection thread and live-view queues retain box coordinates and image dimensions rather than full BGR frames.
 - Checkpoint conversion (`to_onnx`, `to_core_ml`) and Core ML class-name inspection run in isolated helper subprocesses so exporter allocations never linger in the monitoring process; on macOS, Core ML compiles only the shapes cameras actually send rather than a throwaway square package at startup.
 - Event MP4 encoding runs `libx264` with `-preset veryfast -threads 2` and zero-copy `memoryview` piping to keep peak FFmpeg RAM low while encoding faster.
 

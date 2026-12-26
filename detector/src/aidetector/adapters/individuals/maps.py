@@ -12,7 +12,7 @@ import cv2
 import numpy as np
 
 from aidetector.adapters.individuals.crops import is_monochrome
-from aidetector.adapters.media.images import encode_webp, shrink_image
+from aidetector.adapters.media.images import shrink_image
 from aidetector.configuration.individuals import FloorConfig
 from aidetector.contract.individuals import CameraView, FloorMap
 from aidetector.domain.models import Observation, Pixels
@@ -88,7 +88,6 @@ class EmptyFloor:
         self._bgr: Pixels | None = None
         self._alpha = np.zeros((0, 0), np.uint8)
         self._free = np.zeros((0, 0), np.uint8)
-        self._looked = datetime.min
 
     @property
     def picture(self) -> Pixels | None:
@@ -97,67 +96,36 @@ class EmptyFloor:
         return np.dstack([self._bgr, self._alpha])
 
     def look(self, observation: Observation) -> None:
-        if (observation.date - self._looked).total_seconds() < LOOKING:
-            return
         image = observation.image
         if image is None or is_monochrome(image):
             return
-        self._looked = observation.date
         bgr = shrink_image(image, WIDTH)
         height, width = bgr.shape[:2]
         free = np.ones((height, width), np.uint8)
         scale = width / image.shape[1]
         for box in observation.boxes:
-            if box.outline:
-                around = np.asarray(box.outline, np.float32) * scale
-            else:
-                around = (
-                    np.array(
-                        [
-                            (box.x1, box.y1),
-                            (box.x2, box.y1),
-                            (box.x2, box.y2),
-                            (box.x1, box.y2),
-                        ],
-                        np.float32,
-                    )
-                    * scale
-                )
+            corners = [
+                (box.x1, box.y1),
+                (box.x2, box.y1),
+                (box.x2, box.y2),
+                (box.x1, box.y2),
+            ]
+            around = np.array(box.outline or corners, np.float32) * scale
             cv2.drawContours(free, [around.astype(np.int32)], -1, 0, cv2.FILLED)
         free = cv2.erode(free, _ERODE_KERNEL)
         if self._bgr is None or self._bgr.shape != bgr.shape:
             self._bgr = np.zeros_like(bgr)
             self._alpha = np.zeros((height, width), np.uint8)
             self._free = np.zeros((height, width), np.uint8)
-        # Increment streak where free and zero elsewhere, capped at FREE.
-        np.minimum(self._free, np.uint8(FREE), out=self._free)
-        self._free += 1
-        self._free *= free
+        self._free = (np.minimum(self._free, FREE) + 1) * free
         ready = np.where(self._free >= FREE, np.uint8(255), np.uint8(0))
-        first = cv2.bitwise_and(ready, cv2.bitwise_not(self._alpha))
-        if cv2.countNonZero(first):
-            cv2.copyTo(bgr, first, dst=self._bgr)
-            cv2.bitwise_or(self._alpha, first, dst=self._alpha)
-        update = cv2.bitwise_and(ready, cv2.bitwise_not(first))
-        if cv2.countNonZero(update):
-            lighter = cv2.subtract(bgr, self._bgr)
-            np.minimum(lighter, np.uint8(STEP), out=lighter)
-            darker = cv2.subtract(self._bgr, bgr)
-            np.minimum(darker, np.uint8(STEP), out=darker)
-            cv2.add(self._bgr, lighter, dst=self._bgr, mask=update)
-            cv2.subtract(self._bgr, darker, dst=self._bgr, mask=update)
-
-
-def _compress_map(picture: Pixels | None) -> bytes | None:
-    if picture is None:
-        return None
-    return encode_webp(picture, quality=100)
-
-
-def _decompress_map(data: bytes | None) -> Pixels | None:
-    if data is None:
-        return None
-    return cv2.imdecode(np.frombuffer(data, np.uint8), cv2.IMREAD_UNCHANGED)
+        first = ready & ~self._alpha
+        cv2.copyTo(bgr, first, self._bgr)
+        self._alpha |= first
+        lighter = np.minimum(cv2.subtract(bgr, self._bgr), STEP)
+        darker = np.minimum(cv2.subtract(self._bgr, bgr), STEP)
+        cv2.add(self._bgr, lighter, self._bgr, ready)
+        cv2.subtract(self._bgr, darker, self._bgr, ready)
 
 
 class Maps:
@@ -171,10 +139,7 @@ class Maps:
     ):
         self._size = rules.size
         self._near_max = rules.near_max
-        # Keep prior map images compressed (~150 KB) instead of 7.8 MB raw BGRA.
-        self._kept: list[tuple[FloorMap, bytes | None]] = [
-            (one[0], _compress_map(one[1])) for one in kept if one[0].size == rules.size
-        ]
+        self._kept = [one for one in kept if one[0].size == rules.size]
         self._empty: dict[str, EmptyFloor] = {}
         self._scheduled: dict[str, datetime] = {}
 
@@ -262,11 +227,11 @@ class Maps:
                 }
                 drawn = _laid(found, here, self._size, known, hung)
                 before = None
-            picture = _picture(drawn, empty, _decompress_map(before))
+            picture = _picture(drawn, empty, before)
             self._kept = [
                 kept for kept in self._kept if names.isdisjoint(kept[0].cameras)
             ]
-            self._kept.append((drawn, _compress_map(picture)))
+            self._kept.append((drawn, picture))
             yield drawn, picture
 
     def _right(
@@ -459,7 +424,8 @@ def _picture(
     total = np.zeros((height, width, 1), np.float32)
     xs = (np.arange(width, dtype=np.float32) + 0.5) / scale
     camera_views = _views(drawn, empty)
-    # Accumulate in horizontal strips in float32 to keep peak RAM ~10x lower.
+    # In strips, a map of 1400x1400 pixels from three cameras takes 107 MB at its
+    # peak instead of 353 MB.
     for top in range(0, height, _STRIP_ROWS):
         bottom = min(height, top + _STRIP_ROWS)
         ys = (np.arange(top, bottom, dtype=np.float32) + 0.5) / scale

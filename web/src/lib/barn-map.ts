@@ -10,7 +10,7 @@ export interface BarnMap extends Omit<FloorMap, 'cameras' | 'places'> {
 	cameras: MappedCamera[];
 }
 
-export interface MappedCamera {
+interface MappedCamera {
 	id: string;
 	name: string;
 	view: CameraView;

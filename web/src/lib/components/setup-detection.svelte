@@ -3,16 +3,18 @@
 	import { ArrowRight, Plus } from '@lucide/svelte';
 	import { Button } from '#lib/components/ui/button/index.ts';
 	import { Checkbox } from '#lib/components/ui/checkbox/index.ts';
-	import * as Alert from '#lib/components/ui/alert/index.ts';
 	import CameraPicture from '#lib/components/camera-picture.svelte';
 	import CategoryDot from '#lib/components/category-dot.svelte';
 	import DetectorEditor from '#lib/components/detector-editor.svelte';
+	import ErrorAlert from '#lib/components/error-alert.svelte';
 	import { cameraSummary } from '#lib/cameras.ts';
 	import type { Attempt } from '#lib/hooks/attempt.svelte.ts';
 	import { refresh } from '#lib/remote-calls.ts';
+	import { toggled } from '#lib/toggled.ts';
 	import { getCameras } from '#lib/remote/camera.remote.ts';
 	import { getDetectors } from '#lib/remote/detector.remote.ts';
 	import { getTasks, saveTasks } from '#lib/remote/setup.remote.ts';
+	import { tickSaved } from '#lib/setup.ts';
 
 	// The second step: a person ticks per camera what to do there, and presets fill in the rest.
 	let {
@@ -25,8 +27,9 @@
 	const [cameras, detectors, tasks] = $derived(
 		await Promise.all([getCameras(), getDetectors(), getTasks()])
 	);
+	const watched = (saved: typeof tasks) => saved.map(({ cameras }) => cameras);
 	/** Per task the cameras that are ticked for it. */
-	let ticked = $state.raw(untrack(() => tasks.map(({ cameras }) => cameras)));
+	let ticked = $state.raw(untrack(() => watched(tasks)));
 	const others = $derived(
 		detectors.filter(
 			({ identity, preset }) => !identity && !tasks.some((task) => task.preset === preset?.id)
@@ -42,6 +45,12 @@
 		saving.error = '';
 		editing = detector;
 	}
+	async function edited() {
+		const before = watched(tasks);
+		await refresh(getTasks());
+		ticked = tickSaved(ticked, before, watched(await getTasks()));
+		edit();
+	}
 	const save = () =>
 		saving.run(async () => {
 			await saveTasks(
@@ -56,7 +65,7 @@
 	<DetectorEditor
 		{saving}
 		initial={detectors.find(({ id }) => id === editing)}
-		onDone={async () => edit()}
+		onDone={edited}
 		onCancel={async () => edit()}
 	/>
 {:else}
@@ -101,12 +110,7 @@
 										disabled={saving.pending}
 										checked={ticked[task].includes(camera.id)}
 										onCheckedChange={(checked) =>
-											tick(
-												task,
-												checked
-													? [...ticked[task], camera.id]
-													: ticked[task].filter((other) => other !== camera.id)
-											)}
+											tick(task, toggled(ticked[task], camera.id, checked))}
 									/>
 									{name}
 								</label>
@@ -138,12 +142,7 @@
 				{/each}
 			</ul>
 		{/if}
-		{#if saving.error}
-			<Alert.Root variant="destructive">
-				<Alert.Title>Setup needs attention</Alert.Title>
-				<Alert.Description>{saving.error}</Alert.Description>
-			</Alert.Root>
-		{/if}
+		<ErrorAlert title="Setup needs attention" message={saving.error} />
 		<div class="flex flex-wrap gap-3">
 			<Button size="lg" disabled={saving.pending} onclick={save}>
 				{saving.pending ? 'Saving…' : 'Continue'}

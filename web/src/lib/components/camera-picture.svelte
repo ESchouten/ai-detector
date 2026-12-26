@@ -31,8 +31,8 @@
 		ownShape?: boolean;
 	} = $props();
 	let size = $state<{ width: number; height: number }>();
-	let failed = $state(false);
-	let picture = $state<string>();
+	/** The address of the newest one; null when there are no more, undefined while connecting. */
+	let picture = $state<string | null>();
 	let version = $state(0);
 	let container: HTMLDivElement;
 	let visible = $state(false);
@@ -55,10 +55,7 @@
 		// Asking again after a failure is a new subscription.
 		void version;
 		if (!active) return;
-		const release = live.onPicture(id, (url) => {
-			failed = url === null;
-			picture = url ?? undefined;
-		});
+		const release = live.onPicture(id, (url) => (picture = url));
 		return () => {
 			release();
 			picture = undefined;
@@ -71,7 +68,7 @@
 	class="relative aspect-video overflow-hidden rounded-xl bg-media text-media-foreground"
 	style:aspect-ratio={ownShape && size ? `${size.width} / ${size.height}` : undefined}
 >
-	{#if active && picture && !failed}
+	{#if active && picture}
 		<img
 			src={picture}
 			alt={`${label} live picture`}
@@ -83,14 +80,14 @@
 		/>
 		{#if overlay && size}{@render overlay(size)}{/if}
 	{/if}
-	{#if active && !failed && monitored}<CameraDetections
+	{#if active && picture !== null && monitored}<CameraDetections
 			{id}
 			{label}
 			{onselect}
 			{onpill}
 			{selected}
 		/>{/if}
-	{#if active && !failed && !picture}
+	{#if active && picture === undefined}
 		<p
 			role="status"
 			class="absolute inset-0 flex items-center justify-center pb-6 text-sm text-media-foreground/70"
@@ -98,7 +95,7 @@
 			Connecting…
 		</p>
 	{/if}
-	{#if failed}
+	{#if picture === null}
 		<div class="absolute inset-0 flex flex-col items-center justify-center gap-3 px-4 pb-6">
 			<p role="status" class="text-center text-sm text-media-foreground/70">
 				The live picture is unavailable.
@@ -108,10 +105,7 @@
 				variant="secondary"
 				size="sm"
 				class="relative z-20"
-				onclick={() => {
-					failed = false;
-					version += 1;
-				}}
+				onclick={() => (version += 1)}
 			>
 				Try again
 			</Button>

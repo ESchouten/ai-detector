@@ -12,10 +12,6 @@ import { zipDownload, type ZipEntry } from './zip-download.ts';
 
 const PHOTO_FILES = new Set(['clean.jpg', 'metadata.json']);
 
-function photosNotice(): string {
-	return 'This export holds the original photos only: pictures with boxes and video clips were left out.\n';
-}
-
 function includeFile(name: string, photosOnly: boolean): boolean {
 	if (photosOnly) return PHOTO_FILES.has(name);
 	return name === 'metadata.json' || path.extname(name).toLowerCase() in MEDIA_TYPES;
@@ -50,7 +46,12 @@ async function* recordingFiles(
 	locations: ArchiveLocation[],
 	photosOnly: boolean
 ): AsyncGenerator<ZipEntry> {
-	if (photosOnly) yield { name: 'PHOTOS-ONLY.txt', content: photosNotice() };
+	if (photosOnly)
+		yield {
+			name: 'PHOTOS-ONLY.txt',
+			content:
+				'This export holds the original photos only: pictures with boxes and video clips were left out.\n'
+		};
 	yield {
 		name: 'README.txt',
 		content: `AI Detector recordings

@@ -2,12 +2,12 @@
 	import { untrack } from 'svelte';
 	import { ExternalLink } from '@lucide/svelte';
 	import ConfirmRemove from './confirm-remove.svelte';
+	import ErrorAlert from './error-alert.svelte';
 	import SecretInput from './secret-input.svelte';
 	import { Button } from '#lib/components/ui/button/index.ts';
 	import { Input } from '#lib/components/ui/input/index.ts';
 	import * as Field from '#lib/components/ui/field/index.ts';
 	import { resolve } from '$app/paths';
-	import * as Alert from '#lib/components/ui/alert/index.ts';
 	import { AI_STUDIO_KEYS, GEMINI_MODELS } from '#lib/ai-check.ts';
 	import { uniqueName, type WithId } from '#lib/configuration.ts';
 	import { Attempt } from '#lib/hooks/attempt.svelte.ts';
@@ -142,12 +142,7 @@
 		The key is checked with a test image before it is saved. Detectors waiting for an AI check start
 		using this connection. You can turn it off for each detector.
 	</p>
-	{#if saving.error}
-		<Alert.Root variant="destructive">
-			<Alert.Title>Connection needs attention</Alert.Title>
-			<Alert.Description>{saving.error}</Alert.Description>
-		</Alert.Root>
-	{/if}
+	<ErrorAlert title="Connection needs attention" message={saving.error} />
 	<div class="flex flex-wrap gap-3">
 		<Button type="submit" disabled={saving.pending || (isGemini && !key.trim())}>
 			{saving.pending ? 'Connecting…' : 'Connect'}

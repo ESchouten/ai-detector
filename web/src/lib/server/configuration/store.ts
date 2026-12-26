@@ -102,7 +102,7 @@ function forDetector(config: Config) {
 
 /**
  * The settings of this installation and everything that may change them. Changes run one at a
- * time: read, change, check with the detector, save, then apply to the running detector.
+ * time: read, change, check with the detector and save. The running detector then takes them over.
  */
 export class ConfigurationStore {
 	private readonly enqueue = serialQueue();
@@ -164,7 +164,7 @@ export class ConfigurationStore {
 		if (monitors(config)) await this.runtime?.validate(config);
 		await this.files.setAside(dated(reason));
 		await this.save(config);
-		await this.apply(config);
+		void this.apply(config);
 	}
 
 	read(): Promise<Config> {
@@ -178,9 +178,13 @@ export class ConfigurationStore {
 		const applies = restart || !isDeepStrictEqual(forDetector(previous), forDetector(config));
 		if (applies && monitors(config)) await this.runtime?.validate(config);
 		if (!isDeepStrictEqual(previous, config)) await this.save(config);
-		if (applies) await this.apply(config);
+		if (applies) void this.apply(config);
 	}
 
+	/**
+	 * Nobody waits for this: the detector first ends what it is doing, which can be a preparation of
+	 * half an hour, and meanwhile every page has to read the settings.
+	 */
 	private async apply(config: Config): Promise<void> {
 		const { runtime } = this;
 		if (!runtime) return;
@@ -333,10 +337,6 @@ export class ConfigurationStore {
 		}, exit === 'auto');
 	}
 
-	/**
-	 * The readers of a kind read these cameras, of those the individuals are followed on, and no
-	 * other; none turns reading off.
-	 */
 	saveReaderCameras({ kind, cameras }: v.InferOutput<typeof readerCamerasInput>): Promise<void> {
 		return this.update((config) => {
 			for (const id of cameras) savedCamera(config, id);
@@ -353,10 +353,8 @@ export class ConfigurationStore {
 	}
 
 	/**
-	 * Follow the kind of individual that `preset` is for as it sets that. `watched` are the cameras
-	 * its detector follows them on; without them it stays on the ones it has. Without `autoUpdate`
-	 * a kind that follows the preset already keeps the settings it has, now and when the preset
-	 * gets newer ones.
+	 * Without `autoUpdate` a kind that follows the preset already keeps the settings it has, now
+	 * and when the preset gets newer ones.
 	 */
 	saveIdentity(
 		preset: IdentityPreset,

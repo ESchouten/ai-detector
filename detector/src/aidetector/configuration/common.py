@@ -2,7 +2,7 @@
 hardware."""
 
 from pathlib import Path
-from typing import Annotated, Literal
+from typing import Annotated, Any, Literal
 from urllib.parse import urlsplit
 
 from pydantic import (
@@ -10,12 +10,12 @@ from pydantic import (
     AnyHttpUrl,
     AnyUrl,
     BaseModel,
+    BeforeValidator,
     ConfigDict,
     Field,
     TypeAdapter,
     UrlConstraints,
     ValidationError,
-    field_validator,
 )
 from pydantic.config import JsonDict
 
@@ -112,20 +112,19 @@ def source_kind(source: str) -> SourceKind:
     return kind
 
 
-def http_url(value: str, problem: str) -> str:
-    try:
-        _HTTP_URL.validate_python(value, strict=True)
-    except ValidationError:
-        raise ValueError(problem) from None
-    return value
-
-
 def one_or_more(value: object) -> object:
     if value is None:
         return []
     if isinstance(value, (str, dict)):
         return [value]
     return value
+
+
+def or_one(model: Any) -> BeforeValidator:
+    """Reads one, or null for none, where a list of them belongs."""
+    return BeforeValidator(
+        one_or_more, json_schema_input_type=model | list[model] | None
+    )
 
 
 class ConfigModel(BaseModel):
@@ -168,18 +167,22 @@ def _checkpoint_file(value: str) -> str:
     return value
 
 
+def _http_url(value: str) -> str:
+    try:
+        _HTTP_URL.validate_python(value, strict=True)
+    except ValidationError:
+        raise ValueError("The URL is invalid; use HTTP(S) with a valid host") from None
+    return value
+
+
 OnnxFile = Annotated[NonEmptyString, AfterValidator(_onnx_file)]
 CheckpointFile = Annotated[NonEmptyString, AfterValidator(_checkpoint_file)]
+HttpUrl = Annotated[NonEmptyString, AfterValidator(_http_url)]
 
 
 class HttpConfig(ConfigModel):
-    url: NonEmptyString = Field(repr=False)
+    url: HttpUrl = Field(repr=False)
     method: HttpMethod = "GET"
     timeout: PositiveDuration = 30
     headers: dict[str, str] | None = Field(default=None, repr=False)
     body: str | None = Field(default=None, repr=False)
-
-    @field_validator("url")
-    @classmethod
-    def http_url(cls, value: str) -> str:
-        return http_url(value, "HTTP destination URL is invalid")

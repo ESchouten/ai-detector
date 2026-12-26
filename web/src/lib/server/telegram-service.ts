@@ -14,12 +14,8 @@ const inbox = new TelegramInbox(async (token, update, signal) => {
 });
 export const telegramPairings = new TelegramPairings(Date.now, inbox);
 
-let started = false;
-
 /** Runs with the web server, even when monitoring is paused or the browser is closed. */
 export function startTelegramReviews(): void {
-	if (started) return;
-	started = true;
 	const controller = new AbortController();
 	const retries = new Map<string, number>();
 	let timer: ReturnType<typeof setTimeout>;

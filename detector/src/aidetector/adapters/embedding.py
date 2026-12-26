@@ -184,12 +184,6 @@ class EmbeddingModel:
         metadata = self._session.get_modelmeta().custom_metadata_map
         self._mean = _triple(metadata, "mean", IMAGENET_MEAN)
         self._std = _triple(metadata, "std", IMAGENET_STD)
-        # Precomputed float32 lookup tables (RGB channel x 256 uint8 values) turn
-        # BGR uint8 -> normalised RGB float32 CHW into one allocation instead of six.
-        ramp = np.arange(256, dtype=np.float32) / np.float32(255.0)
-        self._lut = ((ramp[None, :] - self._mean[:, None]) / self._std[:, None]).astype(
-            np.float32
-        )
         self._run_uint8 = getattr(self._session, "run_uint8", None)
         letterbox = metadata.get("letterbox")
         self._letterbox = None if letterbox is None else int(letterbox)
@@ -215,10 +209,6 @@ class EmbeddingModel:
             # Find a model that breaks its contract now, not at the first event.
             self.infer([np.full((*self._size[::-1], 3), 114, np.uint8)])
 
-    def close(self) -> None:
-        if (close := getattr(self._session, "close", None)) is not None:
-            close()
-
     def _resized(self, image: Pixels) -> Pixels:
         height, width = image.shape[:2]
         size = self._size
@@ -239,15 +229,14 @@ class EmbeddingModel:
         return resized
 
     def _pixels(self, image: Pixels) -> NDArray[np.float32]:
-        resized = self._resized(image)
-        h, w = resized.shape[:2]
-        out = np.empty((3, h, w), dtype=np.float32)
-        lut = self._lut
-        # BGR -> RGB while normalising through the 256-entry LUT.
-        np.take(lut[0], resized[:, :, 2], out=out[0])
-        np.take(lut[1], resized[:, :, 1], out=out[1])
-        np.take(lut[2], resized[:, :, 0], out=out[2])
-        return out
+        rgb = cv2.cvtColor(self._resized(image), cv2.COLOR_BGR2RGB)
+        normalised = (rgb.astype(np.float32) / 255 - self._mean) / self._std
+        return normalised.transpose(2, 0, 1)
+
+    def _run(self, pixels: NDArray[Any]) -> Any:
+        if self._run_uint8 is not None:
+            return self._run_uint8(self._outputs, pixels, self._mean, self._std)
+        return self._session.run(self._outputs, {self._input: pixels})
 
     def infer(
         self, images: Sequence[Pixels]
@@ -255,34 +244,17 @@ class EmbeddingModel:
         """L2-normalised embeddings of BGR pictures, one row each, and the
         probability of each of the model's names, for a model that has them.
         Raises a RuntimeError when the model fails."""
-        if self._run_uint8 is not None:
-            batch = np.stack([self._resized(image) for image in images])
-            size = self._batch or len(batch)
-            try:
-                runs = [
-                    self._run_uint8(
-                        self._outputs,
-                        batch[start : start + size],
-                        self._mean,
-                        self._std,
-                    )
-                    for start in range(0, len(batch), size)
-                ]
-            except Exception as error:
-                raise RuntimeError(f"Model {self.key} failed: {error}") from error
-        else:
-            pixels = np.stack([self._pixels(image) for image in images])
-            size = self._batch or len(pixels)
-            try:
-                runs = [
-                    self._session.run(
-                        self._outputs, {self._input: pixels[start : start + size]}
-                    )
-                    for start in range(0, len(pixels), size)
-                ]
-            except Exception as error:
-                # ONNX Runtime's own errors share no narrower base.
-                raise RuntimeError(f"Model {self.key} failed: {error}") from error
+        shown = self._pixels if self._run_uint8 is None else self._resized
+        pixels = np.stack([shown(image) for image in images])
+        size = self._batch or len(pixels)
+        try:
+            runs = [
+                self._run(pixels[start : start + size])
+                for start in range(0, len(pixels), size)
+            ]
+        except Exception as error:
+            # ONNX Runtime's own errors share no narrower base.
+            raise RuntimeError(f"Model {self.key} failed: {error}") from error
         vectors = np.concatenate([run[0] for run in runs]).astype(np.float32)
         if vectors.ndim == 3:
             vectors = vectors[:, 0]

@@ -30,26 +30,26 @@ export class DetectorPreparation {
 		this.log = log;
 		this.report = report;
 	}
-	async validate(config: Config, signal?: AbortSignal): Promise<void> {
-		const file = path.join(this.options.dataDirectory, `check-${randomUUID()}.json`);
-		try {
-			await writeJson(file, config);
-			await this.runCheck(
-				this.options.executable,
-				['--config', file, '--check-config'],
-				30000,
-				signal
-			);
-		} finally {
-			await rm(file, { force: true });
-		}
+	validate(config: Config, signal?: AbortSignal): Promise<void> {
+		return this.checkFile('check', config, ['--check-config', '--config'], 30000, signal);
 	}
 
-	async testConnection(connection: AiConnection, signal?: AbortSignal): Promise<void> {
-		const file = path.join(this.options.dataDirectory, `vlm-check-${randomUUID()}.json`);
+	testConnection(connection: AiConnection, signal?: AbortSignal): Promise<void> {
+		return this.checkFile('vlm-check', connection, ['--test-vlm'], 45000, signal);
+	}
+
+	/** Runs the detector with these arguments and a temporary file that holds `value`. */
+	private async checkFile(
+		name: string,
+		value: unknown,
+		args: string[],
+		timeout: number,
+		signal?: AbortSignal
+	): Promise<void> {
+		const file = path.join(this.options.dataDirectory, `${name}-${randomUUID()}.json`);
 		try {
-			await writeJson(file, connection);
-			await this.runCheck(this.options.executable, ['--test-vlm', file], 45000, signal);
+			await writeJson(file, value);
+			await this.runCheck(this.options.executable, [...args, file], timeout, signal);
 		} finally {
 			await rm(file, { force: true });
 		}

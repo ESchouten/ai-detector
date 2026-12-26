@@ -22,6 +22,7 @@
 		cancel: 'Cancel',
 		pause: 'Pause monitoring'
 	};
+	const icons = { start: Play, retry: RotateCw, cancel: X, pause: Pause };
 	const starts = $derived(action === 'start' || action === 'retry');
 
 	async function run() {
@@ -43,26 +44,14 @@
 </script>
 
 {#if action}
+	{const Icon = $derived(pending ? LoaderCircle : icons[action])}
 	<Button
 		{size}
 		variant={starts ? 'default' : 'outline'}
 		disabled={pending || monitor.stale}
 		onclick={run}
 	>
-		{#if pending}<LoaderCircle
-				data-icon="inline-start"
-				class="animate-spin"
-				aria-hidden="true"
-			/>{:else if action === 'start'}<Play
-				data-icon="inline-start"
-				aria-hidden="true"
-			/>{:else if action === 'retry'}<RotateCw
-				data-icon="inline-start"
-				aria-hidden="true"
-			/>{:else if action === 'cancel'}<X data-icon="inline-start" aria-hidden="true" />{:else}<Pause
-				data-icon="inline-start"
-				aria-hidden="true"
-			/>{/if}
+		<Icon data-icon="inline-start" class={pending ? 'animate-spin' : ''} aria-hidden="true" />
 		{labels[action]}
 	</Button>
 {/if}

@@ -17,13 +17,6 @@ class Healthcheck:
         self._stop.set()
 
     def run(self) -> None:
-        try:
-            self._ping_until_stopped()
-        except Exception:
-            logger.exception("Healthcheck worker failed")
-            raise
-
-    def _ping_until_stopped(self) -> None:
         logger.info("Starting healthchecks every %.1fs", self.config.interval)
         while not self._stop.is_set():
             try:

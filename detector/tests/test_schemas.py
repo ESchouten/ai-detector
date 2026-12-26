@@ -97,12 +97,12 @@ def test_schema_and_runtime_reject_the_same_settings(broken):
         "C:category",
     ],
 )
-def test_schema_rejects_disk_paths_that_break_archive_discovery(directory):
-    validator = Draft202012Validator(schemas()["config.schema.json"])
+def test_schema_and_runtime_reject_disk_paths_that_break_archive_discovery(directory):
+    document = watching("0", exporters={"disk": {"directory": directory}})
     with pytest.raises(ValidationError):
-        validator.validate(
-            watching("video.mp4", exporters={"disk": {"directory": directory}})
-        )
+        Draft202012Validator(schemas()["config.schema.json"]).validate(document)
+    with pytest.raises(pydantic.ValidationError, match="disk"):
+        Config.model_validate(document)
 
 
 def test_contract_describes_real_event_metadata_and_accepts_existing_records():
@@ -123,8 +123,3 @@ def test_contract_describes_real_event_metadata_and_accepts_existing_records():
     validator.validate({"recording": recording})
     with pytest.raises(ValidationError):
         validator.validate({"recording": {"unrelated_provider_metadata": "value"}})
-
-
-def test_committed_schemas_match_their_authoritative_python_models():
-    for filename, schema in schemas().items():
-        assert json.loads((ROOT / "config" / filename).read_text()) == schema

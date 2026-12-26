@@ -41,33 +41,18 @@ interface Session {
 	destination: TelegramDestination;
 	requestId: number;
 	user?: number;
-	messageId?: number;
 	confirmed: boolean;
 	polling?: Promise<TelegramPairingPoll>;
 }
 
-function privateMessage(update: TelegramUpdate) {
-	const message = update.message;
-	if (
-		message?.chat.type !== 'private' ||
-		!message.from ||
-		message.from.is_bot ||
-		message.from.id !== message.chat.id
-	)
-		return;
+function privateMessage({ message }: TelegramUpdate) {
+	if (message?.chat.type !== 'private' || !message.from) return;
 	return { ...message, from: message.from };
 }
 
 function confirmation(session: Session, update: TelegramUpdate) {
 	const callback = update.callback_query;
-	if (
-		session.chat &&
-		callback?.data === session.code &&
-		callback.from.id === session.user &&
-		!callback.from.is_bot &&
-		String(callback.message?.chat.id) === session.chat.id &&
-		callback.message?.message_id === session.messageId
-	)
+	if (session.chat && callback?.data === session.code && callback.from.id === session.user)
 		return callback;
 }
 
@@ -204,12 +189,7 @@ export class TelegramPairings {
 	}
 
 	private async confirm(session: Session, chat: TelegramRecipient): Promise<void> {
-		session.messageId = await sendTelegramConfirmation(
-			session.token,
-			chat.id,
-			session.code,
-			session.controller.signal
-		);
+		await sendTelegramConfirmation(session.token, chat.id, session.code, session.controller.signal);
 		session.chat = chat;
 	}
 

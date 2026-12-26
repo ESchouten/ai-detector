@@ -139,38 +139,35 @@
 		{/if}
 	</section>
 
-	{#if identityStorage.error}
-		<!-- Leave core disk space and cleanup controls usable if identity sizing fails. -->
-	{:else if !identityStorage.ready}
-		<p class="border-t pt-6 text-sm text-muted-foreground">Checking identity storage…</p>
-	{:else}
+	<!-- Leave core disk space and cleanup controls usable if identity sizing fails. -->
+	{#if identityStorage.current}
 		{const usage = $derived(identityStorage.current)}
-		{#if usage}
-			<section class="flex flex-col gap-2 border-t pt-6" aria-labelledby="storage-identities">
-				<h2 id="storage-identities" class="text-base font-semibold">Identities</h2>
-				<p class="flex flex-wrap gap-x-1.5 text-sm tabular-nums">
-					<span class="font-medium">{dataSize(usage.bytes)}</span>
+		<section class="flex flex-col gap-2 border-t pt-6" aria-labelledby="storage-identities">
+			<h2 id="storage-identities" class="text-base font-semibold">Identities</h2>
+			<p class="flex flex-wrap gap-x-1.5 text-sm tabular-nums">
+				<span class="font-medium">{dataSize(usage.bytes)}</span>
+				<span aria-hidden="true" class="text-muted-foreground">·</span>
+				<span class="text-muted-foreground">
+					{plural(usage.named, ['# named sighting', '# named sightings'])}
+				</span>
+				{#if usage.other}
 					<span aria-hidden="true" class="text-muted-foreground">·</span>
 					<span class="text-muted-foreground">
-						{plural(usage.named, ['# named sighting', '# named sightings'])}
+						{plural(usage.other, ['# unnamed', '# unnamed'])}
 					</span>
-					{#if usage.other}
-						<span aria-hidden="true" class="text-muted-foreground">·</span>
-						<span class="text-muted-foreground">
-							{plural(usage.other, ['# unnamed', '# unnamed'])}
-						</span>
-					{/if}
-				</p>
-				<p class="text-sm text-muted-foreground">
-					Named sightings stay until you delete them on
-					<a
-						href={resolve('identities')}
-						class="font-medium text-foreground underline underline-offset-4"
-					>
-						Identities
-					</a>. Unnamed ones are kept only while live or used by a saved recording.
-				</p>
-			</section>
-		{/if}
+				{/if}
+			</p>
+			<p class="text-sm text-muted-foreground">
+				Named sightings stay until you delete them on
+				<a
+					href={resolve('identities')}
+					class="font-medium text-foreground underline underline-offset-4"
+				>
+					Identities
+				</a>. Unnamed ones are kept only while live or used by a saved recording.
+			</p>
+		</section>
+	{:else if !identityStorage.ready && !identityStorage.error}
+		<p class="border-t pt-6 text-sm text-muted-foreground">Checking identity storage…</p>
 	{/if}
 </section>

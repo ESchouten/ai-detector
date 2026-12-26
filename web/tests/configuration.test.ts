@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
 import { mkdir, readdir, readFile, rm, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import { test, type TestContext } from 'node:test';
@@ -16,6 +17,7 @@ import {
 	settingsStore
 } from './support/configuration.ts';
 import { temporaryDirectory } from './support/files.ts';
+import { waitFor } from './support/timers.ts';
 import { UserError, wordsOf } from '../src/lib/user-error.ts';
 
 const barn = { name: 'Barn', source: 'rtsp://camera.local/first' };
@@ -159,7 +161,7 @@ test('an error written for the person is told as it is, and a defect is not', ()
 	assert.equal(wordsOf(new Error('Unexpected implementation defect')), undefined);
 });
 
-test('changes run one at a time from reading to applying, and a refused one does not stop the next', async (t) => {
+test('changes run one at a time from reading to saving, and a refused one does not stop the next', async (t) => {
 	const gate = Promise.withResolvers<void>();
 	const validating = Promise.withResolvers<void>();
 	const applied: string[][] = [];
@@ -169,7 +171,7 @@ test('changes run one at a time from reading to applying, and a refused one does
 			await gate.promise;
 		},
 		async apply() {
-			const { detectors } = JSON.parse(await readFile(files.config, 'utf8'));
+			const { detectors } = JSON.parse(readFileSync(files.config, 'utf8'));
 			applied.push(Object.keys(detectors));
 		}
 	});
@@ -183,6 +185,17 @@ test('changes run one at a time from reading to applying, and a refused one does
 	await assert.rejects(refused, UserError);
 	assert.deepEqual(await Promise.all([first, second]), ['detector-1', 'detector-2']);
 	assert.deepEqual(applied, [['detector-1'], ['detector-1', 'detector-2']]);
+});
+
+test('settings are read and changed while the detector is still busy with earlier ones', async (t) => {
+	const busy = Promise.withResolvers<void>();
+	const runtime = fakeRuntime({ apply: () => busy.promise });
+	const { store } = await fixture(t, saved, runtime);
+	await store.saveDetector({ detector: detectorOn(['yard'], { name: 'Second' }) });
+	await store.saveDetector({ detector: detectorOn(['yard'], { name: 'Third' }) });
+	const { detectors } = await store.read();
+	assert.deepEqual(Object.keys(detectors), ['detector-1', 'detector-2', 'detector-3']);
+	busy.resolve();
 });
 
 test('the detector checks settings before they are written', async (t) => {
@@ -229,7 +242,7 @@ test('a detector that cannot be stopped shows so, and the empty setup is saved',
 	try {
 		await store.deleteDetector('detector-1');
 		assert.deepEqual((await store.read()).detectors, {});
-		assert.equal(runtime.status().phase, 'failed');
+		await waitFor(() => runtime.status().phase === 'failed');
 		assert.equal(runtime.status().readiness, 'failed');
 		assert.match(runtime.status().message, /EISDIR|directory/);
 	} finally {

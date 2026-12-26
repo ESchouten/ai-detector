@@ -83,8 +83,6 @@ def export_checkpoint(
     folder: str,
     task: str,
     arguments: dict[str, Any],
-    verify_onnx: bool = False,
-    half: bool = False,
 ) -> None:
     """Runs in a helper process so PyTorch, coremltools and ONNX exporter
     allocations are reclaimed completely when conversion ends."""
@@ -95,10 +93,10 @@ def export_checkpoint(
     shutil.copyfile(source, copy)
     try:
         exported = Path(YOLO(ultralytics_path(copy), task=task).export(**arguments))
-        if verify_onnx:
+        if arguments["format"] == "onnx":
             import onnx
 
-            if half:
+            if arguments["quantize"]:
                 from onnxruntime.transformers.onnx_model import OnnxModel
 
                 # The conversion to FP16 on a processor appends input casts after
@@ -158,8 +156,6 @@ def to_onnx(
         "model.onnx",
         models,
         report_status,
-        verify_onnx=True,
-        half=half,
     )
 
 
@@ -205,9 +201,6 @@ def _convert(
     name: str,
     models: PreparedModels,
     report_status: ReportStatus,
-    *,
-    verify_onnx: bool = False,
-    half: bool = False,
 ) -> Path:
     source = Path(checkpoint.model)
 
@@ -220,8 +213,6 @@ def _convert(
             str(folder),
             checkpoint.task,
             arguments,
-            verify_onnx,
-            half,
             timeout=CONVERSION_TIMEOUT,
             stop=models.stop,
         )

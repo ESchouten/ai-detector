@@ -138,12 +138,7 @@
 							])}
 				</p>
 				<Dialog.Footer>
-					<Button
-						href={resolve(`detections/export?${search}`)}
-						download
-						data-sveltekit-reload
-						disabled={!total}
-					>
+					<Button href={resolve(`detections/export?${search}`)} download disabled={!total}>
 						<Download data-icon="inline-start" aria-hidden="true" />Download ZIP
 					</Button>
 				</Dialog.Footer>

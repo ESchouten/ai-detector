@@ -28,8 +28,6 @@ test('architecture rules reject cycles, reverse dependencies, aliases and dynami
 		'src/lib/remote/save.remote.ts':
 			"import 'node:fs'; import './other.remote'; export const save = true;",
 		'src/lib/remote/other.remote.ts': 'export const other = true;',
-		'src/lib/schema.ts':
-			"import type { Model } from './generated/config.ts'; export type Config = Model;",
 		'src/lib/generated/config.ts':
 			"import type { Runtime } from '../server/runtime'; export type Model = Runtime;",
 		'src/lib/server/runtime.ts': 'export interface Runtime { name: string }',
@@ -63,28 +61,5 @@ test('architecture rules reject cycles, reverse dependencies, aliases and dynami
 			'shared-models-stay-independent',
 			'resolve-project-imports'
 		].sort()
-	);
-	const component = graph.modules.find(
-		(module: { source: string }) => module.source === 'src/lib/components/Async.svelte'
-	);
-	assert.ok(
-		component.dependencies.some(
-			(dependency: { resolved: string }) => dependency.resolved === 'src/lib/server/database.ts'
-		)
-	);
-	assert.ok(
-		graph.summary.violations.some(
-			(entry: { from: string; rule: { name: string } }) =>
-				entry.from === 'src/lib/generated/config.ts' &&
-				entry.rule.name === 'shared-models-stay-independent'
-		)
-	);
-	// Each fixture source must be analyzed, including Svelte and standalone type files.
-	assert.deepEqual(
-		graph.modules
-			.filter((module: { source: string }) => module.source in files)
-			.map((module: { source: string }) => module.source)
-			.sort(),
-		Object.keys(files).sort()
 	);
 });

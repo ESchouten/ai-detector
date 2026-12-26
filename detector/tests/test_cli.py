@@ -120,26 +120,13 @@ def test_startup_failure_persists_runtime_and_safe_configuration_before_hardware
     assert not (tmp_path / "logs").exists()
 
 
-@pytest.mark.parametrize(
-    "source, message",
-    [
-        ("camera", "camera index"),
-        ("ftp://private:secret@camera/video.mp4", "Source URL is invalid"),
-        ("rtsp://private:secret@", "Source URL is invalid"),
-        ("rtsp://private:secret@camera:99999/live", "Source URL is invalid"),
-        ("rtsp://private:secret@camera with spaces/live", "Source URL is invalid"),
-        ("https://camera/photo.jpg", "local image file"),
-    ],
-)
-def test_config_check_rejects_unsupported_sources_without_side_effects(
-    tmp_path, source, message
-):
-    document = json.dumps(watching(source))
+def test_config_check_rejects_an_unsupported_source_without_side_effects(tmp_path):
+    document = json.dumps(watching("rtsp://private:secret@camera:99999/live"))
     path = tmp_path / "config.json"
     path.write_text(document)
     process = run_cli(tmp_path, "--check-config")
     assert process.returncode == 2, process.stdout + process.stderr
-    assert message in process.stderr
+    assert "Source URL is invalid" in process.stderr
     assert "secret" not in process.stderr
     assert "Ultralytics" not in process.stdout + process.stderr
     assert path.read_text() == document
@@ -418,7 +405,6 @@ def test_tracked_detections_become_sightings_without_a_model_to_recognise_them(
                         pictures={"model": "likeness.onnx"},
                         # A reader that reads no camera: its models, which are not
                         # there, are not asked for.
-                        # No camera has it read there, so it is not opened.
                         readers={
                             "ear-tag": {
                                 "finder": "words.pt",

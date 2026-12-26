@@ -50,7 +50,7 @@ Paths are relative to `src/` for code and `tests/` for tests.
 | Outside systems that know individuals               | `lib/server/providers/`, from `provider.ts`                                                                  | `providers.test.ts`                                                                 |
 | A kind of individual: its words and presets         | `config/kind/`, `lib/kinds.ts`, `lib/server/kinds.ts`                                                        | `kinds.test.ts`                                                                     |
 | Exports, backups and diagnostics                    | `lib/server/recording-export.ts`, `settings-backup.ts`, `diagnostics.ts`, `zip-download.ts`                  | `exports.test.ts`, `settings.test.ts`, `diagnostics.test.ts`                        |
-| Camera discovery, connection and test recording     | `lib/server/cameras/`, `lib/cameras.ts`, `lib/camera-batch.ts`                                               | `cameras.test.ts`                                                                   |
+| Camera discovery, connection and test picture       | `lib/server/cameras/`, `lib/cameras.ts`, `lib/camera-batch.ts`                                               | `cameras.test.ts`                                                                   |
 | Following a camera to a new network address         | `lib/server/cameras/relocation.ts`, `identity.ts`                                                            | `camera-relocation.test.ts`                                                         |
 | Camera pictures and what is found on them           | `lib/live-stream.ts`, `lib/live-boxes.ts`, `lib/server/live-view.ts`, `preview-pool.ts`, `stream-preview.ts` | `live-view.test.ts`, `live-stream.test.ts`, `live-boxes.test.ts`, `preview.test.ts` |
 | Detector editor and its draft                       | `lib/detector-editor.ts`, `lib/detector-draft.ts`, `lib/components/detector-editor.svelte`                   | `detector-editor.test.ts`, `detector-draft.test.ts`                                 |
@@ -87,7 +87,7 @@ Services take their dependencies as constructor arguments and are tested with No
 
 **Logs.** `logs.ts` keeps the start and the latest part of a transcript, redacted, and writes it at most once a second: the current monitoring attempt's, and through `web-log.ts` the server's warnings and errors. The diagnostics download does not load the settings store, so it works with broken settings.
 
-**Cameras.** Discovery uses the ONVIF SDK; FFmpeg records and decodes a short clip as the real check. Checks are temporary, bounded and addressed by opaque IDs; credentials never appear in a URL. A camera request only adds a view-only camera or changes an existing one, keeping its ID, detectors and alerts. Detectors are created only in the detector editor.
+**Cameras.** Discovery uses the ONVIF SDK; taking a picture with FFmpeg is the real check. Checks are temporary, bounded and addressed by opaque IDs; credentials never appear in a URL. A camera request only adds a view-only camera or changes an existing one, keeping its ID, detectors and alerts. Detectors are created only in the detector editor.
 
 **Pictures.** `PreviewPool` runs one FFmpeg capture per source for all viewers and keeps only each viewer's newest picture, so a slow browser cannot hold up capture. A capture stays for twenty seconds after its last viewer left, because a new one has to wait for the camera's next keyframe. While the detector reads a camera, its pictures come [from there](../detector/ARCHITECTURE.md#live-pictures) instead, with what was found on them: `LiveView` tells the detector what someone looks at and passes on what it gives, and keeps nothing itself. All live pictures and boxes of a page travel over one connection (`/cameras/live`, in records that `live-stream.ts` writes and reads): without HTTPS a browser allows about six connections to an address, and one per camera would leave none for the rest of the page.
 
@@ -145,7 +145,7 @@ Validation comes first: the shared schema checks every save, and the detector ch
 
 A settings file that cannot be read is reported by name. The `(admin)` layout's server load reads the settings before any page renders, so every page shows the same error page: the reason, **Recover settings** and the diagnostics download. A page that only failed while rendering would show nothing useful.
 
-Once the file is saved the save has succeeded. If applying it to the running detector then fails, the failure appears in the monitoring status and the request is not rejected, so a client never retries an already created camera. A change that the detector does not use, such as a name (`forDetector` in `store.ts`), skips its check and does not restart it.
+Once the file is saved the save has succeeded, and nobody waits until the detector has taken it over: that can take as long as its preparation, and every page reads the settings. If applying it to the running detector then fails, the failure appears in the monitoring status and the request is not rejected, so a client never retries an already created camera. A change that the detector does not use, such as a name (`forDetector` in `store.ts`), skips its check and does not restart it.
 
 ## Development
 

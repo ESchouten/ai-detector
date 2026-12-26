@@ -1,7 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { mkdtemp, readFile, readdir, rm } from 'node:fs/promises';
-import { tmpdir } from 'node:os';
+import { readFile, readdir } from 'node:fs/promises';
 import path from 'node:path';
 import { settings } from './support/configuration.ts';
 import { executable, managedDetector, monitoringRecords, watchedBarn } from './support/detector.ts';
@@ -113,14 +112,7 @@ test(
 );
 
 test('closing and reopening the application resumes enabled detection', posixOnly, async (t) => {
-	const directory = await mkdtemp(path.join(tmpdir(), 'detector-resume-'));
-	const first = new ManagedDetector({ executable, dataDirectory: directory });
-	const second = new ManagedDetector({ executable, dataDirectory: directory });
-	t.after(async () => {
-		await first.stop();
-		await second.stop();
-		await rm(directory, { recursive: true, force: true });
-	});
+	const { detector: first, directory } = await managedDetector(t);
 	await writeJson(path.join(directory, 'config.json'), config);
 	await first.start();
 	await first.stop(false);
@@ -129,8 +121,13 @@ test('closing and reopening the application resumes enabled detection', posixOnl
 	await first.apply();
 	assert.equal(first.status().phase, 'stopped');
 	assert.equal(await readFile(path.join(directory, 'starts.txt'), 'utf8'), 'started\n');
-	await second.initialize();
-	await waitFor(() => second.status().phase === 'running');
+	const second = new ManagedDetector({ executable, dataDirectory: directory });
+	try {
+		await second.initialize();
+		await waitFor(() => second.status().phase === 'running');
+	} finally {
+		await second.stop();
+	}
 });
 
 test(
@@ -215,19 +212,13 @@ test(
 	'cancelled validation reaps its child and removes the temporary configuration',
 	posixOnly,
 	async (t) => {
-		const directory = await mkdtemp(path.join(tmpdir(), 'detector-validation-'));
-		const detector = new ManagedDetector({ executable, dataDirectory: directory });
 		const abort = new AbortController();
+		t.after(() => abort.abort());
+		const { detector, directory } = await managedDetector(t);
 		await writeJson(path.join(directory, 'fixture-options.json'), { holdCheck: true });
 		const validation = detector.validate(config, abort.signal);
 		// Observe rejection immediately so cancellation never creates an unhandled promise.
 		const cancelled = assert.rejects(validation, { name: 'AbortError' });
-		t.after(async () => {
-			abort.abort();
-			await cancelled;
-			await detector.stop();
-			await rm(directory, { recursive: true, force: true });
-		});
 		await waitFor(async () => (await detector.log.read()).includes('Checking configuration'));
 		const pid = Number(await readFile(path.join(directory, 'check-pid.txt'), 'utf8'));
 		abort.abort();

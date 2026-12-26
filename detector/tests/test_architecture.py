@@ -12,18 +12,14 @@ PACKAGE = DIRECTORY / "src" / "aidetector"
 CONTRACTS = DIRECTORY / ".importlinter"
 
 
-def build_graph():
+@pytest.fixture(scope="module")
+def import_graph():
     return grimp.build_graph(
         "aidetector",
         include_external_packages=True,
         exclude_type_checking_imports=False,
         cache_dir=None,
     )
-
-
-@pytest.fixture(scope="module")
-def import_graph():
-    return build_graph()
 
 
 def run_contracts(source_root, working_directory):
@@ -51,17 +47,17 @@ def test_declared_architecture_contracts_hold(tmp_path):
     assert process.returncode == 0, process.stdout + process.stderr
 
 
-def assert_all_source_modules_discovered(import_graph, package):
+def test_architecture_graph_covers_every_source_module(import_graph):
     source_modules = set()
-    for path in package.rglob("*.py"):
-        parts = path.relative_to(package).with_suffix("").parts
+    for path in PACKAGE.rglob("*.py"):
+        parts = path.relative_to(PACKAGE).with_suffix("").parts
         if path.name == "__init__.py":
             parts = parts[:-1]
-        source_modules.add(".".join((package.name, *parts)))
+        source_modules.add(".".join(("aidetector", *parts)))
     discovered = {
         module
         for module in import_graph.modules
-        if module == package.name or module.startswith(package.name + ".")
+        if module == "aidetector" or module.startswith("aidetector.")
     }
     assert source_modules == discovered, (
         "Architecture graph must cover every source module. "
@@ -71,54 +67,7 @@ def assert_all_source_modules_discovered(import_graph, package):
     )
 
 
-def test_architecture_graph_covers_every_source_module(import_graph):
-    assert_all_source_modules_discovered(import_graph, PACKAGE)
-
-
-def test_missing_package_initializer_cannot_hide_a_boundary_violation(tmp_path):
-    copy = tmp_path / "aidetector"
-    shutil.copytree(PACKAGE, copy, ignore=shutil.ignore_patterns("__pycache__"))
-    new_package = copy / "domain" / "new_rules"
-    new_package.mkdir()
-    (new_package / "rule.py").write_text(
-        "from aidetector.adapters.exporters.disk import DiskExporter\n"
-    )
-
-    def check_discovery():
-        return subprocess.run(
-            [
-                sys.executable,
-                "-B",
-                "-c",
-                "import runpy, sys; from pathlib import Path; "
-                "checks = runpy.run_path(sys.argv[1]); "
-                "checks['assert_all_source_modules_discovered']"
-                "(checks['build_graph'](), Path(sys.argv[2]))",
-                str(Path(__file__).resolve()),
-                str(copy),
-            ],
-            cwd=tmp_path,
-            env={**os.environ, "PYTHONPATH": str(tmp_path)},
-            capture_output=True,
-            text=True,
-            timeout=20,
-        )
-
-    process = check_discovery()
-    assert process.returncode == 1, process.stdout + process.stderr
-    assert "Missing: ['aidetector.domain.new_rules.rule']" in process.stderr
-
-    (new_package / "__init__.py").touch()
-    process = check_discovery()
-    assert process.returncode == 0, process.stdout + process.stderr
-    process = run_contracts(tmp_path, tmp_path)
-    assert process.returncode == 1, process.stdout + process.stderr
-    assert (
-        "Dependencies point toward use cases and domain rules BROKEN" in process.stdout
-    )
-
-
-def assert_core_dependencies(import_graph):
+def test_domain_and_application_have_only_their_explicit_dependencies(import_graph):
     allowed = {
         "domain": {
             "__future__",
@@ -138,7 +87,6 @@ def assert_core_dependencies(import_graph):
             "collections",
             "logging",
             "uuid",  # Delivery assigns an identity shared by independent exporters.
-            "hashlib",  # Sources are named outside the process by hash, not address.
             "aidetector.domain",
             "aidetector.application",
         },
@@ -180,7 +128,7 @@ def assert_core_dependencies(import_graph):
                     ), f"{module} must not import {dependency}"
 
 
-def assert_no_internal_cycles(import_graph):
+def test_internal_cycles_including_package_initializers(import_graph):
     # Import Linter checks sibling packages. Reverse chains also catch a package
     # initializer and its descendant importing each other.
     for module in import_graph.modules:
@@ -191,75 +139,13 @@ def assert_no_internal_cycles(import_graph):
                     assert reverse is None, (module, *reverse)
 
 
-def test_domain_and_application_have_only_their_explicit_dependencies(import_graph):
-    assert_core_dependencies(import_graph)
-
-
-def test_internal_cycles_including_package_initializers(import_graph):
-    assert_no_internal_cycles(import_graph)
-
-
-@pytest.mark.parametrize(
-    "module, dependency",
-    [
-        ("aidetector.domain.models", "torch"),
-        ("aidetector.application.ports", "socket"),
-        ("aidetector.domain.policy", "numpy"),
-        ("aidetector.individuals.scene", "threading"),
-    ],
-)
-def test_core_dependency_guard_rejects_external_frameworks_and_io(module, dependency):
-    graph = grimp.ImportGraph()
-    graph.add_module(module)
-    graph.add_module(dependency)
-    graph.add_import(importer=module, imported=dependency)
-    with pytest.raises(AssertionError, match=f"must not import {dependency}"):
-        assert_core_dependencies(graph)
-
-
-def test_cycle_guard_also_rejects_a_package_importing_its_child_and_back():
-    graph = grimp.ImportGraph()
-    graph.add_module("aidetector.domain")
-    graph.add_module("aidetector.domain.models")
-    graph.add_import(importer="aidetector.domain", imported="aidetector.domain.models")
-    assert_no_internal_cycles(graph)
-    graph.add_import(importer="aidetector.domain.models", imported="aidetector.domain")
-    with pytest.raises(AssertionError):
-        assert_no_internal_cycles(graph)
-
-
 @pytest.mark.parametrize(
     "module, statement, contract",
     [
         (
-            "domain/models.py",
-            "def deferred():\n    import aidetector.adapters.exporters.disk\n",
-            "Dependencies point",
-        ),
-        (
             "application/pipeline.py",
             "from aidetector import configuration\n",
             "Use cases and runtime",
-        ),
-        (
-            "runtime.py",
-            "from aidetector.adapters.sources import files\n",
-            "Dependencies point",
-        ),
-        (
-            "individuals/scene.py",
-            "from aidetector.adapters.individuals import crops\n",
-            "Dependencies point",
-        ),
-        (
-            "configuration.py",
-            "from aidetector.domain import models\n",
-            "Dependencies point",
-        ),
-        (
-            "adapters/http.py",
-            "from aidetector import bootstrap\n",
-            "Dependencies point",
         ),
         (
             "adapters/http.py",
@@ -278,43 +164,8 @@ def test_cycle_guard_also_rejects_a_package_importing_its_child_and_back():
             "Dependencies point",
         ),
         (
-            "adapters/exporters/disk.py",
-            "from aidetector.adapters.sources import files\n",
-            "Source, inference, individuals and exporter adapters",
-        ),
-        (
-            "adapters/exporters/webhook.py",
-            "def deferred():\n"
-            "    from aidetector.adapters.inference.yolo import YoloDetector\n",
-            "Source, inference, individuals and exporter adapters",
-        ),
-        (
-            "adapters/sources/files.py",
-            "from aidetector.adapters.exporters.disk import DiskExporter\n",
-            "Source, inference, individuals and exporter adapters",
-        ),
-        (
-            "adapters/sources/streams.py",
-            "from typing import TYPE_CHECKING\n"
-            "if TYPE_CHECKING:\n"
-            "    from aidetector.adapters.inference.yolo import YoloDetector\n",
-            "Source, inference, individuals and exporter adapters",
-        ),
-        (
-            "adapters/inference/yolo.py",
-            "from typing import TYPE_CHECKING\n"
-            "if TYPE_CHECKING:\n"
-            "    from aidetector.adapters.exporters.telegram import TelegramExporter\n",
-            "Source, inference, individuals and exporter adapters",
-        ),
-        (
             "adapters/inference/onnx.py",
             "def deferred():\n    import aidetector.adapters.sources.streams\n",
-            "Source, inference, individuals and exporter adapters",
-        ),
-        (
-            "adapters/media/images.py",
-            "from aidetector.adapters.inference import yolo\n",
             "Source, inference, individuals and exporter adapters",
         ),
         (

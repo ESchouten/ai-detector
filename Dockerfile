@@ -109,11 +109,8 @@ COPY --from=web --chown=nonroot:nonroot /app/web/node_modules /app/node_modules
 
 # The detector's many threads otherwise each keep memory of their own that they no longer use.
 ENV MALLOC_ARENA_MAX=2
-# Load only used CUDA kernels, cap PyTorch allocator fragmentation on 8 GB Jetsons,
-# and stop OpenMP threads from busy-spinning while cameras decode.
-ENV CUDA_MODULE_LOADING=LAZY
-ENV PYTORCH_CUDA_ALLOC_CONF=max_split_size_mb:64,garbage_collection_threshold:0.6
-ENV OMP_WAIT_POLICY=PASSIVE
+# Cap PyTorch allocator fragmentation on 8 GB Jetsons.
+ENV PYTORCH_CUDA_ALLOC_CONF=max_split_size_mb:64
 ENV NODE_ENV=production
 ENV HOST=0.0.0.0
 ENV PORT=3000
@@ -127,6 +124,7 @@ WORKDIR /data
 
 EXPOSE 3000
 
+# On an 8 GB Jetson the web application shares the memory with the models.
 CMD ["node", "--max-old-space-size=384", "/app/node-server.mjs"]
 
 # Built by the container check only: it runs the image without exporting its gigabytes first.

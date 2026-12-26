@@ -4,12 +4,12 @@
 	import { ArrowRight, Check, LoaderCircle, X } from '@lucide/svelte';
 	import { Button } from '#lib/components/ui/button/index.ts';
 	import { Input } from '#lib/components/ui/input/index.ts';
-	import * as Alert from '#lib/components/ui/alert/index.ts';
 	import * as Field from '#lib/components/ui/field/index.ts';
 	import * as NativeSelect from '#lib/components/ui/native-select/index.ts';
 	import Pill from './pill.svelte';
 	import CameraConnectionFields from './camera-connection-fields.svelte';
 	import CameraDiscovery from './camera-discovery.svelte';
+	import ErrorAlert from './error-alert.svelte';
 	import {
 		connectCameraBatch,
 		type BatchCamera,
@@ -168,9 +168,6 @@
 			if (!signal.aborted) connecting = false;
 		}
 	}
-	function refreshPicture(camera: BatchCamera, current: CheckedConnection) {
-		return recheck(camera, (signal) => checkConnection(current, signal, checks));
-	}
 	/** Another stream of the same camera, opened with the login that reached it. */
 	function showStream(camera: BatchCamera, login: CameraLogin, profileToken: string) {
 		return recheck(camera, async (signal) =>
@@ -259,12 +256,7 @@
 			>
 				<h2 id="camera-manual-title" class="text-base font-semibold">Enter a stream URL</h2>
 				<CameraConnectionFields manual bind:streamUri disabled={busy} />
-				{#if manualError}
-					<Alert.Root variant="destructive">
-						<Alert.Title>Camera needs attention</Alert.Title>
-						<Alert.Description>{manualError}</Alert.Description>
-					</Alert.Root>
-				{/if}
+				<ErrorAlert title="Camera needs attention" message={manualError} />
 				<div>
 					<Button
 						type="submit"
@@ -368,7 +360,8 @@
 									size="sm"
 									class="self-start"
 									disabled={busy}
-									onclick={() => refreshPicture(camera, connection)}
+									onclick={() =>
+										recheck(camera, (signal) => checkConnection(connection, signal, checks))}
 								>
 									Refresh picture
 								</Button>

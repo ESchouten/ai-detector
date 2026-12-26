@@ -1,48 +1,52 @@
 """Assemble the portable application and the payload used by native installers."""
 
 import argparse
-import base64
 import json
 import plistlib
 import shutil
 from dataclasses import dataclass
 from pathlib import Path
 
-from updates import numeric_version
+
+@dataclass(frozen=True)
+class PackageInputs:
+    detector: Path
+    web: Path
+    output: Path
+    platform: str
+    version: str = "0.0.0"
+    mac_launcher: Path | None = None
+    windows_launcher: Path | None = None
+    sparkle: Path | None = None
+    update_feed: str | None = None
+    sparkle_public_key: str | None = None
+    build_version: str | None = None
+    update_channel: str = "stable"
 
 
-def macos_bundle(
-    folder: Path,
-    launcher: Path,
-    version: str,
-    sparkle: Path | None = None,
-    update_feed: str | None = None,
-    sparkle_public_key: str | None = None,
-    build_version: str | None = None,
-    update_channel: str = "stable",
-) -> Path:
+def macos_bundle(inputs: PackageInputs, folder: Path) -> Path:
     contents = folder / "AI Detector.app" / "Contents"
     binary = contents / "MacOS"
     binary.mkdir(parents=True)
-    shutil.copy2(launcher, binary / "AI Detector")
+    shutil.copy2(inputs.mac_launcher, binary / "AI Detector")
     (binary / "AI Detector").chmod(0o755)
     resources = contents / "Resources"
     resources.mkdir()
     for asset in ("AI Detector.icns", "Lucide.LICENSE"):
         shutil.copy2(Path(__file__).parent / "macos" / asset, resources)
-    if sparkle:
+    if inputs.sparkle:
         shutil.copytree(
-            sparkle / "Sparkle.framework",
+            inputs.sparkle / "Sparkle.framework",
             contents / "Frameworks/Sparkle.framework",
             symlinks=True,
         )
-        shutil.copy2(sparkle / "LICENSE", resources / "Sparkle.LICENSE")
+        shutil.copy2(inputs.sparkle / "LICENSE", resources / "Sparkle.LICENSE")
     updates = {}
-    if update_feed:
+    if inputs.update_feed:
         updates = {
-            "SUFeedURL": update_feed.rstrip("/") + "/appcast.xml",
-            "AIUpdateChannel": update_channel,
-            "SUPublicEDKey": sparkle_public_key,
+            "SUFeedURL": inputs.update_feed.rstrip("/") + "/appcast.xml",
+            "AIUpdateChannel": inputs.update_channel,
+            "SUPublicEDKey": inputs.sparkle_public_key,
             "SUEnableAutomaticChecks": True,
             "SUAllowsAutomaticUpdates": False,
             "SUVerifyUpdateBeforeExtraction": True,
@@ -59,8 +63,8 @@ def macos_bundle(
                 "CFBundleExecutable": "AI Detector",
                 "CFBundleIconFile": "AI Detector.icns",
                 "CFBundlePackageType": "APPL",
-                "CFBundleShortVersionString": version,
-                "CFBundleVersion": build_version or version,
+                "CFBundleShortVersionString": inputs.version,
+                "CFBundleVersion": inputs.build_version or inputs.version,
                 "LSMinimumSystemVersion": "14.0",
                 "LSUIElement": True,
                 "NSHighResolutionCapable": True,
@@ -82,37 +86,11 @@ def copy_windows_launcher(launcher: Path, payload: Path) -> None:
     shutil.copy2(Path(__file__).parent / "macos" / "Lucide.LICENSE", payload)
 
 
-@dataclass(frozen=True)
-class PackageInputs:
-    detector: Path
-    web: Path
-    output: Path
-    platform: str
-    version: str = "0.0.0"
-    mac_launcher: Path | None = None
-    windows_launcher: Path | None = None
-    sparkle: Path | None = None
-    update_feed: str | None = None
-    sparkle_public_key: str | None = None
-    build_version: str | None = None
-    update_channel: str = "stable"
-
-
 def validate_inputs(inputs: PackageInputs) -> None:
     if inputs.platform == "macos-arm64":
         validate_macos_inputs(inputs)
     if inputs.platform == "windows-x64" and inputs.windows_launcher is None:
         raise ValueError("Windows packages require the compiled native launcher")
-    numeric_version(inputs.version)
-    if inputs.build_version:
-        numeric_version(inputs.build_version)
-    if inputs.update_feed and not inputs.update_feed.startswith("https://"):
-        raise ValueError("Release update feeds must use HTTPS")
-    if inputs.update_feed and (
-        not inputs.sparkle_public_key
-        or len(base64.b64decode(inputs.sparkle_public_key, validate=True)) != 32
-    ):
-        raise ValueError("Release updates require the public Ed25519 key")
 
 
 def validate_macos_inputs(inputs: PackageInputs) -> None:
@@ -125,16 +103,7 @@ def validate_macos_inputs(inputs: PackageInputs) -> None:
 
 
 def assemble_macos(inputs: PackageInputs, folder: Path) -> None:
-    payload = macos_bundle(
-        folder,
-        inputs.mac_launcher,
-        inputs.version,
-        inputs.sparkle,
-        inputs.update_feed,
-        inputs.sparkle_public_key,
-        inputs.build_version,
-        inputs.update_channel,
-    )
+    payload = macos_bundle(inputs, folder)
     shutil.copytree(
         inputs.detector, payload.parent / "Helpers/Detector.app", symlinks=True
     )

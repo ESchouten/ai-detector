@@ -5,10 +5,8 @@ export const getRuntime = query(() => detectorStatus());
 
 export const startDetector = command(() => {
 	void detector.start();
-	return detector.status();
 });
 
 export const stopDetector = command(() => {
 	void detector.stop().catch((error) => detector.fail(error));
-	return detectorStatus();
 });

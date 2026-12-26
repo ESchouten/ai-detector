@@ -8,16 +8,8 @@ import { isMissingFile } from './json-file.ts';
 /** The pictures and clips a recording can hold, by extension. */
 export const MEDIA_TYPES: Record<string, string> = {
 	'.jpg': 'image/jpeg',
-	'.jpeg': 'image/jpeg',
-	'.png': 'image/png',
-	'.gif': 'image/gif',
-	'.webp': 'image/webp',
-	'.bmp': 'image/bmp',
-	'.mp4': 'video/mp4',
-	'.webm': 'video/webm',
-	'.mov': 'video/quicktime'
+	'.mp4': 'video/mp4'
 };
-const ARCHIVE_TYPES: Record<string, string> = { ...MEDIA_TYPES, '.json': 'application/json' };
 
 /** Unsupported multipart ranges are served in full; an unsatisfiable range gets 416. */
 function byteRange(
@@ -91,7 +83,7 @@ export async function archiveMedia(
 	request: Request
 ): Promise<Response> {
 	const { category, stage, timestamp, resource } = location;
-	const contentType = ARCHIVE_TYPES[path.extname(resource).toLowerCase()];
+	const contentType = MEDIA_TYPES[path.extname(resource).toLowerCase()];
 	if (!STAGES.some((value) => value === stage) || !contentType)
 		return new Response(/* @wc-ignore */ 'Not found', { status: 404 });
 	try {

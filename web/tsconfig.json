@@ -2,7 +2,6 @@
 	"extends": "$app/tsconfig",
 	"compilerOptions": {
 		"types": ["$app/types", "node", "vite/client"],
-		"sourceMap": true,
 		"strict": true
 	},
 	"include": ["src", "vite.config.ts", "tests/**/*.ts"]

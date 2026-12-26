@@ -355,24 +355,6 @@ msgstr "Telegram’ım"
 msgid "This bot already has a connection in progress. Finish or cancel it before starting another."
 msgstr "Bu bot için zaten devam eden bir bağlantı var. Yenisini başlatmadan önce onu tamamlayın veya iptal edin."
 
-#: src/lib/server/stream-preview.ts
-msgid "Invalid live picture received."
-msgstr "Geçersiz canlı görüntü alındı."
-
-#: src/lib/server/stream-preview.ts
-msgid "Live stream ended."
-msgstr "Canlı yayın sona erdi."
-
-#: src/lib/server/stream-preview.ts
-#: src/lib/server/stream-preview.ts
-#: src/lib/server/stream-preview.ts
-msgid "Live stream unavailable."
-msgstr "Canlı yayın kullanılamıyor."
-
-#: src/lib/server/stream-preview.ts
-msgid "Live stream stopped receiving frames."
-msgstr "Canlı yayından artık görüntü gelmiyor."
-
 #: src/lib/server/telegram.ts
 #: src/lib/server/telegram.ts
 msgid "Telegram returned an unexpected reply. Please try again later."
@@ -389,10 +371,6 @@ msgstr "Bu bot token’ı geçerli değil. Güncel token’ı BotFather’dan ko
 #: src/lib/server/telegram.ts
 msgid "This bot is receiving messages in another application or has a webhook. Use a dedicated bot for AI Detector, or enter its chat ID manually."
 msgstr "Bu bot başka bir uygulamada mesaj alıyor veya bir webhook’u var. AI Detector için ayrı bir bot kullanın ya da sohbet kimliğini elle girin."
-
-#: src/lib/server/telegram.ts
-msgid "Telegram could not complete this request. Check your bot token and try again."
-msgstr "Telegram bu isteği tamamlayamadı. Bot token’ınızı kontrol edip tekrar deneyin."
 
 #: src/lib/server/telegram.ts
 msgid "This bot is connected to another application through a webhook. Its connection has not been changed. Use a dedicated bot for AI Detector, or enter its chat ID manually."
@@ -695,7 +673,6 @@ msgstr "Bağlanılamadı"
 #: src/lib/components/camera-add.svelte
 #: src/lib/components/camera-add.svelte
 #: src/lib/components/camera-picture.svelte
-#: src/lib/components/camera-settings.svelte
 #: src/lib/components/camera-settings.svelte
 #: src/lib/components/camera-settings.svelte
 #: src/lib/components/identity-provider.svelte
@@ -1141,13 +1118,11 @@ msgstr "Neyi algılamak istiyorsunuz?"
 msgid "Detector name"
 msgstr "Dedektör adı"
 
-#: src/lib/components/detector-editor.svelte
-#: src/routes/(admin)/identities/setup/+page.svelte
+#: src/lib/components/camera-selection.svelte
 msgid "Add a camera first"
 msgstr "Önce bir kamera ekleyin"
 
-#: src/lib/components/detector-editor.svelte
-#: src/routes/(admin)/identities/setup/+page.svelte
+#: src/lib/components/camera-selection.svelte
 msgid "A detector watches cameras you have connected. <0><0/>Add cameras</0>"
 msgstr "Bir dedektör, bağladığınız kameraları izler. <0><0/>Kamera ekle</0>"
 
@@ -1180,7 +1155,6 @@ msgstr "Bu işlem, bu dedektörü tüm kameralarında durdurur. Diğer dedektör
 msgid "Keep detector"
 msgstr "Dedektörü koru"
 
-#: src/lib/components/detector-editor.svelte
 #: src/lib/components/detector-editor.svelte
 msgid "Your detector changes stay here until you save the detector."
 msgstr "Dedektördeki değişiklikleriniz, dedektörü kaydedene kadar burada kalır."

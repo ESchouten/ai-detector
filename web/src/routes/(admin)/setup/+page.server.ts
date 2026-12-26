@@ -11,4 +11,5 @@ export const load: PageServerLoad = async ({ url }) => {
 	// Keep the step in the address: saving the first camera or detector must not change the page
 	// under someone who is still adding more.
 	if (requested !== step) redirect(302, resolve(`setup?step=${step}`));
+	return { step };
 };

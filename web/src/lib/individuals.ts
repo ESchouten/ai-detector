@@ -142,7 +142,7 @@ export interface ProviderPlace {
 	cameras: Record<string, PlaceOnCamera>;
 }
 
-export interface PlaceOnCamera {
+interface PlaceOnCamera {
 	/** The point where an individual comes out of it; null while the detector looks for that. */
 	exit: PicturePoint | null;
 	/** Whether a person marked that point. */

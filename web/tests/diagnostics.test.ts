@@ -9,6 +9,12 @@ import { DetectionArchive } from '../src/lib/server/archive.ts';
 import { webLog } from '../src/lib/server/web-log.ts';
 import { temporaryDirectory } from './support/files.ts';
 
+/** The support bundle: what each file in it holds, by its name. */
+async function bundle(directory: string, runtime: object = {}) {
+	const files = await Array.fromAsync(diagnosticFiles(directory, runtime));
+	return new Map(files.map((file) => [file.name, 'content' in file ? file.content : '']));
+}
+
 test('support bundles include rotated logs while redacting saved credentials and excluding recordings', async (t) => {
 	const directory = await temporaryDirectory(t, 'detector-diagnostics-');
 	await writeJson(path.join(directory, 'config.json'), {
@@ -40,14 +46,12 @@ test('support bundles include rotated logs while redacting saved credentials and
 		'vision-secret telegram-secret Bearer header-secret rtsp://farmer:camera-secret@192.168.1.2/feed chat 1234567890 https://ping.example/health-secret https://ntfy.sh/alarm-secret https://hooks.example/hook-secret'
 	);
 	await writeFile(path.join(directory, 'logs', 'secret.json'), '{"private": true}');
-	const files = [];
-	for await (const file of diagnosticFiles(directory, {
+	const files = await bundle(directory, {
 		phase: 'running',
 		message: 'No answer from https://ping.example/health-secret for 1234567890'
-	}))
-		files.push(file);
-	assert.ok(files.some((file) => file.name === 'logs/detector.log.1'));
-	const text = JSON.stringify(files);
+	});
+	assert.ok(files.has('logs/detector.log.1'));
+	const text = JSON.stringify([...files]);
 	for (const secret of [
 		'vision-secret',
 		'telegram-secret',
@@ -68,14 +72,10 @@ test('support bundles include rotated logs while redacting saved credentials and
 
 test('the system details stay valid JSON when a camera is named by its own address', async (t) => {
 	const directory = await temporaryDirectory(t, 'detector-diagnostics-');
-	const files = [];
-	for await (const file of diagnosticFiles(directory, {
+	const files = await bundle(directory, {
 		cameras: [{ name: 'rtsp://farmer:camera-secret@192.168.1.2/stream_sub', state: 'online' }]
-	}))
-		files.push(file);
-	const system = files.find((file) => file.name === 'system.json');
-	assert.ok(system && 'content' in system);
-	assert.deepEqual(JSON.parse(system.content).runtime.cameras, [
+	});
+	assert.deepEqual(JSON.parse(files.get('system.json')!).runtime.cameras, [
 		{ name: 'rtsp://***:***@192.168.1.2/stream_sub', state: 'online' }
 	]);
 });
@@ -99,18 +99,14 @@ test('archive warnings and web failure details survive restart and reach the sup
 	await webLog.flush();
 	await webLog.initialize(directory, '1.2.3');
 	await webLog.flush();
-	const files = [];
-	for await (const file of diagnosticFiles(directory, {})) files.push(file);
-	const log = files.find((file) => file.name === 'logs/web.log');
-	assert.ok(log && 'content' in log);
-	assert.match(log.content, /Could not read recording activity\/approved/);
-	assert.match(log.content, /SyntaxError/);
-	assert.match(log.content, /Could not restore the saved settings[\s\S]*EACCES/);
-	assert.ok(!log.content.includes('private-validation-key'));
-	assert.match(log.content, /Web application 1\.2\.3 started/);
-	const system = files.find((file) => file.name === 'system.json');
-	assert.ok(system && 'content' in system);
-	assert.equal(JSON.parse(system.content).version, 'DEV');
+	const files = await bundle(directory);
+	const log = files.get('logs/web.log')!;
+	assert.match(log, /Could not read recording activity\/approved/);
+	assert.match(log, /SyntaxError/);
+	assert.match(log, /Could not restore the saved settings[\s\S]*EACCES/);
+	assert.ok(!log.includes('private-validation-key'));
+	assert.match(log, /Web application 1\.2\.3 started/);
+	assert.equal(JSON.parse(files.get('system.json')!).version, 'DEV');
 });
 
 test('support bundles include individual exit, place and Agrigate diagnostics while redacting URLs and excluding sightings', async (t) => {
@@ -162,32 +158,30 @@ test('support bundles include individual exit, place and Agrigate diagnostics wh
 	await writeJson(path.join(individuals, 'names.json'), { version: 1, names: { private: '73' } });
 	await writeFile(path.join(individuals, 'sightings', 'a'.repeat(32), 'crop-1.jpg'), 'jpeg-bytes');
 
-	const files = [];
-	for await (const file of diagnosticFiles(directory, {})) files.push(file);
-	const byName = new Map(files.map((file) => [file.name, 'content' in file ? file.content : '']));
-
-	assert.ok(byName.has('individuals/cow/exits.json'));
-	assert.ok(byName.has('individuals/cow/places.json'));
-	assert.ok(byName.has('individuals/cow/agrigate.jsonl'));
-	assert.ok(byName.has('individuals/cow/agrigate.jsonl.1'));
-	assert.ok(!byName.has('individuals/cow/floors.json'));
-	assert.ok(!byName.has('individuals/cow/names.json'));
-	assert.ok(!files.some((file) => file.name.includes('sightings') || file.name.includes('crop-1')));
+	const files = await bundle(directory);
+	assert.ok(files.has('individuals/cow/exits.json'));
+	assert.ok(files.has('individuals/cow/places.json'));
+	assert.ok(files.has('individuals/cow/agrigate.jsonl'));
+	assert.ok(files.has('individuals/cow/agrigate.jsonl.1'));
+	assert.ok(!files.has('individuals/cow/names.json'));
+	assert.ok(
+		![...files.keys()].some((name) => name.includes('sightings') || name.includes('crop-1'))
+	);
 
 	// Redacted exits.json and places.json remain valid JSON with stripped camera credentials.
-	const exits = JSON.parse(byName.get('individuals/cow/exits.json')!);
+	const exits = JSON.parse(files.get('individuals/cow/exits.json')!);
 	assert.deepEqual(Object.keys(exits.exits), ['rtsp://***:***@192.168.1.2/feed']);
-	const places = JSON.parse(byName.get('individuals/cow/places.json')!);
+	const places = JSON.parse(files.get('individuals/cow/places.json')!);
 	assert.deepEqual(Object.keys(places.places), ['rtsp://***:***@192.168.1.2/feed']);
 
 	// Redacted agrigate.jsonl remains valid JSONL with secrets stripped.
-	const agLine = JSON.parse(byName.get('individuals/cow/agrigate.jsonl')!.trim());
+	const agLine = JSON.parse(files.get('individuals/cow/agrigate.jsonl')!.trim());
 	assert.equal(agLine.kind, 'visitEnded');
 	assert.equal(agLine.place.kind, 'selectionGate');
-	const agRot = JSON.parse(byName.get('individuals/cow/agrigate.jsonl.1')!.trim());
+	const agRot = JSON.parse(files.get('individuals/cow/agrigate.jsonl.1')!.trim());
 	assert.equal(agRot.note, '***');
 
-	const bundleText = JSON.stringify(files);
+	const bundleText = JSON.stringify([...files]);
 	for (const secret of ['camera-secret', 'agrigate-token-secret', 'agrigate-pass', 'jpeg-bytes'])
 		assert.ok(!bundleText.includes(secret), secret);
 });
@@ -198,9 +192,8 @@ test('corrupt individual JSON files are reported without failing the diagnostics
 	await mkdir(individuals, { recursive: true });
 	await writeFile(path.join(individuals, 'exits.json'), '{broken');
 
-	const files = [];
-	for await (const file of diagnosticFiles(directory, {})) files.push(file);
-	const exits = files.find((file) => file.name === 'individuals/cow/exits.json');
-	assert.ok(exits && 'content' in exits);
-	assert.deepEqual(JSON.parse(exits.content), { unreadable: 'SyntaxError' });
+	const files = await bundle(directory);
+	assert.deepEqual(JSON.parse(files.get('individuals/cow/exits.json')!), {
+		unreadable: 'SyntaxError'
+	});
 });

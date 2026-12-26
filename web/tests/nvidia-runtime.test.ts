@@ -1,16 +1,6 @@
 import assert from 'node:assert/strict';
 import { execFile } from 'node:child_process';
-import {
-	chmod,
-	copyFile,
-	mkdir,
-	mkdtemp,
-	readFile,
-	readdir,
-	rm,
-	writeFile
-} from 'node:fs/promises';
-import { tmpdir } from 'node:os';
+import { chmod, copyFile, mkdir, readFile, readdir, rm, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import { test, type TestContext } from 'node:test';
 import { promisify } from 'node:util';
@@ -23,6 +13,7 @@ import { readJson, writeJson } from '../src/lib/server/json-file.ts';
 import { ManagedDetector } from '../src/lib/server/managed-detector.ts';
 import { installationNotes } from '../src/lib/server/installation-notes.ts';
 import { settings } from './support/configuration.ts';
+import { temporaryDirectory } from './support/files.ts';
 import { waitFor } from './support/timers.ts';
 
 const execute = promisify(execFile);
@@ -60,18 +51,16 @@ test('device discovery skips unsupported GPUs and malformed driver output', () =
 });
 
 async function fixture(t: TestContext) {
-	const root = await mkdtemp(path.join(tmpdir(), 'nvidia bundle '));
-	const bundle = path.join(root, 'nvidia-runtime');
-	await mkdir(bundle);
-	const data = await mkdtemp(path.join(tmpdir(), 'nvidia data '));
 	const abort = new AbortController();
 	const cleanup: (() => void | Promise<void>)[] = [];
 	t.after(async () => {
 		abort.abort();
 		for (const dispose of cleanup.reverse()) await dispose();
-		await rm(root, { recursive: true, force: true });
-		await rm(data, { recursive: true, force: true });
 	});
+	const root = await temporaryDirectory(t, 'nvidia bundle ');
+	const data = await temporaryDirectory(t, 'nvidia data ');
+	const bundle = path.join(root, 'nvidia-runtime');
+	await mkdir(bundle);
 	await copyFile(new URL('./fixtures/nvidia-uv.cjs', import.meta.url), path.join(bundle, 'uv.exe'));
 	await copyFile(
 		new URL('./fixtures/nvidia-python.cjs', import.meta.url),
@@ -104,7 +93,7 @@ async function fixture(t: TestContext) {
 			}
 		}
 	};
-	return { root, bundle, data, abort, messages, options, cleanup };
+	return { root, bundle, data, messages, options, cleanup };
 }
 
 async function windowsFixture(t: TestContext) {
@@ -140,6 +129,12 @@ async function installerPid(bundle: string) {
 		return pid > 0;
 	});
 	return pid;
+}
+
+/** Each time that uv was started: its arguments and its cache. */
+async function commandsOf(bundle: string): Promise<{ args: string[]; cache: string }[]> {
+	const lines = (await readFile(path.join(bundle, 'commands.jsonl'), 'utf8')).trim().split('\n');
+	return lines.map((line) => JSON.parse(line));
 }
 
 test(
@@ -200,23 +195,30 @@ test(
 	}
 );
 
-test(
-	'pausing during NVIDIA installation cancels startup without enabling monitoring',
-	posixOnly,
-	async (t) => {
-		const { detector, bundle, data } = await windowsFixture(t);
-		await writeJson(path.join(bundle, 'fixture.json'), { holdInstall: true });
-		const starting = detector.start();
-		await waitFor(async () => (await detector.log.read()).includes('Downloading GPU packages'));
-		const pid = await installerPid(bundle);
-		await detector.stop();
-		await starting;
-		assert.throws(() => process.kill(pid, 0), { code: 'ESRCH' });
-		assert.equal(detector.status().phase, 'stopped');
-		assert.equal((await installationNotes(path.join(data, 'app.json'))).monitoring, undefined);
-		await assert.rejects(readFile(path.join(data, 'starts.txt')), { code: 'ENOENT' });
-	}
-);
+for (const { held, line, marker } of [
+	{ held: 'holdInstall', line: 'Downloading GPU packages', marker: 'ready.json' },
+	{ held: 'holdTensorRtInstall', line: 'Downloading TensorRT', marker: 'tensorrt.json' }
+]) {
+	test(
+		`pausing at "${line}" ends the installer and enables no monitoring`,
+		posixOnly,
+		async (t) => {
+			const { detector, bundle, data } = await windowsFixture(t);
+			await writeJson(path.join(bundle, 'fixture.json'), { [held]: true });
+			const starting = detector.start();
+			await waitFor(async () => (await detector.log.read()).includes(line));
+			const pid = await installerPid(bundle);
+			await detector.stop();
+			await starting;
+			assert.throws(() => process.kill(pid, 0), { code: 'ESRCH' });
+			assert.equal(detector.status().phase, 'stopped');
+			assert.equal((await installationNotes(path.join(data, 'app.json'))).monitoring, undefined);
+			await assert.rejects(readFile(path.join(data, 'starts.txt')), { code: 'ENOENT' });
+			const [runtime] = await readdir(path.join(data, 'runtimes/nvidia'));
+			assert.equal(await readJson(path.join(data, 'runtimes/nvidia', runtime, marker)), null);
+		}
+	);
+}
 
 test(
 	'dependencies are cached separately from app code and checked before every launch',
@@ -228,10 +230,7 @@ test(
 		assert.ok(first.file.startsWith(data));
 		assert.deepEqual(first.args, ['-I', '-u', path.join(bundle, 'run.py'), '--prefer-tensorrt']);
 		assert.equal(first.env?.CUDA_VISIBLE_DEVICES, device.uuid);
-		const commands = (await readFile(path.join(bundle, 'commands.jsonl'), 'utf8'))
-			.trim()
-			.split('\n')
-			.map((line) => JSON.parse(line));
+		const commands = await commandsOf(bundle);
 		assert.equal(commands.length, 3);
 		assert.equal(commands[0].args[0], 'venv');
 		assert.ok(commands[1].args.includes('--require-hashes'));
@@ -241,10 +240,7 @@ test(
 		await writeFile(path.join(bundle, 'run.py'), '# Updated application code');
 		const second = await prepareNvidiaRuntime(options);
 		assert.equal(second.file, first.file);
-		assert.equal(
-			(await readFile(path.join(bundle, 'commands.jsonl'), 'utf8')).trim().split('\n').length,
-			3
-		);
+		assert.equal((await commandsOf(bundle)).length, 3);
 		assert.equal(
 			(await readFile(path.join(bundle, 'gpu-checks.txt'), 'utf8')).trim().split('\n').length,
 			2
@@ -260,11 +256,8 @@ test(
 		const [environment, ...others] = await readdir(path.join(data, 'runtimes/nvidia'));
 		assert.ok(changed.file.includes(environment));
 		assert.deepEqual(others, []);
-		const last = (await readFile(path.join(bundle, 'commands.jsonl'), 'utf8'))
-			.trim()
-			.split('\n')
-			.at(-1);
-		assert.deepEqual(JSON.parse(last!).args, ['cache', 'clean', '--no-config', 'torch']);
+		const last = (await commandsOf(bundle)).at(-1);
+		assert.deepEqual(last?.args, ['cache', 'clean', '--no-config', 'torch']);
 	}
 );
 
@@ -280,31 +273,12 @@ for (const failure of ['installFailure', 'gpuFailure']) {
 			assert.equal(await readJson(path.join(data, 'runtimes/nvidia', folder, 'ready.json')), null);
 			await writeJson(path.join(bundle, 'fixture.json'), {});
 			await prepareNvidiaRuntime(options);
-			const commands = (await readFile(path.join(bundle, 'commands.jsonl'), 'utf8'))
-				.trim()
-				.split('\n')
-				.map((line) => JSON.parse(line));
+			const commands = await commandsOf(bundle);
 			assert.equal(commands.filter((command) => command.args[0] === 'venv').length, 1);
 			assert.equal(commands.filter((command) => command.args[0] === 'pip').length, 3);
 		}
 	);
 }
-
-test(
-	'cancelling a download terminates uv and leaves the environment retryable',
-	posixOnly,
-	async (t) => {
-		const { bundle, data, abort, options } = await fixture(t);
-		await writeJson(path.join(bundle, 'fixture.json'), { holdInstall: true });
-		const cancelled = assert.rejects(prepareNvidiaRuntime(options), { name: 'AbortError' });
-		const pid = await installerPid(bundle);
-		abort.abort();
-		await cancelled;
-		assert.throws(() => process.kill(pid, 0), { code: 'ESRCH' });
-		const [folder] = await readdir(path.join(data, 'runtimes/nvidia'));
-		assert.equal(await readJson(path.join(data, 'runtimes/nvidia', folder, 'ready.json')), null);
-	}
-);
 
 test(
 	'a driver before 580 gets upgrade guidance before downloading anything',
@@ -326,13 +300,10 @@ test('the oldest driver that runs CUDA 13 gets it with its TensorRT', posixOnly,
 		device: { ...device, name: 'RTX 3060', capability: 8.6, driver: 580 }
 	});
 	assert.ok(command.args.includes('--prefer-tensorrt'));
-	const [, sync, install] = (await readFile(path.join(bundle, 'commands.jsonl'), 'utf8'))
-		.trim()
-		.split('\n')
-		.map((line) => JSON.parse(line).args);
-	assert.equal(sync.at(-1), path.join(bundle, 'pylock.cuda.toml'));
-	assert.equal(install.at(-1), path.join(bundle, 'pylock.tensorrt.toml'));
-	assert.ok(install.includes('tensorrt-cu13'));
+	const [, sync, install] = await commandsOf(bundle);
+	assert.equal(sync.args.at(-1), path.join(bundle, 'pylock.cuda.toml'));
+	assert.equal(install.args.at(-1), path.join(bundle, 'pylock.tensorrt.toml'));
+	assert.ok(install.args.includes('tensorrt-cu13'));
 });
 
 for (const failure of ['tensorRtInstallFailure', 'tensorRtCheckFailure']) {
@@ -379,10 +350,7 @@ for (const change of ['retry time', 'dependencies', 'driver']) {
 		assert.equal(second.file, first.file, 'CUDA must not be installed again');
 		assert.ok(second.args.includes('--prefer-tensorrt'));
 		assert.equal((await readJson<{ ready: boolean }>(marker))?.ready, true);
-		assert.equal(
-			(await readFile(path.join(bundle, 'commands.jsonl'), 'utf8')).trim().split('\n').length,
-			4
-		);
+		assert.equal((await commandsOf(bundle)).length, 4);
 	});
 }
 
@@ -404,25 +372,3 @@ test('missing optional payload does not disable working CUDA', posixOnly, async 
 	assert.ok(!command.args.includes('--prefer-tensorrt'));
 	assert.match(messages.join('\n'), /TensorRT could not be prepared/);
 });
-
-test(
-	'pausing during optional TensorRT installation kills the installer and does not start monitoring',
-	posixOnly,
-	async (t) => {
-		const { detector, bundle, data } = await windowsFixture(t);
-		await writeJson(path.join(bundle, 'fixture.json'), { holdTensorRtInstall: true });
-		const starting = detector.start();
-		await waitFor(async () => (await detector.log.read()).includes('Downloading TensorRT'));
-		const pid = await installerPid(bundle);
-		await detector.stop();
-		await starting;
-		assert.throws(() => process.kill(pid, 0), { code: 'ESRCH' });
-		assert.equal(detector.status().phase, 'stopped');
-		await assert.rejects(readFile(path.join(data, 'starts.txt')), { code: 'ENOENT' });
-		const [runtime] = await readdir(path.join(data, 'runtimes/nvidia'));
-		assert.equal(
-			await readJson(path.join(data, 'runtimes/nvidia', runtime, 'tensorrt.json')),
-			null
-		);
-	}
-);

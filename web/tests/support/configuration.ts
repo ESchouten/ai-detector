@@ -17,18 +17,9 @@ const cowPreset = JSON.parse(
 	readFileSync(new URL('../../../config/identity/cow.json', import.meta.url), 'utf8')
 );
 
-/** What a preset states for a reader, here of the four digits on an ear tag. */
-export const readerRules = {
-	size: 1600,
-	pattern: '(\\d{4})\\d?',
-	interval: 2,
-	height_min: 24,
-	reach: 2,
-	finder_confidence: 0.1,
-	confidence: 0.9,
-	reads_min: 2,
-	kept_max: 16
-};
+/** What the Cow preset states for its reader of ear tags, without the models that it reads with. */
+const { finder, reader, ...readerRules } = cowPreset.individuals.cow.readers['ear-tag'];
+export { readerRules };
 
 /** The Cow preset's `individuals` with a test's own settings, without its model and reader. */
 export function cowIndividuals(changes: Partial<Input.IndividualsConfig> = {}) {

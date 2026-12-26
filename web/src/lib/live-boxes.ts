@@ -11,11 +11,6 @@ export function pictureFit(image: LiveImage, width: number, height: number) {
 	};
 }
 
-/** Who an unnamed one probably is: the name it resembles most. */
-export function identityGuess(identity: LiveIdentity): string | undefined {
-	return identity.candidates.at(0)?.name;
-}
-
 type Named = Pick<LiveIdentity, 'name' | 'candidates'>;
 
 /** Its name, or while it has none, the names it resembles, likeliest first: a guess. */

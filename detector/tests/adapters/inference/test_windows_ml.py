@@ -2,9 +2,7 @@ import json
 import logging
 import os
 import sys
-from importlib import import_module
 from pathlib import Path
-from types import SimpleNamespace
 
 import pytest
 
@@ -12,6 +10,7 @@ from aidetector.adapters.inference.onnx import ModelRequirements
 from aidetector.adapters.inference.runtime import inference_runtime
 from aidetector.adapters.inference.windows_ml import prepare_windows_ml
 from aidetector.configuration.settings import OnnxConfig
+from tests.support.onnx_runtime import device, fake_onnxruntime
 from tests.support.windows_ml_sdk import write_windows_ml_sdk
 
 PROVIDER = "NvTensorRTRTXExecutionProvider"
@@ -49,20 +48,12 @@ def test_sdk_preparation_exits_before_registration_without_importing_winrt_in_pa
         assert all(pid != os.getpid() for pid, _ in events)
         lifecycle.append("register:" + name)
 
-    device = SimpleNamespace(ep_name=PROVIDER, device=SimpleNamespace(type="GPU"))
-    ort = SimpleNamespace(
-        InferenceSession=object(),
-        get_available_providers=lambda: ["CPUExecutionProvider"],
-        get_ep_devices=lambda: [device],
-        register_execution_provider_library=register,
-        unregister_execution_provider_library=lambda name: lifecycle.append(
-            "unregister:" + name
-        ),
+    sdk = fake_onnxruntime(
+        [device(PROVIDER)],
+        register=register,
+        unregister=lambda name: lifecycle.append("unregister:" + name),
     )
-    # Load the real exception type before replacing the ONNX boundary.
-    import_module("onnxruntime.capi.onnxruntime_pybind11_state")
-
-    monkeypatch.setitem(sys.modules, "onnxruntime", ort)
+    monkeypatch.setitem(sys.modules, "onnxruntime", sdk)
     with inference_runtime(
         OnnxConfig(provider=PROVIDER if explicit else None),
         (ModelRequirements("model.onnx", image_size=640, batch_size=1),),

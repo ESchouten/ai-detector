@@ -17,6 +17,16 @@ permissions:
   contents: read
 
 jobs:
+  static:
+    name: Static checks
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+      - uses: ./.github/actions/setup-web
+      - run: pnpm quality:static
+        working-directory: web
+
   test:
     name: Web / ${{ matrix.os }}
     runs-on: ${{ matrix.os }}
@@ -30,10 +40,6 @@ jobs:
     steps:
       - uses: actions/checkout@v7
       - uses: ./.github/actions/setup-web
-      - name: Static checks
-        if: runner.os == 'Linux'
-        run: pnpm quality:static
-        working-directory: web
       - name: Web and desktop behavior
         shell: bash
         run: |

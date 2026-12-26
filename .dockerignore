@@ -9,7 +9,7 @@ web/dist
 web/build
 web/.reports
 web/.vscode
-web/live
+web/individuals
 web/logs
 web/history
 web/presets

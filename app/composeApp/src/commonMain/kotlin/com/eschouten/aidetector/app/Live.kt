@@ -6,7 +6,6 @@ import androidx.compose.runtime.Stable
 import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.graphics.ImageBitmap
-import androidx.compose.ui.graphics.decodeToImageBitmap
 import com.eschouten.aidetector.api.Cleared
 import com.eschouten.aidetector.api.LiveBox
 import com.eschouten.aidetector.api.LiveFrame
@@ -25,6 +24,7 @@ import kotlin.time.Duration.Companion.seconds
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -93,11 +93,23 @@ class Live {
       }
     }
     val ending = mutableMapOf<Pair<String, String>, Job>()
+    // They can come faster than this device shows them. Then only the newest of a camera counts.
+    val newest = LinkedHashMap<String, ByteArray>()
+    val came = Channel<Unit>(Channel.CONFLATED)
+    val showing = launch {
+      for (some in came) while (newest.isNotEmpty()) newest.keys.first().let { show(it, newest.remove(it)!!) }
+    }
     try {
-      for (came in socket.incoming) {
-        when (came) {
-          is Frame.Binary -> show(came.readBytes())
-          is Frame.Text -> when (val told = message(came.readText())) {
+      for (frame in socket.incoming) {
+        when (frame) {
+          is Frame.Binary -> {
+            // The camera's ID, a line feed and a JPEG, which is empty when it shows nothing.
+            val message = frame.readBytes()
+            val end = message.indexOf('\n'.code.toByte())
+            newest[message.decodeToString(0, end)] = message.copyOfRange(end + 1, message.size)
+            came.send(Unit)
+          }
+          is Frame.Text -> when (val told = message(frame.readText())) {
             null -> {}
             is Cleared -> forget(told.camera)
             is LiveFrame -> {
@@ -120,6 +132,7 @@ class Live {
       throw Problem(Problem.NO_CONNECTION, cause = failed)
     } finally {
       asking.cancel()
+      showing.cancel()
       ending.values.forEach(Job::cancel)
       found.clear()
       pictures.clear()
@@ -127,14 +140,10 @@ class Live {
     }
   }
 
-  /** The camera's ID, a line feed and a JPEG; without one it shows nothing. The server sends only
-   *  the newest picture, so it may take its time. */
-  private suspend fun show(message: ByteArray) {
-    val end = message.indexOf('\n'.code.toByte())
-    val camera = message.decodeToString(0, end)
-    val jpeg = message.copyOfRange(end + 1, message.size)
-    val image = if (jpeg.isEmpty()) null else withContext(Dispatchers.Default) { jpeg.decodeToImageBitmap() }
-    if (Need(camera, frames = false) in looking) pictures[camera] = Picture(image)
+  private suspend fun show(camera: String, jpeg: ByteArray) {
+    val image = withContext(Dispatchers.Default) { runCatching { decoded(jpeg) }.getOrNull() }
+    val old = if (Need(camera, frames = false) in looking) pictures.put(camera, Picture(image))?.image else image
+    old?.free()
   }
 
   private fun message(text: String): LiveMessage? = runCatching { json.decodeFromString<LiveMessage>(text) }.getOrNull()

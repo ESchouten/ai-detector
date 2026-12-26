@@ -22,6 +22,17 @@ kotlin {
     }
   }
 
+  // Skia draws the app everywhere but on Android.
+  applyDefaultHierarchyTemplate {
+    common {
+      group("skiko") {
+        withJvm()
+        withIos()
+        withWasmJs()
+      }
+    }
+  }
+
   compilerOptions {
     optIn.addAll(
       "androidx.compose.foundation.layout.ExperimentalLayoutApi",
@@ -88,6 +99,9 @@ compose.resources { packageOfResClass = "com.eschouten.aidetector.resources" }
 val beside = layout.buildDirectory.dir("app-resources")
 compose.desktop.application {
   mainClass = "com.eschouten.aidetector.desktop.MainKt"
+  // It runs day and night beside the detector, mostly without its window. These take the least memory
+  // for that, and its window is as quick with them.
+  jvmArgs("-XX:+UseSerialGC", "-XX:TieredStopAtLevel=1", "-Xms16m")
   nativeDistributions {
     packageName = "AI Detector"
     // Windows and the Mac want a first number above 0, which a preview (0.0.<run>) has not.

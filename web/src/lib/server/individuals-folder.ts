@@ -66,7 +66,7 @@ export class IndividualsFolder {
 	readonly directory: string;
 	readonly #enqueue = serialQueue();
 	/** What is listed of every sighting: a sighting never changes, and there can be thousands. */
-	#summaries = new Map<string, Pick<SightingFile, 'seen' | 'monochrome'>>();
+	#summaries = new Map<string, { shown: Sighting; monochrome: SightingFile['monochrome'] }>();
 
 	constructor(directory: string, kind: string) {
 		this.kind = kind;
@@ -158,18 +158,24 @@ export class IndividualsFolder {
 		if (!summary) {
 			const file = await this.#sighting(id);
 			if (!file) return null;
-			summary = { seen: file.seen, monochrome: file.monochrome };
+			// Lists show the first picture only, and an outline is most of what there is to send.
+			const shown = this.#shown(file);
+			shown.outlines = shown.outlines.slice(0, 1);
+			summary = { shown, monochrome: file.monochrome };
 			this.#summaries.set(id, summary);
 		}
 		return summary;
 	}
 
 	/** A sighting as pages show it, without what the detector keeps for itself. */
-	async #shown(id: string): Promise<Sighting | null> {
-		const file = await this.#sighting(id);
-		return (
-			file && { kind: this.kind, id, seen: file.seen, crops: file.crops, outlines: file.outlines }
-		);
+	#shown({ id, seen, crops, outlines }: SightingFile): Sighting {
+		return {
+			kind: this.kind,
+			id,
+			seen,
+			crops,
+			outlines: outlines.map((points) => points.join(' '))
+		};
 	}
 
 	async #names(): Promise<Names> {
@@ -213,29 +219,26 @@ export class IndividualsFolder {
 				.filter(([id]) => ids.has(id))
 				.map(async ([id, { name }]) => {
 					const summary = await this.#summary(id);
-					return summary && { id, name, ...summary };
+					return summary && { name, ...summary };
 				})
 		);
 		const named = sightings.filter((item) => item !== null);
 		const byName = Map.groupBy(named, ({ name }) => name);
 		return {
-			named: await Promise.all(
-				[...byName.entries()]
-					.sort(([a], [b]) => compareNames(a, b))
-					.map(async ([name, own]) => {
-						own.sort((a, b) => b.seen.localeCompare(a.seen));
-						const shown = own.slice(0, PICTURES_SHOWN).map(({ id }) => this.#shown(id));
-						return {
-							name,
-							ids: own.map(({ id }) => id),
-							shown: (await Promise.all(shown)).filter((item) => item !== null),
-							days: days(own),
-							provided: own.some(
-								({ id }) => provided[id]?.name === name && provided[id].by !== 'person'
-							)
-						};
-					})
-			),
+			named: [...byName.entries()]
+				.sort(([a], [b]) => compareNames(a, b))
+				.map(([name, own]) => {
+					const latest = own.map(({ shown }) => shown).sort((a, b) => b.seen.localeCompare(a.seen));
+					return {
+						name,
+						ids: latest.map(({ id }) => id),
+						shown: latest.slice(0, PICTURES_SHOWN),
+						days: days(latest),
+						provided: latest.some(
+							({ id }) => provided[id]?.name === name && provided[id].by !== 'person'
+						)
+					};
+				}),
 			hasColour: named.some(({ monochrome }) => !monochrome)
 		};
 	}
@@ -246,8 +249,8 @@ export class IndividualsFolder {
 		const pending = doubted.filter(({ id }) => given.has(id) && !(id in own));
 		const found = await Promise.all(
 			pending.slice(0, SUSPECTS_SHOWN).map(async ({ id, ...suspect }) => {
-				const sighting = await this.#shown(id);
-				return sighting && { ...suspect, sighting };
+				const summary = await this.#summary(id);
+				return summary && { ...suspect, sighting: summary.shown };
 			})
 		);
 		return found.filter((item) => item !== null);
@@ -277,14 +280,14 @@ export class IndividualsFolder {
 	): Promise<(Sighting & { name: string | null; reads: SightingRead[] }) | null> {
 		if (!SIGHTING_ID.test(id)) return null;
 		const [sighting, { given }, read] = await Promise.all([
-			this.#shown(id),
+			this.#sighting(id),
 			this.#names(),
 			this.#written('reads', 'sightings', id, 'reads.json')
 		]);
 		const reads = Object.entries(read?.readers ?? {}).flatMap(([reader, { name, box }]) =>
 			name && box ? [{ reader, name, box }] : []
 		);
-		return sighting && { ...sighting, name: given.get(id)?.name ?? null, reads };
+		return sighting && { ...this.#shown(sighting), name: given.get(id)?.name ?? null, reads };
 	}
 
 	#change<T>(update: (names: Names, ids: Set<string>) => T): Promise<T> {

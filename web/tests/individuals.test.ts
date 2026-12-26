@@ -29,6 +29,7 @@ const outline: [number, number][] = [
 	[30, 2],
 	[30, 40]
 ];
+const points = '1,2 30,2 30,40';
 
 /** How far finding a place's exit is, as the detector keeps it. */
 const found = (exit: PicturePoint | null, counted = 0): Finding => ({
@@ -112,7 +113,7 @@ test('overview starts empty and lists named individuals newest sighting first', 
 			name: '233',
 			ids: [id('3')],
 			shown: [
-				{ kind: 'cow', id: id('3'), seen: '2026-10-02T08:00:00', crops: 1, outlines: [outline] }
+				{ kind: 'cow', id: id('3'), seen: '2026-10-02T08:00:00', crops: 1, outlines: [points] }
 			],
 			days: 1,
 			provided: false
@@ -243,7 +244,7 @@ test('naming writes the whole names file the detector reads, and a name can be t
 		id: id('3'),
 		seen: '2026-10-02T13:00:00',
 		crops: 1,
-		outlines: [outline],
+		outlines: [points],
 		reads: [],
 		name: '87'
 	});

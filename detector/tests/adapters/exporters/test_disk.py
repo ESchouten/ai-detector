@@ -200,7 +200,8 @@ def test_all_strategy_archives_every_frame_and_the_standard_event_files(tmp_path
     stored = encode_jpeg(observations[0].image, quality=85)
     result = EventResult(
         DetectionEvent(
-            "camera", (observations[0].with_encoded_image(stored), *observations[1:])
+            "camera",
+            (observations[0].with_encoded_image(lambda: stored), *observations[1:]),
         ),
         ValidationResult(ValidationStatus.APPROVED),
         id="aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",

@@ -216,7 +216,8 @@ def test_assembler_compresses_non_best_frames_on_admission_and_keeps_best_raw():
 
     def compress(image):
         calls.append(int(image[0, 0, 0]))
-        return bytes([image[0, 0, 0]]) * 16
+        jpeg = bytes([image[0, 0, 0]]) * 16
+        return lambda: jpeg
 
     events = EventAssembler(EventPolicy(min_frames=2), compress_image=compress)
 

@@ -3,6 +3,7 @@ from __future__ import annotations
 import json
 from dataclasses import replace
 from datetime import datetime, timedelta
+from functools import partial
 
 import numpy as np
 import pytest
@@ -156,7 +157,11 @@ def test_filter_requires_agreement_and_does_not_consume_cooldown(tmp_path):
     first, mid, last = sample.observations
     sample = replace(
         sample,
-        observations=(first, mid.with_encoded_image(encode_jpeg(mid.image)), last),
+        observations=(
+            first,
+            mid.with_encoded_image(partial(encode_jpeg, mid.image)),
+            last,
+        ),
     )
     result = delivery.deliver(sample).result
     assert result.validation.status is ValidationStatus.REJECTED

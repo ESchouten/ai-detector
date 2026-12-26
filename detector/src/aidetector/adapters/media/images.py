@@ -89,7 +89,7 @@ def observation_image(observation: Observation) -> Pixels:
     if observation.image is not None:
         return observation.image
     if observation.encoded_image is not None:
-        return decode_jpeg(observation.encoded_image)
+        return decode_jpeg(observation.encoded_image())
     raise MediaError("Observation has no image data")
 
 

@@ -56,16 +56,17 @@
 		{ value: '', label: 'Default' },
 		...(chosen?.modes ?? []).map(({ id, name }) => ({ value: id, label: name }))
 	]);
-	const back = $derived({
-		href: resolve('identities'),
-		label: kind?.followed ? kind.name : 'Identities'
-	});
+	const back = $derived(
+		kind?.followed
+			? { href: resolve('identities'), label: kind.name }
+			: { href: resolve('settings'), label: 'Settings' }
+	);
 
-	const save = (change: () => Promise<unknown>) =>
+	const save = (change: () => Promise<unknown>, next: 'identities' | 'settings') =>
 		saving.run(async () => {
 			await change();
 			await refreshAll();
-			await goto(back.href);
+			await goto(resolve(next));
 		}, 'Could not save settings.');
 </script>
 
@@ -85,13 +86,15 @@
 		class="flex flex-col gap-8"
 		onsubmit={(event) => {
 			event.preventDefault();
-			void save(() =>
-				saveIdentity({
-					id: preset,
-					mode,
-					autoUpdate,
-					watched: chosen?.cameras ? watched : undefined
-				})
+			void save(
+				() =>
+					saveIdentity({
+						id: preset,
+						mode,
+						autoUpdate,
+						watched: chosen?.cameras ? watched : undefined
+					}),
+				'identities'
 			);
 		}}
 	>
@@ -174,7 +177,7 @@
 				keep="Keep identities on"
 				confirm="Turn off"
 				disabled={saving.pending}
-				onConfirm={() => save(() => turnOffIdentity(kind.id))}
+				onConfirm={() => save(() => turnOffIdentity(kind.id), 'settings')}
 			/>
 		{/if}
 	</form>

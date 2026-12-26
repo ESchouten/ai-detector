@@ -1245,6 +1245,7 @@ msgstr "Change"
 msgid "Set up"
 msgstr "Set up"
 
+#: src/lib/components/experimental-settings.svelte
 #: src/lib/components/heartbeat-settings.svelte
 #: src/lib/components/identity-provider.svelte
 #: src/routes/(admin)/identities/setup/+page.svelte
@@ -1649,6 +1650,7 @@ msgstr "Send test again"
 #: src/lib/navigation.ts
 #: src/routes/(admin)/advanced/+page.svelte
 #: src/routes/(admin)/devices/+page.svelte
+#: src/routes/(admin)/identities/setup/+page.svelte
 #: src/routes/(admin)/logs/+page.svelte
 #: src/routes/(admin)/notifications/+page.svelte
 #: src/routes/(admin)/settings/+page.svelte
@@ -1686,6 +1688,7 @@ msgstr "Could not load settings."
 msgid "Settings saved."
 msgstr "Settings saved."
 
+#: src/lib/components/experimental-settings.svelte
 #: src/lib/components/identity-provider.svelte
 #: src/lib/components/setup-detection.svelte
 #: src/routes/(admin)/advanced/+page.svelte
@@ -1702,6 +1705,7 @@ msgstr "Advanced settings JSON"
 msgid "Correct the JSON before saving"
 msgstr "Correct the JSON before saving"
 
+#: src/lib/components/experimental-settings.svelte
 #: src/routes/(admin)/advanced/+page.svelte
 msgid "Settings need attention"
 msgstr "Settings need attention"
@@ -3040,7 +3044,6 @@ msgstr "Name or number"
 
 #: src/routes/(admin)/detectors/add/+page.svelte
 #: src/routes/(admin)/identities/+page.svelte
-#: src/routes/(admin)/identities/setup/+page.svelte
 #: src/routes/(admin)/storage/+page.svelte
 msgid "Identities"
 msgstr "Identities"
@@ -3591,14 +3594,17 @@ msgstr "Identity presets are unavailable"
 msgid "Turn identities off…"
 msgstr "Turn identities off…"
 
+#: src/lib/components/experimental-settings.svelte
 #: src/routes/(admin)/identities/setup/+page.svelte
 msgid "Turn identities off?"
 msgstr "Turn identities off?"
 
+#: src/lib/components/experimental-settings.svelte
 #: src/routes/(admin)/identities/setup/+page.svelte
 msgid "Individuals are no longer followed or named. The names and pictures you have, and the connection to an identity provider, are kept."
 msgstr "Individuals are no longer followed or named. The names and pictures you have, and the connection to an identity provider, are kept."
 
+#: src/lib/components/experimental-settings.svelte
 #: src/routes/(admin)/identities/setup/+page.svelte
 msgid "Keep identities on"
 msgstr "Keep identities on"
@@ -4417,3 +4423,11 @@ msgstr "What should it look for?"
 #: src/lib/components/detector-editor.svelte
 msgid "What you switch off is not recorded and gives no alerts."
 msgstr "What you switch off is not recorded and gives no alerts."
+
+#: src/lib/components/experimental-settings.svelte
+msgid "Experimental"
+msgstr "Experimental"
+
+#: src/lib/components/experimental-settings.svelte
+msgid "Still being tried out: it can make mistakes, and how it works can change."
+msgstr "Still being tried out: it can make mistakes, and how it works can change."

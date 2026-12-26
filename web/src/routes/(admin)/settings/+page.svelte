@@ -6,6 +6,7 @@
 	import { setMode, userPrefersMode } from 'mode-watcher';
 	import { Button, buttonVariants } from '#lib/components/ui/button/index.ts';
 	import * as Dialog from '#lib/components/ui/dialog/index.ts';
+	import ExperimentalSettings from '#lib/components/experimental-settings.svelte';
 	import HomeScreenGuide from '#lib/components/home-screen-guide.svelte';
 	import LanguageMenu from '#lib/components/language-menu.svelte';
 	import LinkRows from '#lib/components/link-rows.svelte';
@@ -115,6 +116,8 @@
 			</div>
 		</div>
 	</section>
+
+	<ExperimentalSettings />
 
 	<section class="flex flex-col gap-3" aria-labelledby="settings-support">
 		<h2 id="settings-support" class="text-base font-semibold">Support</h2>

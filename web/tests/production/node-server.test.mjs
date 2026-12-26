@@ -324,8 +324,11 @@ test(
 		for (const text of ['Choose a preset', 'Calving Catcher', 'Cow Catcher', 'General'])
 			assert.ok(editor.includes(text), `The editor should offer ${text}`);
 		const setup = await shown('/setup?step=detectors');
-		for (const text of ['Heat', 'Calving', 'Recognise cows', 'Detect something else'])
+		for (const text of ['Heat', 'Calving', 'Detect something else'])
 			assert.ok(setup.includes(text), `Setup should offer ${text}`);
+		// It is experimental, so it waits in the settings for who wants it.
+		assert.ok(!setup.includes('Recognise cows'));
+		assert.match(await shown('/settings'), /Recognise cows/);
 	}
 );
 

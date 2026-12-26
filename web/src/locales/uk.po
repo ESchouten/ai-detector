@@ -1245,6 +1245,7 @@ msgstr "Змінити"
 msgid "Set up"
 msgstr "Налаштувати"
 
+#: src/lib/components/experimental-settings.svelte
 #: src/lib/components/heartbeat-settings.svelte
 #: src/lib/components/identity-provider.svelte
 #: src/routes/(admin)/identities/setup/+page.svelte
@@ -1649,6 +1650,7 @@ msgstr "Надіслати тест знову"
 #: src/lib/navigation.ts
 #: src/routes/(admin)/advanced/+page.svelte
 #: src/routes/(admin)/devices/+page.svelte
+#: src/routes/(admin)/identities/setup/+page.svelte
 #: src/routes/(admin)/logs/+page.svelte
 #: src/routes/(admin)/notifications/+page.svelte
 #: src/routes/(admin)/settings/+page.svelte
@@ -1686,6 +1688,7 @@ msgstr "Не вдалося завантажити налаштування."
 msgid "Settings saved."
 msgstr "Налаштування збережено."
 
+#: src/lib/components/experimental-settings.svelte
 #: src/lib/components/identity-provider.svelte
 #: src/lib/components/setup-detection.svelte
 #: src/routes/(admin)/advanced/+page.svelte
@@ -1702,6 +1705,7 @@ msgstr "JSON додаткових налаштувань"
 msgid "Correct the JSON before saving"
 msgstr "Виправте JSON перед збереженням"
 
+#: src/lib/components/experimental-settings.svelte
 #: src/routes/(admin)/advanced/+page.svelte
 msgid "Settings need attention"
 msgstr "Налаштування потребують уваги"
@@ -3062,7 +3066,6 @@ msgstr "Ім’я або номер"
 
 #: src/routes/(admin)/detectors/add/+page.svelte
 #: src/routes/(admin)/identities/+page.svelte
-#: src/routes/(admin)/identities/setup/+page.svelte
 #: src/routes/(admin)/storage/+page.svelte
 msgid "Identities"
 msgstr "Особини"
@@ -3619,14 +3622,17 @@ msgstr "Шаблони особин недоступні"
 msgid "Turn identities off…"
 msgstr "Вимкнути особин…"
 
+#: src/lib/components/experimental-settings.svelte
 #: src/routes/(admin)/identities/setup/+page.svelte
 msgid "Turn identities off?"
 msgstr "Вимкнути особин?"
 
+#: src/lib/components/experimental-settings.svelte
 #: src/routes/(admin)/identities/setup/+page.svelte
 msgid "Individuals are no longer followed or named. The names and pictures you have, and the connection to an identity provider, are kept."
 msgstr "Особини більше не відстежуються і не отримують імен. Наявні імена та знімки, а також підключення до джерела імен зберігаються."
 
+#: src/lib/components/experimental-settings.svelte
 #: src/routes/(admin)/identities/setup/+page.svelte
 msgid "Keep identities on"
 msgstr "Залишити ввімкненими"
@@ -4453,3 +4459,11 @@ msgstr "На що він має звертати увагу?"
 #: src/lib/components/detector-editor.svelte
 msgid "What you switch off is not recorded and gives no alerts."
 msgstr "Те, що ви вимкнете, не записується й не викликає сповіщень."
+
+#: src/lib/components/experimental-settings.svelte
+msgid "Experimental"
+msgstr "Експериментальні функції"
+
+#: src/lib/components/experimental-settings.svelte
+msgid "Still being tried out: it can make mistakes, and how it works can change."
+msgstr "Ще випробовується: можливі помилки, а принцип роботи може змінитися."

@@ -4,7 +4,7 @@ The interface of AI Detector: setup, cameras, detectors, recordings and settings
 
 ## Using the application
 
-There are four main pages, **Recordings**, **Cameras**, **Detectors** and **Identities**; everything else is under **Settings**. The monitoring state is always visible and opens a status page.
+There are three main pages, **Recordings**, **Cameras** and **Detectors**; everything else is under **Settings**. Recognising individuals, such as cows, is experimental: **Settings → Experimental** switches it on, and they then have a page of their own. The monitoring state is always visible and opens a status page.
 
 ### Monitoring
 

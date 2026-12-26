@@ -18,7 +18,10 @@ async function recognising() {
 	return presets.filter(({ kind }, at) => presets.findIndex((other) => other.kind === kind) === at);
 }
 
-/** What can be done on a camera, and the cameras on which it is done. */
+/**
+ * What can be done on a camera, and the cameras on which it is done. Recognising individuals is
+ * experimental, so it is only here once a person turned it on in the settings.
+ */
 export const getTasks = query(async () => {
 	const [config, detecting, identities] = await Promise.all([
 		configuration.read(),
@@ -31,11 +34,13 @@ export const getTasks = query(async () => {
 			const cameras = camerasDetecting(config, preset);
 			return offered ? [{ preset, identity: false, name, about: offered.name, cameras }] : [];
 		}),
-		...identities.map(({ id, kind }) => {
-			const { turnOn, about } = wordsFor(knownKinds(), kind);
-			const cameras = camerasRecognising(config, kind);
-			return { preset: id, identity: true, name: turnOn, about, cameras };
-		})
+		...identities
+			.filter(({ kind }) => config.individuals[kind])
+			.map(({ id, kind }) => {
+				const { turnOn, about } = wordsFor(knownKinds(), kind);
+				const cameras = camerasRecognising(config, kind);
+				return { preset: id, identity: true, name: turnOn, about, cameras };
+			})
 	];
 });
 

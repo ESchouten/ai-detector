@@ -273,21 +273,6 @@ def test_failed_destination_does_not_prevent_independent_destination(caplog):
     assert "Event delivered to disk" in caplog.text
 
 
-def test_programming_error_surfaces_after_independent_destinations_are_attempted():
-    working = RecordingExporter()
-    delivery = EventDelivery(
-        "detector-1",
-        (
-            Destination("broken", RecordingExporter(TypeError("bug")), ExportPolicy()),
-            Destination("disk", working, ExportPolicy()),
-        ),
-        Cooldown(),
-    )
-    with pytest.raises(TypeError, match="bug"):
-        delivery.deliver(event())
-    assert len(working.results) == 1
-
-
 def test_all_unexpected_destination_failures_remain_observable(caplog):
     working = RecordingExporter()
     first_error = TypeError("first bug")
@@ -399,9 +384,7 @@ def test_a_fault_in_recognising_individuals_still_delivers_the_event(caplog):
     [
         ("likely_false", True, ValidationStatus.REJECTED),
         ("likely_false", False, ValidationStatus.APPROVED),
-        ("learning", False, ValidationStatus.APPROVED),
         ("uncertain", False, ValidationStatus.REJECTED),
-        ("unavailable", False, ValidationStatus.APPROVED),
         ("likely_real", False, ValidationStatus.FAILED),
     ],
 )

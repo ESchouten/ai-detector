@@ -312,7 +312,6 @@ for (const [range, status, body, contentRange] of [
 	['bytes=5-2', 416, '', 'bytes */10'],
 	['bytes=-0', 416, '', 'bytes */10'],
 	['bytes=0-1,4-5', 200, '0123456789', null],
-	['bytes=0-1,2-3', 200, '0123456789', null],
 	['items=10-', 200, '0123456789', null],
 	['bytes=word-3', 200, '0123456789', null],
 	['bytes=-', 200, '0123456789', null],

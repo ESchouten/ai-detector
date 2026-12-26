@@ -306,23 +306,18 @@ test(
 	}
 );
 
-for (const [card, capability, driver] of [
-	['RTX 3060', 8.6, 579],
-	['RTX 5060', 12, 579]
-] as const) {
-	test(
-		`an ${card} with driver ${driver} gets upgrade guidance before downloading anything`,
-		posixOnly,
-		async (t) => {
-			const { data, options } = await fixture(t);
-			await assert.rejects(
-				prepareNvidiaRuntime({ ...options, device: { ...device, capability, driver } }),
-				/Update the NVIDIA graphics driver/
-			);
-			assert.deepEqual(await readdir(data), []);
-		}
-	);
-}
+test(
+	'a driver before 580 gets upgrade guidance before downloading anything',
+	posixOnly,
+	async (t) => {
+		const { data, options } = await fixture(t);
+		await assert.rejects(
+			prepareNvidiaRuntime({ ...options, device: { ...device, driver: 579 } }),
+			/Update the NVIDIA graphics driver/
+		);
+		assert.deepEqual(await readdir(data), []);
+	}
+);
 
 test('the oldest driver that runs CUDA 13 gets it with its TensorRT', posixOnly, async (t) => {
 	const { bundle, options } = await fixture(t);

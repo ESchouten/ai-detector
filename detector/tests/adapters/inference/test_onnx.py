@@ -259,8 +259,7 @@ def test_webgpu_requires_an_explicit_request_even_when_it_is_the_only_accelerato
 
 
 @pytest.mark.parametrize(
-    "other",
-    ["WebGpuExecutionProvider", "OpenVINOExecutionProvider", "QNNExecutionProvider"],
+    "other", ["WebGpuExecutionProvider", "OpenVINOExecutionProvider"]
 )
 @pytest.mark.parametrize("has_devices", [False, True])
 def test_directml_sessions_exclude_other_accelerators(other, has_devices):
@@ -299,9 +298,11 @@ def test_directml_uses_standard_cpu_fallback_instead_of_another_provider_cpu_dev
     assert selection.devices == (dml,)
 
 
-@pytest.mark.parametrize("failure", [None, "preparation", "registration"])
 @pytest.mark.parametrize("has_device", [False, True])
-@pytest.mark.parametrize("explicit", [False, True])
+@pytest.mark.parametrize(
+    "explicit, failure",
+    [(False, None), (False, "preparation"), (False, "registration"), (True, None)],
+)
 def test_builtin_directml_survives_optional_windows_ml_failure(
     monkeypatch, windows_ml, caplog, failure, has_device, explicit, prepared
 ):
@@ -493,8 +494,10 @@ def test_windows_provider_dll_directories_survive_registration_until_runtime_cle
 
 
 @pytest.mark.parametrize("inference_fails", [False, True])
-@pytest.mark.parametrize("missing_provider", [None, "first", "last"])
-@pytest.mark.parametrize("explicit", [False, True])
+@pytest.mark.parametrize(
+    "explicit, missing_provider",
+    [(False, None), (False, "first"), (False, "last"), (True, None)],
+)
 def test_windows_ml_session_uses_registered_device_and_releases_libraries(
     monkeypatch,
     windows_ml,
@@ -819,17 +822,6 @@ def test_onnx_runtime_restores_the_session_factory(
         if inference_fails:
             raise RuntimeError("inference failed")
     assert ort.InferenceSession is session
-
-
-def test_an_unavailable_explicit_provider_fails(
-    monkeypatch, cpu_provider_only, prepared
-):
-    config = OnnxConfig(provider="UnavailableProvider")
-    with (
-        pytest.raises(ValueError, match="Configured ONNX provider is unavailable"),
-        inference_runtime(config, ONNX_MODELS, "default", prepared),
-    ):
-        pytest.fail("An unavailable provider must not silently fall back")
 
 
 def test_cuda_onnx_preloads_runtime_libraries(

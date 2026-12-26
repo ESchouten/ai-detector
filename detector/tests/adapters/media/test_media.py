@@ -8,6 +8,7 @@ from weakref import ref
 import cv2
 import numpy as np
 import pytest
+from imageio_ffmpeg import get_ffmpeg_exe
 
 from aidetector.adapters.media import MediaError
 from aidetector.adapters.media.annotation import BOX, GUESS, SURE, WHITE
@@ -407,6 +408,8 @@ def test_preferred_aspect_ratio_never_cuts_off_the_detected_region():
 
 def _stand_in_for_ffmpeg(monkeypatch, script, *arguments):
     """Start this script wherever FFmpeg would start, with FFmpeg's command after it."""
+    # Found by starting it once, and what is found is kept for the tests after this one.
+    get_ffmpeg_exe()
     children = []
     start = subprocess.Popen
 

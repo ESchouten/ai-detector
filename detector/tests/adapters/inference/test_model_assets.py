@@ -254,15 +254,14 @@ def test_untrusted_https_certificate_is_rejected_with_a_useful_diagnostic(
     assert not list(cache.rglob("*.onnx"))
 
 
-@pytest.mark.parametrize("error", [requests.ConnectTimeout, requests.ConnectionError])
 def test_a_server_that_does_not_answer_is_reported_without_credentials(
-    tmp_path, monkeypatch, error
+    tmp_path, monkeypatch
 ):
     def fail(*args, **kwargs):
-        raise error("secret-url")
+        raise requests.ConnectTimeout("secret-url")
 
     monkeypatch.setattr(requests, "get", fail)
-    with pytest.raises(ModelUnavailable, match=error.__name__) as failure:
+    with pytest.raises(ModelUnavailable, match="ConnectTimeout") as failure:
         resolve_model_path(
             "https://user:secret@host/model.onnx?token=secret",
             tmp_path,

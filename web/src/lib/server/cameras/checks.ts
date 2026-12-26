@@ -75,12 +75,9 @@ export class CameraChecks {
 		this.now = now;
 	}
 
-	/** Checks run one at a time; setup connects several cameras at once, so the others wait. */
-	check(source: string, executable: string, signal?: AbortSignal): Promise<CameraConnectionResult> {
-		return this.enqueue(() => this.run(source, executable, signal));
-	}
-
-	private async run(
+	/** Checks may run beside each other, as setup connects two cameras at a time; what they remove
+	 * from the folder waits its turn, so none looks at what another is taking away. */
+	async check(
 		source: string,
 		executable: string,
 		signal?: AbortSignal
@@ -88,14 +85,14 @@ export class CameraChecks {
 		const id = randomUUID();
 		const directory = path.join(this.directory, id);
 		try {
-			await this.prune();
+			await this.enqueue(() => this.prune());
 			await mkdir(directory, { recursive: true, mode: 0o700 });
 			await takePicture(source, executable, path.join(directory, PICTURE), signal);
 			this.checks.set(id, { source, checkedAt: this.now(), directory });
 			return { source, checkId: id, previewUrl: `/camera-checks/${id}/${PICTURE}` };
 		} catch (cause) {
 			try {
-				await rm(directory, { recursive: true, force: true });
+				await this.enqueue(() => rm(directory, { recursive: true, force: true }));
 			} catch (cleanupError) {
 				webLog.warn('Could not remove an incomplete camera check', cleanupError);
 			}

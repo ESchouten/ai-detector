@@ -293,7 +293,7 @@ test(
 );
 
 test(
-	'failed or cancelled checks leave nothing behind and let the waiting check run',
+	'failed or cancelled checks leave nothing behind and hold up no other',
 	{ timeout: 10000 },
 	async (t) => {
 		assert.ok(ffmpeg);
@@ -309,12 +309,12 @@ test(
 		const address = await server(t, () => connected.resolve());
 		const pending = cache.check(address, ffmpeg, controller.signal);
 		await connected.promise;
-		const waiting = cache.check(address, path.join(dir, 'missing-ffmpeg'));
+		await assert.rejects(
+			cache.check(address, path.join(dir, 'missing-ffmpeg')),
+			/software is missing/
+		);
 		controller.abort(new Error('Setup cancelled'));
-		await Promise.all([
-			assert.rejects(pending, /Setup cancelled/),
-			assert.rejects(waiting, /software is missing/)
-		]);
+		await assert.rejects(pending, /Setup cancelled/);
 		assert.deepEqual(await readdir(dir), []);
 	}
 );

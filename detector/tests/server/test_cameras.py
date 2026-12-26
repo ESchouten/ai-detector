@@ -165,6 +165,24 @@ async def test_what_went_wrong_is_what_a_person_can_do_something_about(
 
 
 @pytest.mark.anyio
+async def test_a_camera_that_does_not_answer_holds_up_no_other(tmp_path):
+    waiting, answered = asyncio.Event(), asyncio.Event()
+
+    async def take(source, picture):
+        if source == "rtsp://slow/live":
+            waiting.set()
+            await answered.wait()
+        picture.write_bytes(b"\xff\xd8")
+
+    checks = CameraChecks(tmp_path / "checks", take=take)
+    slow = asyncio.create_task(checks.check("rtsp://slow/live"))
+    await waiting.wait()
+    others = [await checks.check(f"rtsp://camera/{number}") for number in range(20)]
+    answered.set()
+    assert all(checks.picture(id).is_file() for id in [await slow, *others])
+
+
+@pytest.mark.anyio
 async def test_old_pictures_go_also_those_of_an_earlier_run(checks, tmp_path, clock):
     (tmp_path / "checks").mkdir()
     (tmp_path / "checks" / "earlier.jpg").write_bytes(b"left")

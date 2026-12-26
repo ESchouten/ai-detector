@@ -4,6 +4,7 @@ import json
 import os
 import sys
 from datetime import date
+from pathlib import Path
 
 import pytest
 
@@ -194,6 +195,24 @@ def test_a_damaged_recording_leaves_the_others_readable_and_a_repair_is_picked_u
     (event / "metadata.json").write_text(json.dumps(METADATA))
     repaired = everything(archive)
     assert (len(repaired.items), repaired.unreadable) == (2, 0)
+
+
+def test_a_page_reads_no_more_recordings_than_it_shows(root, monkeypatch):
+    for minute in range(10, 60):
+        record(root, timestamp=f"2026-09-22T10-{minute}-00.000000", camera="barn")
+    archive, opened = Archive(root), set()
+    reading = Path.read_text
+
+    def counted(path, *arguments):
+        opened.add(path)
+        return reading(path, *arguments)
+
+    monkeypatch.setattr(Path, "read_text", counted)
+    page = archive.page(Filter(), limit=5)
+    assert (page.total, len(page.items), len(opened)) == (50, 5, 5)
+    # What a filter asks for is in the recordings themselves.
+    assert archive.page(Filter(camera="barn"), limit=5).total == 50
+    assert len(opened) == 50
 
 
 def test_days_are_chosen_as_the_recordings_are_named(root, event):

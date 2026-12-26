@@ -18,11 +18,12 @@ import threading
 from collections.abc import Callable, Iterator, Mapping
 from dataclasses import dataclass
 from datetime import UTC, date, datetime
-from functools import cached_property
+from itertools import groupby
 from pathlib import Path
+from sys import intern
 from typing import Any, Literal, NamedTuple
 
-from pydantic import BaseModel, ValidationError
+from pydantic import BaseModel
 
 from aidetector.adapters.files import replace_file
 from aidetector.contract.recordings import (
@@ -52,11 +53,31 @@ MEDIA = {
     ".mov": "video/quicktime",
 }
 
-type NameOf = Callable[[IndividualMetadata], str | None]
+
+class Someone(NamedTuple):
+    """An individual in a recording."""
+
+    kind: str
+    sighting: str
+    name: str | None
+    resembles: tuple[str, ...]
+    """The names of those it looks like most."""
+
+    @classmethod
+    def of(cls, individual: IndividualMetadata) -> Someone:
+        return cls(
+            intern(individual.kind),
+            individual.sighting,
+            individual.name and intern(individual.name),
+            tuple(intern(candidate.name) for candidate in individual.candidates),
+        )
+
+
+type NameOf = Callable[[Someone], str | None]
 """What an individual in a recording is called now, which may have changed."""
 
 
-def as_recorded(individual: IndividualMetadata) -> str | None:
+def as_recorded(individual: Someone) -> str | None:
     return individual.name
 
 
@@ -112,33 +133,43 @@ def stage_of(folder: Stage, review: ManualReview | None) -> Stage:
     return "approved" if review.validated else "rejected"
 
 
-@dataclass
-class _Known:
-    """What a recording is found by. Of a damaged one, only its review."""
-
-    review: ManualReview | None = None
-    event: EventMetadata | None = None
-
-
-@dataclass(frozen=True)
+@dataclass(frozen=True, slots=True)
 class Located:
     address: Address
     stage: Stage
 
 
-@dataclass(frozen=True)
+@dataclass(frozen=True, slots=True)
 class Event(Located):
-    """A recording without its files, which is known without reading it anew."""
+    """A recording as it stays in memory: only what it is found by and what
+    tells whether it asks for a person, since there can be tens of thousands."""
 
-    metadata: EventMetadata
+    id: str | None
+    """The same in every category that it is recorded in."""
+    detector: str | None
+    kind: str | None
+    camera: str | None
+    start: datetime
+    end: datetime
+    individuals: tuple[Someone, ...]
+    reviewed: bool
+    handling: Handling | None
 
-    @cached_property
-    def start(self) -> datetime:
-        return moment(self.metadata.start)
-
-    @cached_property
-    def end(self) -> datetime:
-        return moment(self.metadata.end)
+    @classmethod
+    def of(cls, address: Address, event: EventMetadata) -> Event:
+        return cls(
+            address,
+            stage_of(address.folder, event.review),
+            id=event.event_id,
+            detector=event.detector and intern(event.detector),
+            kind=event.kind and intern(event.kind),
+            camera=event.camera and intern(event.camera),
+            start=moment(event.start),
+            end=moment(event.end),
+            individuals=tuple(map(Someone.of, event.individuals or [])),
+            reviewed=event.review is not None,
+            handling=event.handling,
+        )
 
 
 class Archive:
@@ -146,8 +177,8 @@ class Archive:
         self.directory = directory
         self._one_at_a_time = threading.Lock()
         """For what changes recordings."""
-        self._known: dict[Address, _Known] = {}
-        """Of each recording read so far, which the detector never changes."""
+        self._known: dict[Address, Event] = {}
+        """Each recording read so far, which the detector never changes."""
         self._damaged: set[Address] = set()
         self._reviews = 0
         """How many were made since the server started."""
@@ -197,28 +228,34 @@ class Archive:
         self, filter: Filter | None = None, name_of: NameOf = as_recorded
     ) -> list[Located]:
         """The recordings a filter lets through, newest first."""
-        filter = filter or Filter()
+        found = self._listed(filter or Filter(), name_of)
+        return [self._know(a) or Located(a, a.folder) for a in found]
+
+    def _listed(self, filter: Filter, name_of: NameOf = as_recorded) -> list[Address]:
+        """Those same recordings by their folders. None is read unless the
+        filter asks for something that is not in their names: there can be tens
+        of thousands, on a slow disk."""
         since = filter.since.isoformat() if filter.since else ""
         until = filter.until.isoformat() if filter.until else "9999"
-        found = []
-        for address in self._addresses(filter.category, since, until):
-            known = self._know(address)
-            event, stage = known.event, stage_of(address.folder, known.review)
-            there = event.individuals if event else None
-            if filter.stage and filter.stage != stage:
-                continue
-            if filter.camera and not (event and filter.camera == event.camera):
-                continue
-            if filter.individual and not any(
-                filter.kind in {None, one.kind} and name_of(one) == filter.individual
-                for one in there or []
-            ):
-                continue
-            found.append(Located(address, stage))
-        found.sort(key=lambda located: located.address[:2])
+        found = sorted(
+            self._addresses(filter.category, since, until), key=lambda a: a[:2]
+        )
         # The detector names every folder by the time, in as many characters.
-        found.sort(key=lambda located: located.address.timestamp, reverse=True)
-        return found
+        found.sort(key=lambda address: address.timestamp, reverse=True)
+        if not (filter.stage or filter.camera or filter.individual):
+            return found
+        return [each for each in found if self._fits(each, filter, name_of)]
+
+    def _fits(self, address: Address, filter: Filter, name_of: NameOf) -> bool:
+        event = self._know(address)
+        if filter.stage not in {None, event.stage if event else address.folder}:
+            return False
+        if filter.camera and not (event and filter.camera == event.camera):
+            return False
+        return not filter.individual or any(
+            filter.kind in {None, one.kind} and name_of(one) == filter.individual
+            for one in (event.individuals if event else ())
+        )
 
     # ---- reading -------------------------------------------------------------------------
 
@@ -229,20 +266,16 @@ class Archive:
             raise ValueError("metadata.json holds no object")
         return metadata
 
-    def _know(self, address: Address) -> _Known:
+    def _know(self, address: Address) -> Event | None:
         if known := self._known.get(address):
             return known
-        known = _Known()
         try:
-            metadata = self._metadata(address)
-            with contextlib.suppress(ValidationError):
-                known.review = _review(metadata)
-            known.event = EventMetadata.model_validate(metadata)
+            metadata = EventMetadata.model_validate(self._metadata(address))
         except (OSError, ValueError):
             # It is damaged or being written, and read again next time.
-            return known
-        self._known[address] = known
-        return known
+            return None
+        event = self._known[address] = Event.of(address, metadata)
+        return event
 
     def read(self, address: Address, name_of: NameOf = as_recorded) -> Recording:
         metadata = self._metadata(address)
@@ -250,7 +283,7 @@ class Archive:
         event = EventMetadata.model_validate(metadata)
         self._damaged.discard(address)
         for individual in event.individuals or []:
-            individual.name = name_of(individual)
+            individual.name = name_of(Someone.of(individual))
         return Recording.model_validate(
             {
                 **event.model_dump(),
@@ -288,7 +321,7 @@ class Archive:
     ) -> Page:
         """The recordings after the one that a page before ended with, which
         stays right when others are added or removed meanwhile."""
-        found = [located.address for located in self.find(filter, name_of)]
+        found = self._listed(filter, name_of)
         total = len(found)
         if after:
             last = self.address(after)
@@ -315,13 +348,8 @@ class Archive:
     def events(self, since: datetime) -> list[Event]:
         """All that began since a moment, newest first, without what is
         damaged."""
-        days = Filter(since=since.astimezone().date())
-        found = [
-            Event(located.address, located.stage, event)
-            for located in self.find(days)
-            if (event := self._know(located.address).event)
-        ]
-        return [event for event in found if event.start >= since]
+        found = self.find(Filter(since=since.astimezone().date()))
+        return [e for e in found if isinstance(e, Event) and e.start >= since]
 
     # ---- what people make of them --------------------------------------------------------
 
@@ -361,12 +389,11 @@ class Archive:
         return self._of_event(event) if event else [address]
 
     def _of_event(self, event: str) -> list[Address]:
-        found = self._addresses(None, "", "9999")
-        return [
-            address
-            for address in found
-            if (known := self._know(address).event) and known.event_id == event
-        ]
+        """Its recordings, which are all of one day."""
+        for _, day in groupby(self._listed(Filter()), lambda a: a.timestamp[:10]):
+            if found := [a for a in day if (e := self._know(a)) and e.id == event]:
+                return found
+        return []
 
     def _write(
         self, addresses: list[Address], **parts: Handling | ManualReview | None

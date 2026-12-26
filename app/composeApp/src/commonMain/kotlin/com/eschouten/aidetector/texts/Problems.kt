@@ -42,7 +42,7 @@ fun words(problem: Problem): String {
     "camera_stream_invalid", "camera_stream_unsupported" -> t("The video of this camera cannot be read. Choose H.264 in the settings of the camera itself.")
     "camera_not_connected" -> t("The connection with the camera failed.")
     "camera_channel_gone" -> t("The camera no longer has that channel.")
-    "camera_check_again", "camera_check_gone" -> t("Look at the picture of the camera again before saving it.")
+    Problem.CAMERA_CHECK_AGAIN, "camera_check_gone" -> t("Look at the picture of the camera again before saving it.")
     "camera_check_slow" -> t("The camera took too long to send a picture.")
     "camera_check_no_space" -> t("The disk of the computer is full.")
     "camera_software_missing" -> t("A part of AI Detector that reads cameras is missing. Install AI Detector again.")
@@ -120,7 +120,6 @@ fun step(step: String): String = when (step) {
   "opening_model" -> t("Opening the model")
   "nvidia_download" -> t("Downloading the software for the NVIDIA card, which takes a while, once")
   "nvidia_check" -> t("Testing the NVIDIA card")
-  "tensorrt_download" -> t("Downloading what makes the NVIDIA card faster")
   "nvidia_clean" -> t("Removing the software for the NVIDIA card that an earlier version used")
   else -> t("Getting ready")
 }

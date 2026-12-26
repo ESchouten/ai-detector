@@ -3,6 +3,7 @@
 import asyncio
 import json
 import sys
+from dataclasses import replace
 from datetime import UTC, datetime
 from pathlib import Path
 
@@ -36,6 +37,7 @@ class Data(Around):
         self.preparing = asyncio.Event()
         self.prepared = asyncio.Event()
         self.prepared.set()
+        self.later = None
         self.write("config.json", BARN)
 
     def write(self, name, value):
@@ -53,7 +55,7 @@ class Data(Around):
         self.preparing.set()
         report("nvidia_download")
         await self.prepared.wait()
-        return command
+        return replace(command, later=self.later)
 
     async def beside(self, settings, tell):
         try:
@@ -256,6 +258,39 @@ async def test_switching_off_does_not_wait_until_the_computer_is_made_ready(
     data.prepared.set()
     await asyncio.sleep(0.05)
     assert data.starts == 0
+
+
+async def test_what_makes_it_faster_is_installed_while_it_runs_and_then_used(
+    serving, data
+):
+    installs, installed = [], asyncio.Event()
+
+    async def later():
+        try:
+            installs.append("begun")
+            await installed.wait()
+            installs.append("done")
+            data.later = None
+            return True
+        except asyncio.CancelledError:
+            installs.append("ended")
+            raise
+
+    data.later = later
+    supervisor = await serving()
+    supervisor.start()
+    await until(lambda: data.starts == 1 and installs)
+    # Other settings leave it going, and switching off ends it.
+    supervisor.restart("the settings changed")
+    await until(lambda: data.starts == 2)
+    assert installs == ["begun"]
+    supervisor.stop()
+    await until(lambda: "ended" in installs)
+    supervisor.start()
+    await until(lambda: data.starts == 3 and len(installs) == 3)
+    installed.set()
+    await until(lambda: data.starts == 4)
+    assert installs == ["begun", "ended", "begun", "done"]
 
 
 async def test_a_detector_that_does_not_stop_as_it_should_is_told(serving, data):

@@ -6,9 +6,9 @@ from datetime import datetime
 
 import pytest
 
-from aidetector.contract.recordings import IndividualMetadata
 from aidetector.server.individuals import Individuals
 from aidetector.server.problems import Problem
+from aidetector.server.recordings import Someone
 
 OUTLINE = [(1, 2), (30, 2), (30, 40)]
 CAMERA = "c" * 12
@@ -363,9 +363,7 @@ def test_each_kind_has_its_own_names_and_a_recording_goes_by_those_of_its_kind(
     assert (cows.names(), goats.names()) == (["412"], ["87"])
 
     def recorded(kind, digit, name=None):
-        return IndividualMetadata(
-            track=1, label=kind, kind=kind, sighting=id(digit), name=name, candidates=[]
-        )
+        return Someone(kind, id(digit), name, resembles=())
 
     name_of = individuals.name_of()
     assert name_of(recorded("cow", "1")) == "412"

@@ -368,7 +368,7 @@ class Installation(Around):
 
     async def take_newer_presets(self) -> None:
         """What follows a preset goes on with the one published now, once its
-        models can be had."""
+        models are here: watching goes on while they are downloaded."""
         await self.presets.fetch(self.client)
         detectors, identities = newer(
             self.settings,
@@ -378,12 +378,12 @@ class Installation(Around):
         detectors = {
             file: preset
             for file, preset in detectors.items()
-            if await self.models.can_be_had(detector_models(preset))
+            if await self.models.download(detector_models(preset))
         }
         identities = {
             file: preset
             for file, preset in identities.items()
-            if await self.models.can_be_had(preset.models)
+            if await self.models.download(preset.models)
         }
         if detectors or identities:
             await self.change(lambda s: follow(s, detectors, identities))
@@ -394,7 +394,7 @@ class Installation(Around):
             wait = 24 * HOUR
             try:
                 await self.take_newer_presets()
-            except (httpx.HTTPError, ValueError, Problem) as error:
+            except (httpx.HTTPError, OSError, ValueError, Problem) as error:
                 logger.warning("Newer presets have to wait: %r", error)
                 wait = HOUR
             await asyncio.sleep(wait)

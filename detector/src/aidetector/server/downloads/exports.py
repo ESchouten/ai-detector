@@ -3,9 +3,11 @@
 from __future__ import annotations
 
 import hashlib
+import json
 from collections import Counter
 from collections.abc import Iterator
 from datetime import UTC, datetime
+from itertools import batched
 from typing import Any
 
 from aidetector.server.downloads.zipping import Entry, as_json
@@ -74,7 +76,9 @@ def recordings(
 
 def named_pictures(folders: list[KindFolder], version: str) -> Iterator[Entry]:
     """Every picture under a name, and a manifest that says who is on each."""
-    photos: list[dict[str, Any]] = []
+    # As text, which takes the least memory: a large herd has tens of thousands.
+    photos: list[str] = []
+    names = set()
     for folder in folders:
         for sighting in folder.named():
             for number in range(1, sighting.file.crops + 1):
@@ -85,22 +89,26 @@ def named_pictures(folders: list[KindFolder], version: str) -> Iterator[Entry]:
                     continue  # It is removed meanwhile.
                 file = f"photos/{sighting.file.id}/crop-{number}.jpg"
                 yield file, picture
-                photos.append(
-                    {
-                        **_described(folder.kind, sighting, number),
-                        "file": file,
-                        "sha256": digest,
-                    }
-                )
-    manifest = {
+                about = _described(folder.kind, sighting, number)
+                about |= {"file": file, "sha256": digest}
+                photos.append(json.dumps(about, ensure_ascii=False))
+                names.add(sighting.given.name)
+    about = {
         "app": "AI Detector",
         "version": version,
         "created": datetime.now(UTC).isoformat(),
         **PICTURES,
-        "photos": photos,
-        "individuals": sorted({photo["individual"] for photo in photos}),
+        "individuals": sorted(names),
     }
-    yield "manifest.json", as_json(manifest)
+    yield "manifest.json", _manifest(about, photos)
+
+
+def _manifest(about: dict[str, Any], photos: list[str]) -> Iterator[str]:
+    """With a line for each photo."""
+    yield as_json(about).removesuffix("\n}\n") + ',\n  "photos": [\n'
+    for number, some in enumerate(batched(photos, 500)):
+        yield (",\n" if number else "") + ",\n".join(some)
+    yield "\n]}\n"
 
 
 def _described(kind: str, sighting: NamedSighting, number: int) -> dict[str, Any]:

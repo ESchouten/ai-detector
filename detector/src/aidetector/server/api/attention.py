@@ -144,7 +144,7 @@ class _Shown:
             one.sighting: Unnamed(
                 kind=one.kind,
                 sighting=one.sighting,
-                resembles=[candidate.name for candidate in one.candidates],
+                resembles=list(one.resembles),
             )
             for event in events
             for one in meant(event)
@@ -172,7 +172,7 @@ def _attention(server: Installation, device: str | None, language: str) -> Atten
     held = [
         event
         for event in server.archive.events(datetime.now(UTC) - timedelta(days=1))
-        if event.stage == "rejected" and not event.metadata.review
+        if event.stage == "rejected" and not event.reviewed
     ]
     return Attention(now=now, earlier=earlier, held_back=len(held))
 

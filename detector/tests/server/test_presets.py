@@ -279,6 +279,29 @@ def test_a_detector_takes_the_new_model_of_its_preset_and_keeps_what_was_chosen(
     assert let_go(after) == after
 
 
+@pytest.mark.anyio
+async def test_a_detector_moves_on_once_the_new_model_is_here(
+    installation, outside, monkeypatch
+):
+    presets = installation.presets
+    monkeypatch.setattr(presets, "source", "")
+    await installation.change(
+        lambda _: watching(read({"cameras": CAMERAS}), presets, "cow-catcher")
+    )
+    presets.detectors.newer = with_newer(presets, "cow-catcher", yolo=NEW_MODEL)
+
+    async def after(answer):
+        outside.replies["models.example.test"] = lambda _: answer
+        await installation.take_newer_presets()
+        [detector] = installation.settings.detectors.values()
+        return detector.yolo.model
+
+    assert await after(httpx.Response(404)) != NEW_MODEL["model"]
+    assert await after(httpx.Response(200, content=b"model")) == NEW_MODEL["model"]
+    [model] = installation.paths.models.rglob("*.pt")
+    assert model.read_bytes() == b"model"
+
+
 def test_a_detector_gets_the_facts_that_its_preset_has_alerts_tell(settings, presets):
     settings = watching(settings, presets, "cow-catcher")
     told = with_newer(presets, "cow-catcher", facts=["lactation"])

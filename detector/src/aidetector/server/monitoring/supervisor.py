@@ -19,7 +19,7 @@ import sys
 import time
 from collections.abc import AsyncGenerator, Awaitable, Callable, Coroutine
 from contextlib import asynccontextmanager
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from typing import Any, Literal
@@ -62,6 +62,9 @@ class DetectorCommand:
     program: str
     arguments: tuple[str, ...] = ()
     environment: dict[str, str] | None = None
+    later: Callable[[], Awaitable[bool]] | None = field(default=None, compare=False)
+    """Installs what only makes detection faster, while the detector runs.
+    True when it has that from its next start on."""
 
     async def start(
         self, *arguments: str, **options: Any
@@ -163,6 +166,8 @@ class Supervisor:
         self._failures = 0
         self._again_at: datetime | None = None
         self._process: asyncio.subprocess.Process | None = None
+        self._installing: asyncio.Task[None] | None = None
+        """What is installed while the detector runs."""
 
     # ---- what is wanted ------------------------------------------------------------------
 
@@ -270,6 +275,8 @@ class Supervisor:
         while self._wanted != "quit":
             self._asked.clear()
             if not self.on:
+                async with self._busy:
+                    await self._end_installing()
                 await self._asked.wait()
                 continue
             began = time.monotonic()
@@ -286,6 +293,7 @@ class Supervisor:
                 self._failed(Trouble(code="detector_failed", params={"detail": name}))
             if self.on and self._state == "failed":
                 await self._back_off(time.monotonic() - began)
+        await self._end_installing()
         self.transcript.flush()
 
     def quit(self) -> None:
@@ -303,6 +311,7 @@ class Supervisor:
         self._trouble = trouble
         self._state = "failed" if self.on else "paused"
         self.transcript.note(f"Failed: {trouble.code} {trouble.params or ''}")
+        self.transcript.flush()
 
     async def _back_off(self, ran: float) -> None:
         self._failures = 1 if ran >= GOOD_RUN else self._failures + 1
@@ -353,6 +362,8 @@ class Supervisor:
             limit=16 * 1024 * 1024,
         )
         self._process, self._state = process, "watching"
+        if command.later:
+            self._install(command.later)
         reading = asyncio.gather(self._listen(process), self._copy(process))
         try:
             async with while_running(
@@ -372,6 +383,24 @@ class Supervisor:
         if trouble := self._not_ready():
             raise Problem(trouble.code, **{"detail": trouble.params.get("detail")})
         raise Problem("detector_stopped", exit=code)
+
+    def _install(self, later: Callable[[], Awaitable[bool]]) -> None:
+        """One at a time. It goes on when the detector starts again, and ends
+        when monitoring is switched off."""
+        if self._installing and not self._installing.done():
+            return
+
+        async def install() -> None:
+            if await later():
+                self.restart("faster detection is installed")
+
+        self._installing = asyncio.create_task(install())
+
+    async def _end_installing(self) -> None:
+        if self._installing:
+            self._installing.cancel()
+            await asyncio.gather(self._installing, return_exceptions=True)
+            self._installing = None
 
     def _report(self, step: str) -> None:
         self._step = step

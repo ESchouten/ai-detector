@@ -84,31 +84,32 @@ def runtime(bundle, data):
 
 
 async def prepared(nvidia):
+    """For the start after all is installed, with the steps that were waited for."""
     steps = []
     command = await nvidia.prepare(read(SETTINGS), DETECTOR, steps.append)
+    if command.later and await command.later():
+        command = await nvidia.prepare(read(SETTINGS), DETECTOR, steps.append)
     return command, steps
 
 
 @pytest.mark.anyio
-async def test_cuda_is_installed_once_checked_at_every_start_and_tensorrt_comes_with_it(
+async def test_cuda_is_installed_once_and_tensorrt_while_the_detector_runs_on_it(
     computer, tmp_path
 ):
     bundle, _, _ = computer
     nvidia, notes = runtime(bundle, tmp_path / "data")
-    command, steps = await prepared(nvidia)
-    assert steps == ["nvidia_download", "nvidia_check", "tensorrt_download"]
+    steps = []
+    command = await nvidia.prepare(read(SETTINGS), DETECTOR, steps.append)
+    assert steps == ["nvidia_download", "nvidia_check"]
     assert Path(command.program).parts[-2:] == ("Scripts", "python.exe")
-    assert command.arguments == (
-        "-I",
-        "-u",
-        str(bundle / "run.py"),
-        "--prefer-tensorrt",
-    )
+    assert command.arguments == ("-I", "-u", str(bundle / "run.py"))
     assert command.environment["CUDA_VISIBLE_DEVICES"] == UUID
     assert any("NVIDIA RTX 5060" in note for note in notes)
-    again, steps = await prepared(nvidia)
-    assert steps == ["nvidia_check"]
-    assert again == command
+    assert await command.later()
+    again = await nvidia.prepare(read(SETTINGS), DETECTOR, steps.append)
+    assert steps == ["nvidia_download", "nvidia_check", "nvidia_check"]
+    assert again.arguments == (*command.arguments, "--prefer-tensorrt")
+    assert again.later is None
     assert (bundle / "uv-calls.txt").read_text().splitlines() == [
         "venv --no-config",
         "pip sync",
@@ -126,26 +127,25 @@ async def test_the_environment_of_an_earlier_version_goes_with_what_only_it_used
 
     async def updated(*packages):
         (bundle / "pylock.cuda.toml").write_text(" ".join(packages))
-        command, steps = await prepared(nvidia)
+        command, _ = await prepared(nvidia)
         cleaned = (bundle / "uv-calls.txt").read_text().splitlines()[-1]
         left = {str(folder) for folder in environments.iterdir()}
-        return command.program, steps[-1], cleaned, left
+        return command.program, cleaned, left
 
     await updated("torch==2.15.0", "nvidia_cublas==13.1", "idna==3.10")
-    program, step, cleaned, left = await updated("torch==2.16.0", "idna==3.10")
-    assert step == "nvidia_clean"
+    program, cleaned, left = await updated("torch==2.16.0", "idna==3.10")
     assert cleaned == "cache clean --no-config nvidia_cublas torch"
     [only] = left
     assert program.startswith(only)
 
     # Detection starts all the same when that fails, and it is tried again.
     fixture(cache_fails=True)
-    program, _, _, left = await updated("torch==2.17.0", "idna==3.10")
+    program, _, left = await updated("torch==2.17.0", "idna==3.10")
     assert len(left) == 2 and any(program.startswith(folder) for folder in left)
     assert "the cache is in use" in notes
     fixture()
-    _, step, cleaned, left = await updated("torch==2.17.0", "idna==3.10")
-    assert (step, cleaned) == ("nvidia_clean", "cache clean --no-config torch")
+    _, cleaned, left = await updated("torch==2.17.0", "idna==3.10")
+    assert cleaned == "cache clean --no-config torch"
     assert len(left) == 1
 
 
@@ -186,14 +186,13 @@ async def test_a_tensorrt_failure_keeps_cuda_and_waits_a_day(
     marker = next((tmp_path / "data" / "runtimes" / "nvidia").glob("*/tensorrt.json"))
     assert json.loads(marker.read_text())["retry_after"] > time.time() + 86000
     fixture()
-    _, steps = await prepared(nvidia)
-    assert steps == ["nvidia_check"]
+    command, _ = await prepared(nvidia)
+    assert "--prefer-tensorrt" not in command.arguments
     # A day later it is tried again.
     marker.write_text(
         json.dumps({**json.loads(marker.read_text()), "retry_after": time.time() - 1})
     )
-    command, steps = await prepared(nvidia)
-    assert steps == ["nvidia_check", "tensorrt_download"]
+    command, _ = await prepared(nvidia)
     assert "--prefer-tensorrt" in command.arguments
 
 
@@ -207,8 +206,8 @@ async def test_a_tensorrt_failure_is_tried_again_with_another_driver(
     await prepared(nvidia)
     fixture()
     card(driver="590.10")
-    command, steps = await prepared(nvidia)
-    assert "tensorrt_download" in steps and "--prefer-tensorrt" in command.arguments
+    command, _ = await prepared(nvidia)
+    assert "--prefer-tensorrt" in command.arguments
 
 
 @pytest.mark.anyio
@@ -218,6 +217,7 @@ async def test_cards_before_ampere_get_no_tensorrt(computer, tmp_path):
     nvidia, _ = runtime(bundle, tmp_path / "data")
     command, steps = await prepared(nvidia)
     assert steps == ["nvidia_download", "nvidia_check"]
+    assert command.later is None
     assert "--prefer-tensorrt" not in command.arguments
 
 

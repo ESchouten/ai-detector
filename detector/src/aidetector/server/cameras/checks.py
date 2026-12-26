@@ -3,7 +3,6 @@ one, and an address is saved only after it showed one."""
 
 from __future__ import annotations
 
-import asyncio
 import shutil
 import time
 import uuid
@@ -15,7 +14,6 @@ from aidetector.server.cameras.stream import take_picture
 from aidetector.server.problems import Problem
 
 VALID_FOR = 15 * 60.0
-KEPT = 16
 
 
 @dataclass(frozen=True)
@@ -36,22 +34,20 @@ class CameraChecks:
         self.now = now
         self._take = take
         self._checks: dict[str, _Check] = {}
-        self._one_at_a_time = asyncio.Lock()
-        """Several cameras are added at once, and decoding all would take the computer."""
+        self._emptied = False
 
     async def check(self, source: str) -> str:
         """The ID of the check, once the camera showed a picture."""
-        async with self._one_at_a_time:
-            self._make_room()
-            id = str(uuid.uuid4())
-            picture = self.directory / f"{id}.jpg"
-            try:
-                await self._take(source, picture)
-            except BaseException:
-                picture.unlink(missing_ok=True)
-                raise
-            self._checks[id] = _Check(source, self.now(), picture)
-            return id
+        self._make_room()
+        id = str(uuid.uuid4())
+        picture = self.directory / f"{id}.jpg"
+        try:
+            await self._take(source, picture)
+        except BaseException:
+            picture.unlink(missing_ok=True)
+            raise
+        self._checks[id] = _Check(source, self.now(), picture)
+        return id
 
     def _valid(self, id: str | None) -> _Check | None:
         check = self._checks.get(id or "")
@@ -68,10 +64,11 @@ class CameraChecks:
         return check.picture if check else None
 
     def _make_room(self) -> None:
-        if not self._checks:
+        if not self._emptied:
             # What an earlier run left.
             shutil.rmtree(self.directory, ignore_errors=True)
+            self._emptied = True
         self.directory.mkdir(parents=True, exist_ok=True, mode=0o700)
         for id in list(self._checks):
-            if not self._valid(id) or len(self._checks) >= KEPT:
+            if not self._valid(id):
                 self._checks.pop(id).picture.unlink(missing_ok=True)

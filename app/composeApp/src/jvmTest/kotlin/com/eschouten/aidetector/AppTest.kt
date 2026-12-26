@@ -94,6 +94,7 @@ import com.eschouten.aidetector.texts.clock
 import com.eschouten.aidetector.texts.today
 import com.eschouten.aidetector.ui.Nearby
 import java.util.TimeZone
+import java.util.concurrent.atomic.AtomicInteger
 import kotlin.test.AfterTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -545,6 +546,34 @@ class AppTest {
       assertEquals("Calving pen", sent<CameraChange>("PUT cameras/barn").name)
       waitUntil("the list again", 20_000) { pages.current == Route.Setting(SettingsPage.Cameras) }
     }
+  }
+
+  @Test
+  fun camerasAreLookedAtInTurnsAndOnceMoreWhenSomebodyTookLongToNameThem() {
+    server.watches()
+    server.answer("POST cameras/search") { FoundCameras(List(5) { FoundCamera("http://192.168.1.3$it/onvif/device_service", "Camera $it") }, complete = true) }
+    server.answer("POST cameras/connect") { CameraStream("rtsp" + json.decodeFromString<CameraLogin>(it.body).address.removePrefix("http"), emptyList(), null) }
+    val (looking, most) = AtomicInteger() to AtomicInteger()
+    val checks = AtomicInteger()
+    server.answer("POST cameras/checks") {
+      most.accumulateAndGet(looking.incrementAndGet(), ::maxOf)
+      Thread.sleep(100)
+      looking.decrementAndGet()
+      Check("${checks.incrementAndGet()}")
+    }
+    server.answer("POST cameras") {
+      if (json.decodeFromString<CameraChange>(it.body).check!!.toInt() <= 5) throw Problem(Problem.CAMERA_CHECK_AGAIN)
+      Changed("barn", server.snapshot)
+    }
+    val pages = Pages(mutableStateListOf(Route.Today, Route.Settings, Route.Setting(SettingsPage.Cameras), Route.Edit(Editable.Camera)))
+    shown(app = { App(device, Server(server.address), pages) }) {
+      press("Connect 5 cameras")
+      press("Add 5 cameras")
+      waitUntil("the list again", 20_000) { pages.current == Route.Setting(SettingsPage.Cameras) }
+    }
+    assertEquals(2, most.get())
+    val saved = server.asked.filter { it.call == "POST cameras" }.map { json.decodeFromString<CameraChange>(it.body) }
+    assertEquals(List(5) { "Camera $it" }, saved.filter { it.check!!.toInt() > 5 }.map { it.name })
   }
 
   @Test

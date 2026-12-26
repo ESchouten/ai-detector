@@ -26,6 +26,9 @@ class Problem(val code: String, val params: Map<String, JsonPrimitive> = emptyMa
     /** A camera wants a login, or another one. */
     const val CAMERA_LOGIN_REFUSED = "camera_login_refused"
 
+    /** The picture that a camera showed is too old to save it with. */
+    const val CAMERA_CHECK_AGAIN = "camera_check_again"
+
     const val SETTINGS_DAMAGED = "settings_damaged"
     const val SETTINGS_MISSING = "settings_missing"
   }

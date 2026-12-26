@@ -17,9 +17,9 @@ from heapq import heapify, heappop, heappush
 from itertools import groupby
 from typing import Literal
 
-from aidetector.contract.recordings import Handling, IndividualMetadata
+from aidetector.contract.recordings import Handling
 from aidetector.server.individuals import natural
-from aidetector.server.recordings import Event, NameOf
+from aidetector.server.recordings import Event, NameOf, Someone
 from aidetector.server.settings.kinds import Kind
 from aidetector.server.settings.model import Settings, called
 
@@ -62,14 +62,14 @@ def asked(
     settings: Settings, kinds: Mapping[str, Kind], language: str | None
 ) -> Callable[[Event], Asked]:
     def of(event: Event) -> Asked:
-        detector = settings.detectors.get(event.metadata.detector or "")
+        detector = settings.detectors.get(event.detector or "")
         if not detector:
             return Asked(event.address.category, called=event.address.category)
         preset = detector.preset.id if detector.preset else ""
         kind = kinds.get(detector.kind or "")
         words = kind.called(language) if kind else None
         if not kind or not words or preset not in words.now:
-            task = preset or event.metadata.detector or ""
+            task = preset or event.detector or ""
             return Asked(task, called(detector), detector.kind, detector.facts)
         return Asked(
             task=preset,
@@ -126,10 +126,9 @@ def matters(
     for event in events:
         # What the AI rejected called nobody, and one event can be recorded in
         # two categories.
-        copy = event.metadata.event_id
-        if (event.stage == "rejected" and not event.metadata.review) or copy in seen:
+        if (event.stage == "rejected" and not event.reviewed) or event.id in seen:
             continue
-        seen.update({copy} - {None})
+        seen.update({event.id} - {None})
         asks, state = asked(event), "open"
         if event.stage == "rejected":
             state = "wrong"
@@ -152,7 +151,7 @@ def _matter(
     state: State,
     now: datetime,
 ) -> Matter:
-    handled = [h for event in events if (h := event.metadata.handling)]
+    handled = [h for event in events if (h := event.handling)]
     handling = max(handled, key=lambda handling: handling.at, default=None)
     if state == "open":
         if any(map(_was_seen, events)):
@@ -166,14 +165,13 @@ def _matter(
 
 def _was_seen(event: Event) -> bool:
     """A person knows of it: here, or by what they made of it on Telegram."""
-    review, handling = event.metadata.review, event.metadata.handling
-    return bool(review) or bool(handling and handling.state == "done")
+    handled = event.handling is not None and event.handling.state == "done"
+    return event.reviewed or handled
 
 
-def meant(event: Event) -> list[IndividualMetadata]:
+def meant(event: Event) -> list[Someone]:
     """Those in it that it can be about."""
-    there = event.metadata.individuals or []
-    return [one for one in there if event.metadata.kind in {None, one.kind}]
+    return [one for one in event.individuals if event.kind in {None, one.kind}]
 
 
 def _names(event: Event, name_of: NameOf) -> set[str]:
@@ -208,8 +206,8 @@ def _bundled(
         )
         left -= {event.address for event in run}
     nameless = [event for event in events if not names[event.address]]
-    nameless.sort(key=lambda event: event.metadata.camera or "")
-    for _, there in groupby(nameless, key=lambda event: event.metadata.camera):
+    nameless.sort(key=lambda event: event.camera or "")
+    for _, there in groupby(nameless, key=lambda event: event.camera):
         for run in _runs(there, OCCASION):
             yield [], run
 

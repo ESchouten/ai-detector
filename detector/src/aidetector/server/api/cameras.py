@@ -168,7 +168,7 @@ async def history(
     events = await asyncio.to_thread(server.archive.events, since)
     recordings: defaultdict[str, list[Moment]] = defaultdict(list)
     for event in events:
-        if camera := event.metadata.camera:
+        if camera := event.camera:
             moment = Moment(
                 recording=str(event.address),
                 at=event.start,

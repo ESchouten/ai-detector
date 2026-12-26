@@ -11,10 +11,11 @@ from typing import get_args
 
 import httpx
 import pytest
+from fastapi.testclient import TestClient
 from starlette.websockets import WebSocketDisconnect
 
 from aidetector.adapters.ai import Failure
-from aidetector.server.api.app import openapi
+from aidetector.server.api.app import create_app, openapi
 from aidetector.server.problems import Code
 from aidetector.server.providers import following
 from tests.server.test_individuals import id as sighting_id
@@ -483,6 +484,25 @@ def test_individuals_are_named_thrown_away_and_removed(local, installation):
     assert ok(local.get("/individuals/cow"))["individuals"] == []
     problem(local.get("/named-pictures"), 404, "nobody_named")
     problem(local.get("/individuals/No%20kind"), 404, "kind_gone")
+
+
+# ---- the app for browsers ---------------------------------------------------------------
+
+
+def test_a_browser_gets_the_app_compressed_and_asks_whether_it_changed(
+    installation, tmp_path, monkeypatch
+):
+    built = tmp_path / "built"
+    built.mkdir()
+    (built / "index.html").write_text("<p>AI Detector</p>" * 100)
+    monkeypatch.setenv("AIDETECTOR_APP", str(built))
+    with TestClient(create_app(installation), "http://localhost") as browser:
+        page = browser.get("/")
+        assert page.text == "<p>AI Detector</p>" * 100
+        assert page.headers["content-encoding"] == "gzip"
+        assert page.headers["cache-control"] == "no-cache"
+        known = {"If-None-Match": page.headers["etag"]}
+        assert browser.get("/", headers=known).status_code == 304
 
 
 # ---- recordings -------------------------------------------------------------------------

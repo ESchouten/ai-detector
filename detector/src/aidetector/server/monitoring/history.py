@@ -8,6 +8,7 @@ server last ran: between that and its next start nothing was watched.
 from __future__ import annotations
 
 import contextlib
+import logging
 from collections import defaultdict
 from collections.abc import Iterable, Mapping
 from datetime import date, datetime, time, timedelta
@@ -17,6 +18,8 @@ from typing import Literal, NamedTuple
 from pydantic import AwareDatetime, BaseModel, ValidationError
 
 from aidetector.server.settings.version_1_0 import camera_then
+
+logger = logging.getLogger(__name__)
 
 DAYS_KEPT = 30
 WatchState = Literal["watched", "connecting", "offline", "paused", "stopped"]
@@ -69,14 +72,17 @@ class WatchHistory:
 
     def start(self) -> datetime | None:
         """Ends what still went on when the server last ran, and says when that was."""
-        self.directory.mkdir(parents=True, exist_ok=True)
         ended = self._alive()
-        if ended:
-            self._day = ended.astimezone().date()
-            for line in self._lines(self._day):
-                self._states[line.camera] = line.state
-            self._write(dict.fromkeys(self._states, "stopped"), ended)
-            self._states.clear()
+        try:
+            self.directory.mkdir(parents=True, exist_ok=True)
+            if ended:
+                self._day = ended.astimezone().date()
+                for line in self._lines(self._day):
+                    self._states[line.camera] = line.state
+                self._write(dict.fromkeys(self._states, "stopped"), ended)
+        except OSError as error:
+            logger.warning("Could not note until when was watched: %s", error)
+        self._states.clear()
         return ended
 
     def sample(
@@ -144,7 +150,12 @@ class WatchHistory:
         return lines
 
     def _alive(self) -> datetime | None:
-        with contextlib.suppress(FileNotFoundError, ValueError):
-            saved = self._alive_file.read_text("utf-8").strip()
-            return datetime.fromisoformat(saved).astimezone()
+        with contextlib.suppress(FileNotFoundError):
+            try:
+                saved = self._alive_file.read_text("utf-8", "replace").strip()
+                return datetime.fromisoformat(saved).astimezone()
+            except ValueError:
+                # A power cut can leave the file empty, at that very moment.
+                written = self._alive_file.stat().st_mtime
+                return datetime.fromtimestamp(written).astimezone()
         return None

@@ -64,12 +64,14 @@ def log_to(directory: Path) -> None:
 
 START = 32 * 1024
 LATEST = 96 * 1024
+WRITTEN_EVERY = 60.0
 OMITTED = "\n\n[Earlier activity left out: this is how it started, and the latest.]\n\n"
 
 
 class Transcript:
     """What the detector says since monitoring was switched on: how it started
-    and the latest, in a file that is written once a second at most."""
+    and the latest, in a file that is written anew once a minute at most.
+    logs/detector.log has every line at once."""
 
     def __init__(self, path: Path):
         self.path = path
@@ -105,7 +107,7 @@ class Transcript:
                 _, _, self._latest = self._latest[-LATEST:].partition("\n")
                 self._omitted = True
             if not self._writing:
-                self._writing = threading.Timer(1.0, self.flush)
+                self._writing = threading.Timer(WRITTEN_EVERY, self.flush)
                 self._writing.daemon = True
                 self._writing.start()
 

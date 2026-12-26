@@ -1,7 +1,8 @@
 """When each camera was really watched."""
 
 import json
-from datetime import datetime
+import os
+from datetime import datetime, timedelta
 
 from aidetector.server.monitoring.history import WatchHistory
 
@@ -55,17 +56,21 @@ def test_files_damaged_by_a_power_cut_do_not_end_the_history(tmp_path):
             {"at": at(6, hour).isoformat(), "camera": "barn", "state": state}
         )
 
-    # A line cut short between two whole ones, and the file of the last moment left empty.
+    # A line cut short between two whole ones, and the file of the last moment left
+    # empty at ten past ten.
     (tmp_path / "2026-10-06.jsonl").write_text(
         "\n".join([line(8, "watched"), '{"at":"2026-10-06T0', line(10, "offline"), ""])
     )
     (tmp_path / "alive").write_text("")
+    cut = at(6, 10) + timedelta(minutes=10)
+    os.utime(tmp_path / "alive", (cut.timestamp(), cut.timestamp()))
     history = WatchHistory(tmp_path)
-    assert history.start() is None
+    assert history.start() == cut
     history.sample({"barn": "watched"}, at(6, 11))
     assert shape(history.read(at(6, 0), at(6, 23))["barn"]) == [
         (at(6, 8), at(6, 10), "watched"),
-        (at(6, 10), at(6, 11), "offline"),
+        (at(6, 10), cut, "offline"),
+        (cut, at(6, 11), "stopped"),
     ]
 
 

@@ -7,6 +7,7 @@ import com.eschouten.aidetector.api.Described
 import com.eschouten.aidetector.api.LiveFrame
 import com.eschouten.aidetector.api.LiveMessage
 import com.eschouten.aidetector.api.Looking
+import com.eschouten.aidetector.api.Problem
 import com.eschouten.aidetector.api.Revisions
 import com.eschouten.aidetector.api.RevisionsTold
 import com.eschouten.aidetector.api.Snapshot
@@ -111,15 +112,20 @@ class MadeUp : AutoCloseable {
 
   override fun close() = stop()
 
+  /** Answers [call] with what [make] gives, or with the problem that it throws. */
   inline fun <reified T> answer(call: String, crossinline make: (Asked) -> T) = answerText(call) { json.encodeToString(make(it)) }
 
   fun answerText(call: String, make: (Asked) -> String) {
-    answers[call] = { HttpStatusCode.OK to make(it) }
+    answers[call] = {
+      try {
+        HttpStatusCode.OK to make(it)
+      } catch (told: Problem) {
+        HttpStatusCode.BadRequest to json.encodeToString(Trouble(told.code))
+      }
+    }
   }
 
-  fun refuse(call: String, code: String) {
-    answers[call] = { HttpStatusCode.BadRequest to json.encodeToString(Trouble(code)) }
-  }
+  fun refuse(call: String, code: String) = answerText(call) { throw Problem(code) }
 
   /** Tells it to every app that is open. */
   fun tell(message: LiveMessage) = runBlocking {

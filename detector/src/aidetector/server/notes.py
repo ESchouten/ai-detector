@@ -87,7 +87,12 @@ class Notes:
                 self._write(changed)
 
     def note(self, **notes: Any) -> None:
-        self.change(lambda _: {name: value or None for name, value in notes.items()})
+        """What the server notes for its next start. It goes on without on a
+        disk that is full."""
+        try:
+            self.change(lambda _: {name: note or None for name, note in notes.items()})
+        except OSError as error:
+            logger.warning("Could not note %s: %s", ", ".join(notes), error)
 
     def _write(self, noted: Noted) -> None:
         write_json(self.path, noted.model_dump(mode="json", exclude_none=True))

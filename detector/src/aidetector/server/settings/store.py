@@ -191,4 +191,8 @@ class SettingsStore:
             settings = refitted(
                 self._present_form(config, app), self.presets.identities.valid()
             )
-            return settings and self._replace(settings, "invalid")
+            try:
+                return settings and self._replace(settings, "invalid")
+            except OSError:
+                logger.exception("Could not save the settings as their presets are now")
+                return None

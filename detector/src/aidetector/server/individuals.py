@@ -12,7 +12,7 @@ import json
 import re
 import threading
 from collections import defaultdict
-from collections.abc import Callable, Collection, Iterable
+from collections.abc import Callable, Collection, Iterable, Iterator
 from dataclasses import dataclass
 from datetime import datetime, timedelta
 from pathlib import Path
@@ -35,9 +35,9 @@ from aidetector.contract.individuals import (
     SightingFile,
     Tally,
 )
-from aidetector.contract.recordings import IndividualMetadata
 from aidetector.server.files import read_json, write_json
 from aidetector.server.problems import Problem, gone
+from aidetector.server.recordings import NameOf, Someone
 
 PICTURES_SHOWN = 12
 DOUBTS_SHOWN = 24
@@ -349,13 +349,13 @@ class KindFolder:
                 )
         return found[:DOUBTS_SHOWN]
 
-    def name_of(self) -> Callable[[IndividualMetadata], str | None]:
+    def name_of(self) -> NameOf:
         """What an individual in a recording is called now: as the recording
         has it while its sighting has no name, and nothing once that is gone."""
         ids, names = self._ids(), self._names()
         given = names.given
 
-        def name(individual: IndividualMetadata) -> str | None:
+        def name(individual: Someone) -> str | None:
             id = individual.sighting
             if id not in ids or id in names.discarded:
                 return None
@@ -363,7 +363,7 @@ class KindFolder:
 
         return name
 
-    def unnamed(self) -> Callable[[IndividualMetadata], bool]:
+    def unnamed(self) -> Callable[[Someone], bool]:
         """Whether an individual in a recording has no name, and still has
         pictures to give it one by."""
         ids, names = self._ids(), self._names()
@@ -376,15 +376,14 @@ class KindFolder:
         named = len(ids & self._names().given.keys())
         return named, len(ids) - named
 
-    def named(self) -> list[NamedSighting]:
-        """To train a model with, so without names that are in doubt."""
+    def named(self) -> Iterator[NamedSighting]:
+        """To train a model with, so without names that are in doubt. One by
+        one: the outlines of a large herd are more than memory holds."""
         names = self._names()
         doubted = {s.id for s in self.seen().suspects} - names.by_people.keys()
-        return [
-            NamedSighting(file, given)
-            for id, given in names.given.items()
-            if id not in doubted and (file := self._file(id))
-        ]
+        for id, given in names.given.items():
+            if id not in doubted and (file := self._file(id)):
+                yield NamedSighting(file, given)
 
     # ---- naming --------------------------------------------------------------------------
 
@@ -529,15 +528,15 @@ class Individuals:
         """Another text once anything of what the app shows changed."""
         return str(max((folder.changed() for folder in self.all()), default=0))
 
-    def unnamed(self) -> Callable[[IndividualMetadata], bool]:
+    def unnamed(self) -> Callable[[Someone], bool]:
         by_kind = {folder.kind: folder.unnamed() for folder in self.all()}
         return lambda one: one.kind in by_kind and by_kind[one.kind](one)
 
-    def name_of(self) -> Callable[[IndividualMetadata], str | None]:
+    def name_of(self) -> NameOf:
         """What an individual in a recording is called now."""
         by_kind = {folder.kind: folder.name_of() for folder in self.all()}
 
-        def name(individual: IndividualMetadata) -> str | None:
+        def name(individual: Someone) -> str | None:
             named = by_kind.get(individual.kind)
             return named(individual) if named else None
 

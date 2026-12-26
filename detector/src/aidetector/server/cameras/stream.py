@@ -26,7 +26,8 @@ FAILURES: dict[Code, str] = {
     "camera_check_no_space": r"No space left on device|Disk quota exceeded",
     "camera_login_refused": r"\b(401|403)\b|unauthori[sz]ed|not ?authori[sz]ed"
     r"|(authentication|authorization) failed",
-    "camera_no_answer": r"refused|not known|unreachable|timed? ?out|timeout|No route",
+    "camera_no_answer": r"refused|not known|unreachable|timed? ?out|timeout|No route"
+    r"|Host is down",
     "camera_stream_unsupported": r"Invalid data found|does not contain any stream"
     r"|matches no streams|unsupported codec|decoder.*not found"
     r"|Could not find codec parameters",

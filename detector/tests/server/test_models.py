@@ -43,6 +43,24 @@ async def test_a_model_can_be_had_when_it_is_published_or_here_already(models, o
     assert not await models.can_be_had(["https://models.example/other.onnx"])
 
 
+@pytest.mark.anyio
+async def test_a_model_is_here_once_all_of_it_was_downloaded(models, outside):
+    file = models.directory / folder_of(LINK) / "yolo26l.onnx"
+
+    async def cut_off():
+        yield b"half of "
+        raise httpx.ReadError("the line went down")
+
+    outside.replies["models.example"] = lambda _: httpx.Response(200, content=cut_off())
+    assert not await models.download([LINK])
+    assert list(file.parent.iterdir()) == []
+    outside.replies["models.example"] = lambda _: httpx.Response(200, content=b"model")
+    assert await models.download(["yolo26l.pt", LINK])
+    assert file.read_bytes() == b"model"
+    assert await models.download([LINK])
+    assert len(outside.to("models.example")) == 2
+
+
 def settings_with(model):
     """That recognise cows, and have a detector with this model."""
     identity = IDENTITIES.get("cow")

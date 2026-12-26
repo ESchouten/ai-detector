@@ -86,9 +86,13 @@ async def found_by_name(port: int) -> AsyncGenerator[None]:
 
 @contextmanager
 def noted(data: Path, port: int) -> Generator[None]:
-    """server.json tells the desktop app where the server of this folder is."""
+    """server.json tells the desktop app where the server of this folder is,
+    unless the disk is full."""
     file = data / "server.json"
-    file.write_text(json.dumps({"port": port, "pid": os.getpid()}), "utf-8")
+    try:
+        file.write_text(json.dumps({"port": port, "pid": os.getpid()}), "utf-8")
+    except OSError as error:
+        logger.warning("Could not note where this server is: %s", error)
     try:
         yield
     finally:
@@ -131,6 +135,8 @@ async def _run(
         log_config=None,
         access_log=False,
         ws="websockets-sansio",
+        # What goes over it is pictures, which do not get any smaller.
+        ws_per_message_deflate=False,
         lifespan="on",
     )
     server = uvicorn.Server(config)

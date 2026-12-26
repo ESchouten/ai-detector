@@ -10,6 +10,7 @@ from pathlib import Path
 from typing import Any
 
 from fastapi import APIRouter, Depends, FastAPI, Request
+from fastapi.middleware.gzip import GZipMiddleware
 from fastapi.responses import JSONResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic.json_schema import models_json_schema
@@ -100,6 +101,9 @@ def create_app(installation: Installation) -> FastAPI:
     app = FastAPI(lifespan=lifespan, openapi_url=None)
     app.state.installation = installation
     app.add_exception_handler(Problem, _problem)
+    # The app for the browser is 16 MB, of which a third is left. Pictures, clips
+    # and ZIP files are small as they are, and pass as they are.
+    app.add_middleware(GZipMiddleware, compresslevel=6)
     app.include_router(_api())
     if built := _browser_app():
         app.mount("/", _Revalidated(directory=built, html=True))

@@ -21,7 +21,7 @@ from aidetector.server.recordings import (
 
 router = APIRouter(prefix="/recordings")
 
-HOUR = 60 * 60
+WEEK = 7 * 24 * 60 * 60
 
 type Wanted = Annotated[Filter, Query()]
 
@@ -69,7 +69,8 @@ async def export(
 @router.get("/{id:path}/media/{file}")
 def media(id: str, file: str, server: Server) -> FileResponse:
     path, kind = server.archive.media(server.archive.address(id), file)
-    return shown(path, kind, HOUR)
+    # The pictures and clip of a recording never change.
+    return shown(path, kind, WEEK)
 
 
 class Review(BaseModel):

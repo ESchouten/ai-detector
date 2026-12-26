@@ -37,6 +37,7 @@ import com.eschouten.aidetector.api.Camera
 import com.eschouten.aidetector.api.CameraChange
 import com.eschouten.aidetector.api.CameraLogin
 import com.eschouten.aidetector.api.CameraStream
+import com.eschouten.aidetector.api.Changed
 import com.eschouten.aidetector.api.FoundCamera
 import com.eschouten.aidetector.api.Problem
 import com.eschouten.aidetector.texts.counted
@@ -72,6 +73,8 @@ import com.eschouten.aidetector.ui.loaded
 import com.eschouten.aidetector.ui.rememberWork
 import io.ktor.http.decodeURLPart
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.sync.Semaphore
+import kotlinx.coroutines.sync.withPermit
 
 @Composable
 fun CamerasPage() {
@@ -130,9 +133,12 @@ internal fun hostOf(address: String): String =
 
 // ---- a camera that shows itself before it is saved --------------------------------------
 
-/** Where a camera is, and what it shows there. Only what showed a picture can be saved. */
+/** Where a camera is, and what it shows there, once it has its turn. Only what showed a picture
+ *  can be saved. */
 @Stable
-private class Candidate(private val api: Api, scope: CoroutineScope, address: String, val otherwise: String) {
+private class Candidate(
+  private val api: Api, scope: CoroutineScope, address: String, val otherwise: String, private val turns: Semaphore = Semaphore(1),
+) {
   var address by mutableStateOf(withoutLogin(address))
   var login by mutableStateOf(loginOf(address))
 
@@ -154,12 +160,26 @@ private class Candidate(private val api: Api, scope: CoroutineScope, address: St
       login = loginOf(address)
       address = withoutLogin(address)
     }
-    val found = api.connect(CameraLogin(address, login.user.trim(), login.password, channel))
-    stream = found
-    check = api.check(found.source).id
+    turns.withPermit {
+      val found = api.connect(CameraLogin(address, login.user.trim(), login.password, channel))
+      stream = found
+      check = api.check(found.source).id
+    }
   }
 
-  fun change(name: String = this.name.ifBlank { otherwise }) = stream!!.let { CameraChange(name.trim(), it.source, it.onvif, check) }
+  /** Saves it in the place of camera [id], or as a new one. Who took their time to give it a name
+   *  has it look once more. */
+  suspend fun save(name: String = this.name.ifBlank { otherwise }, id: String? = null): Changed {
+    val (source, _, onvif) = stream!!
+    suspend fun saved() = api.save(CameraChange(name.trim(), source, onvif, check), id)
+    return try {
+      saved()
+    } catch (old: Problem) {
+      if (old.code != Problem.CAMERA_CHECK_AGAIN) throw old
+      check = api.check(source).id
+      saved()
+    }
+  }
 }
 
 /** What it shows, or how far it got. */
@@ -201,9 +221,11 @@ fun NewCameras(onAdded: () -> Unit) {
   Unsaved(candidates.isNotEmpty())
   if (candidates.isEmpty()) Choosing { chosen ->
     val names = session.snapshot.cameras.mapTo(mutableListOf()) { it.name }
+    // A farm may have dozens, more than its computer can open at once.
+    val turns = Semaphore(2)
     chosen.forEach { camera ->
       names += free(camera.name.ifBlank { t("Camera {number}", "number" to names.size + 1) }, names)
-      candidates += Candidate(session.api, scope, camera.address, names.last()).also { it.look() }
+      candidates += Candidate(session.api, scope, camera.address, names.last(), turns).also { it.look() }
     }
   } else Looking(candidates, onAdded)
 }
@@ -332,7 +354,7 @@ private fun Looking(candidates: MutableList<Candidate>, onAdded: () -> Unit) {
       {
         saving.start {
           ready.forEach { camera ->
-            session.take(session.api.save(camera.change(), null))
+            session.take(camera.save())
             candidates -= camera
           }
           if (candidates.isEmpty()) onAdded()
@@ -384,8 +406,7 @@ private fun OneCamera(camera: Camera) {
         t("Save"),
         {
           work.start {
-            val change = moved?.change(name) ?: CameraChange(name.trim(), camera.source, camera.onvif)
-            session.take(session.api.save(change, camera.id))
+            session.take(moved?.save(name, camera.id) ?: session.api.save(CameraChange(name.trim(), camera.source, camera.onvif), camera.id))
             pages.done()
           }
         },

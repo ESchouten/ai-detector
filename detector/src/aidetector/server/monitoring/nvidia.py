@@ -2,8 +2,9 @@
 
 The installer has no CUDA in it. A computer with a card that can use it gets a
 Python environment of its own, which uv installs by the locked lists beside the
-program, and in which the detector then runs. TensorRT comes on top of that
-and never takes a working CUDA away: when it fails, it is tried again a day
+program, and in which the detector then runs. TensorRT, two gigabytes more, is
+installed while CUDA watches already, and used once the detector starts again.
+It never takes a working CUDA away: when it fails, it is tried again a day
 later. A version of the application with other lists gets an environment of its
 own, after which the earlier one is removed.
 """
@@ -20,6 +21,7 @@ import time
 from collections.abc import Callable, Generator
 from contextlib import contextmanager
 from dataclasses import dataclass, replace
+from functools import partial
 from pathlib import Path
 
 from pydantic import BaseModel, ValidationError
@@ -91,6 +93,11 @@ class _Environment:
     @property
     def python(self) -> Path:
         return self.directory / "Scripts" / "python.exe"
+
+    @property
+    def tensorrt(self) -> Path:
+        """The file with what came of making TensorRT ready."""
+        return self.directory / "tensorrt.json"
 
     @property
     def packages(self) -> set[str]:
@@ -216,14 +223,23 @@ class NvidiaRuntime:
         await environment.check("cuda")
         write_json(ready, {"python": python})
         command = environment.detector
-        if card.capability >= TENSORRT_FROM:
-            if await self._tensorrt(environment, card, report):
-                chosen = (*command.arguments, "--prefer-tensorrt")
-                command = replace(command, arguments=chosen)
-        try:
-            await self._remove_earlier(environment, report)
-        except FAILURES as error:
-            self.note(f"An earlier environment could not be removed: {error}")
+        ampere = card.capability >= TENSORRT_FROM
+        before = self._tensorrt_before(environment, card) if ampere else None
+
+        async def finish(report: Report) -> bool:
+            """Whether the detector can use TensorRT when it starts now."""
+            faster = before is not None and await self._tensorrt(environment, before)
+            try:
+                await self._remove_earlier(environment, report)
+            except FAILURES as error:
+                self.note(f"An earlier environment could not be removed: {error}")
+            return faster
+
+        if before and not before.ready:
+            return replace(command, later=partial(finish, self.note))
+        if await finish(report):
+            chosen = (*command.arguments, "--prefer-tensorrt")
+            command = replace(command, arguments=chosen)
         return command
 
     async def _install(
@@ -242,29 +258,39 @@ class NvidiaRuntime:
             minutes=30,
         )
 
-    async def _tensorrt(
-        self, environment: _Environment, card: Card, report: Report
-    ) -> bool:
-        """Whether the detector can use TensorRT."""
-        marker = environment.directory / "tensorrt.json"
+    @property
+    def _tensorrt_lock(self) -> Path:
+        return self.bundle / "pylock.tensorrt.toml"
+
+    def _tensorrt_before(self, environment: _Environment, card: Card) -> _TensorRt:
+        """What came of it before, for these packages, this card and its driver."""
+        identity = _identity(
+            card.driver.encode(), card.uuid.encode(), self._tensorrt_lock.read_bytes()
+        )
         try:
-            locked = self.bundle / "pylock.tensorrt.toml"
-            identity = _identity(
-                card.driver.encode(), card.uuid.encode(), locked.read_bytes()
-            )
-            earlier = _earlier(marker, identity)
-            if earlier and not earlier.ready and time.time() < earlier.retry_after:
-                self.note("TensorRT failed less than a day ago; using CUDA without it")
-                return False
-            with _remembered(marker, identity):
-                if not (earlier and earlier.ready):
-                    report("tensorrt_download")
+            before = _TensorRt.model_validate(read_json(environment.tensorrt))
+            if before.identity == identity:
+                return before
+        except (json.JSONDecodeError, ValidationError):
+            pass
+        return _TensorRt(identity=identity, ready=False)
+
+    async def _tensorrt(self, environment: _Environment, before: _TensorRt) -> bool:
+        """Whether the detector can use TensorRT, which is installed when it is
+        not there yet."""
+        if not before.ready and time.time() < before.retry_after:
+            self.note("TensorRT failed less than a day ago; using CUDA without it")
+            return False
+        try:
+            with _remembered(environment.tensorrt, before.identity):
+                if not before.ready:
+                    self.note("Installing TensorRT")
                     await environment.uv(
                         *("pip", "install", "--no-config"),
                         *("--python", str(environment.python), "--require-hashes"),
                         *("--only-binary", ":all:", "--no-binary", "tensorrt-cu13"),
-                        *("-r", str(locked)),
-                        minutes=10,
+                        *("-r", str(self._tensorrt_lock)),
+                        minutes=240,
                         NVIDIA_TENSORRT_DISABLE_INTERNAL_PIP="1",
                     )
                 await environment.check("tensorrt")
@@ -292,14 +318,6 @@ class NvidiaRuntime:
 
 def _identity(*parts: bytes) -> str:
     return hashlib.sha256(b"".join(parts)).hexdigest()
-
-
-def _earlier(marker: Path, identity: str) -> _TensorRt | None:
-    try:
-        earlier = _TensorRt.model_validate(read_json(marker))
-    except (json.JSONDecodeError, ValidationError):
-        return None
-    return earlier if earlier.identity == identity else None
 
 
 @contextmanager

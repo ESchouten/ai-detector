@@ -5,6 +5,7 @@ from __future__ import annotations
 
 import asyncio
 import hashlib
+import logging
 import re
 import shutil
 from collections.abc import Iterable
@@ -16,6 +17,8 @@ import httpx
 from aidetector.server.problems import Problem
 from aidetector.server.settings.model import Settings
 from aidetector.server.settings.presets import detector_models, identity_models
+
+logger = logging.getLogger(__name__)
 
 LINK = re.compile(r"https?://", re.IGNORECASE)
 DOWNLOADED = re.compile(r"[a-f0-9]{16}")
@@ -41,9 +44,36 @@ class Models:
         if not await self.can_be_had(models):
             raise Problem("model_unavailable", status=503)
 
+    async def download(self, models: Iterable[str]) -> bool:
+        """Whether all of them are here now. One without a link is fetched by
+        the detector itself."""
+        for link in filter(LINK.match, models):
+            file = self._file(link)
+            if file.is_file():
+                continue
+            pending = file.with_name(f"{file.name}.part")
+            try:
+                async with self.client.stream("GET", link) as answer:
+                    answer.raise_for_status()
+                    file.parent.mkdir(parents=True, exist_ok=True)
+                    with pending.open("wb") as output:
+                        async for part in answer.aiter_bytes():
+                            output.write(part)
+                pending.replace(file)
+            except (httpx.HTTPError, OSError) as error:
+                logger.warning("%s cannot be downloaded: %r", link, error)
+                return False
+            finally:
+                pending.unlink(missing_ok=True)
+        return True
+
+    def _file(self, link: str) -> Path:
+        """Where the detector looks for it."""
+        name = PurePosixPath(urlsplit(link).path).name
+        return self.directory / folder_of(link) / name
+
     async def _there(self, link: str) -> bool:
-        file = PurePosixPath(urlsplit(link).path).name
-        if (self.directory / folder_of(link) / file).is_file():
+        if self._file(link).is_file():
             return True
         try:
             first = {"Range": "bytes=0-0"}

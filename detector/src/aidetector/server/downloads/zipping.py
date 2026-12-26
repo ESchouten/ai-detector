@@ -9,8 +9,8 @@ from collections.abc import Iterable, Iterator
 from pathlib import Path
 from typing import Any
 
-type Entry = tuple[str, Path | str]
-"""A file in the ZIP by its name: a file on disk, or a text."""
+type Entry = tuple[str, Path | str | Iterator[str]]
+"""A file in the ZIP by its name: a file on disk, a text, or a text in pieces."""
 
 CHUNK = 256 * 1024
 
@@ -42,6 +42,12 @@ def zipped(entries: Iterable[Entry]) -> Iterator[bytes]:
         for name, content in entries:
             if isinstance(content, str):
                 archive.writestr(name, content)
+                continue
+            if not isinstance(content, Path):
+                with archive.open(name, "w", force_zip64=True) as target:
+                    for piece in content:
+                        target.write(piece.encode())
+                        yield made.taken()
                 continue
             try:
                 source = content.open("rb")

@@ -138,8 +138,8 @@ async def count_named(server: Server) -> PictureCount:
 
 @router.get("/named-pictures")
 def export(server: Server) -> StreamingResponse:
-    folders = [folder for folder in server.individuals.all() if folder.named()]
-    if not folders:
+    folders = server.individuals.all()
+    if not any(any(folder.named()) for folder in folders):
         raise Problem("nobody_named", status=404)
     return saved_as("identities", named_pictures(folders, VERSION))
 

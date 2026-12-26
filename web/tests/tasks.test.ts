@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import { test, type TestContext } from 'node:test';
+import { GEMINI_MODELS } from '../src/lib/ai-check.ts';
 import { presetVersion } from '../src/lib/server/configuration/followed-presets.ts';
 import { identityFromFile } from '../src/lib/server/configuration/preset-files.ts';
 import { camerasDetecting, camerasRecognising } from '../src/lib/server/configuration/tasks.ts';
@@ -113,8 +114,12 @@ test('a detector added in the setup alerts everyone there is to alert, as its pr
 		received: true
 	});
 	await store.saveAlarm({ topic: 'farm-alarm', detectors: [] });
+	const connection = await store.saveConnection({
+		connection: { name: 'Gemini', model: [...GEMINI_MODELS], key: 'key' }
+	});
 	await store.saveTasks([{ preset: calving, cameras: [pen] }]);
-	const { exporters } = (await store.read()).detectors['detector-1'];
+	const { exporters, vlm } = (await store.read()).detectors['detector-1'];
+	assert.equal(vlm[0].connection, connection);
 	assert.deepEqual(exporters.telegram, [{ recipient, ...calving.telegram }]);
 	assert.equal(exporters.alarm, true);
 	await assert.rejects(

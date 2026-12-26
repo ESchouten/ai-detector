@@ -1,4 +1,5 @@
 import { strFromU8, unzipSync } from 'fflate';
+import { calendarDay } from '../format.ts';
 import { UserError } from '../user-error.ts';
 import type { ConfigurationStore } from './configuration/store.ts';
 import { fromVersion10, isVersion10 } from './configuration/version-1-0.ts';
@@ -10,7 +11,7 @@ export async function backupSettings(
 ): Promise<Response> {
 	const config = await configuration.read();
 	return zipDownload(
-		`AI-Detector-settings-${new Date().toISOString().slice(0, 10)}.zip`,
+		`AI-Detector-settings-${calendarDay(new Date())}.zip`,
 		[
 			{ name: 'config.json', content: JSON.stringify(config, null, 2) + '\n' },
 			{

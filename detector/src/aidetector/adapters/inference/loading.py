@@ -106,7 +106,6 @@ def open_model(
         if path.suffix == ".pt" and runtime.checkpoints == "onnx":
             path = to_onnx(
                 checkpoint,
-                batch,
                 runtime.half,
                 runtime.opset,
                 runtime.models,

@@ -26,7 +26,7 @@ def test_real_yolo26_fp16_cpu_export_is_valid_and_runs_dynamic_batches(
     checkpoint = tmp_path / "fixture.pt"
     YOLO("yolo26n.yaml").save(checkpoint)
     config = YoloConfig(model=str(checkpoint), imgsz=64)
-    exported = to_onnx(config, 1, True, 20, prepared, ignore_status)
+    exported = to_onnx(config, True, 20, prepared, ignore_status)
     onnx.checker.check_model(str(exported))
     graph = onnx.load(exported)
     assert any(

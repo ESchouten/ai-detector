@@ -7,7 +7,7 @@ import { configuration } from '#lib/server/configuration/index.ts';
 import { followPresets } from '#lib/server/configuration/presets.ts';
 import { individuals } from '#lib/server/individuals.ts';
 import { previews } from '#lib/server/preview-pool.ts';
-import { access, authorizeRequest } from '#lib/server/access.ts';
+import { access, authorizeRequest, isLocalDashboard } from '#lib/server/access.ts';
 import { webLog } from '#lib/server/web-log.ts';
 import { wordsOf } from '#lib/user-error.ts';
 import { version } from '#lib/version.ts';
@@ -63,6 +63,23 @@ export const handleError: HandleServerError = ({ error, event, kind, issues }) =
 	);
 };
 
+/** Packs the text of pages and answers for a slow connection. It holds back what comes in pieces,
+ * so a route that streams answers as another type. */
+function packed(request: Request, response: Response): Response {
+	const { headers } = response;
+	if (
+		response.status !== 200 ||
+		!response.body ||
+		!/^(text\/(html|plain)|application\/json)/.test(headers.get('content-type') ?? '') ||
+		!request.headers.get('accept-encoding')?.includes('gzip')
+	)
+		return response;
+	headers.delete('content-length');
+	headers.set('content-encoding', 'gzip');
+	headers.append('vary', 'accept-encoding');
+	return new Response(response.body.pipeThrough(new CompressionStream('gzip')), response);
+}
+
 export const handle: Handle = ({ event, resolve }) => {
 	// An installation has one language once set up; until then each browser gets its own.
 	const requested = negotiateLocale(event.request.headers.get('accept-language'));
@@ -74,6 +91,6 @@ export const handle: Handle = ({ event, resolve }) => {
 		});
 		response.headers.set('X-Frame-Options', 'DENY');
 		response.headers.set('Referrer-Policy', 'same-origin');
-		return response;
+		return isLocalDashboard(event.locals) ? response : packed(event.request, response);
 	});
 };

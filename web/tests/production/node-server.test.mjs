@@ -247,6 +247,12 @@ test('remembered devices skip the pairing page and revoked devices stay blocked'
 	const remembered = await send(`${base}/pair`, { headers });
 	assert.equal(remembered.status, 303);
 	assert.equal(remembered.headers.get('location'), '/');
+	const packed = { ...headers, 'Accept-Encoding': 'gzip' };
+	const page = await send(`${base}/status`, { headers: packed });
+	assert.equal(page.headers.get('content-encoding'), 'gzip');
+	// On this computer it would only cost time.
+	const near = await send(`${base}/status`, { headers: { 'Accept-Encoding': 'gzip' } });
+	assert.equal(near.headers.get('content-encoding'), null);
 	const externalPost = await send(`${base}/pair`, {
 		method: 'POST',
 		headers: {

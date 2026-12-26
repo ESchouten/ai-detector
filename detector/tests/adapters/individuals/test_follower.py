@@ -3,6 +3,7 @@ to who is in an event."""
 
 from dataclasses import replace
 from datetime import datetime
+from functools import partial
 from itertools import pairwise
 
 import numpy as np
@@ -277,7 +278,9 @@ def test_an_events_compressed_and_unscored_frames(tmp_path):
     before = replace(picture(1, EVERYONE), confidence={})
     seen = event(range(2, 5), EVERYONE[:2])
     compressed = tuple(
-        item if item is seen.best else item.with_encoded_image(encode_jpeg(item.image))
+        item
+        if item is seen.best
+        else item.with_encoded_image(partial(encode_jpeg, item.image))
         for item in seen.observations
     )
     individuals = follower.identify(DetectionEvent(SOURCE, (before, *compressed)))

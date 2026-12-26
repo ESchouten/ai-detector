@@ -348,7 +348,7 @@ def test_all_strategy_reuses_compressed_frames_without_reencoding(
     preencoded = encode_jpeg(raw_first, quality=85)
 
     observations = (
-        Observation(started, None, {}, encoded_image=preencoded),
+        Observation(started, None, {}, encoded_image=lambda: preencoded),
         Observation(started + timedelta(seconds=1), raw_best, {"cow": 0.95}),
     )
     result = EventResult(

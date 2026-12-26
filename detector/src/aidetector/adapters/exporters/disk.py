@@ -73,12 +73,11 @@ class DiskExporter:
                     timestamp = observation.date.isoformat(
                         timespec="microseconds"
                     ).replace(":", "-")
-                    content = (
-                        encode_jpeg(observation.image)
-                        if observation.image is not None
-                        else observation.encoded_image
-                    )
-                    if content is None:
+                    if observation.image is not None:
+                        content = encode_jpeg(observation.image)
+                    elif observation.encoded_image is not None:
+                        content = observation.encoded_image()
+                    else:
                         raise MediaError("Observation has no image data")
                     (pending / f"{timestamp}_{index}.jpg").write_bytes(content)
             (pending / "best.jpg").write_bytes(

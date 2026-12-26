@@ -532,6 +532,7 @@ def test_a_camera_that_does_not_answer_keeps_no_other_from_opening(tmp_path):
     opening = """
 import socket
 from threading import Thread
+from time import monotonic
 
 from aidetector.cli import main
 
@@ -544,8 +545,9 @@ options = [cv2.CAP_PROP_OPEN_TIMEOUT_MSEC, 10000]
 waiting = Thread(target=cv2.VideoCapture, args=(address, cv2.CAP_FFMPEG, options))
 waiting.start()
 connection, _ = silent.accept()
+started = monotonic()
 cv2.VideoCapture("missing.mp4", cv2.CAP_FFMPEG)
-print("still waiting" if waiting.is_alive() else "waited for")
+print(monotonic() - started)
 connection.close()
 silent.close()
 waiting.join()
@@ -558,7 +560,7 @@ waiting.join()
         text=True,
         timeout=30,
     )
-    assert result.stdout.splitlines()[-1] == "still waiting", result.stderr
+    assert float(result.stdout.splitlines()[-1]) < 5, result.stderr
 
 
 @pytest.mark.parametrize("control", ["signal", "command", "eof"])

@@ -386,7 +386,7 @@ def test_ffmpeg_that_cannot_start_is_a_media_error(monkeypatch):
     monkeypatch.setattr(
         "aidetector.adapters.media.video.get_ffmpeg_exe", lambda: "/nonexistent/ffmpeg"
     )
-    with pytest.raises(MediaError, match="could not finish"):
+    with pytest.raises(MediaError, match="Cannot start FFmpeg"):
         encode_video((observation(),), width=None, crf=28, padding=0.1)
 
 
@@ -507,7 +507,7 @@ def test_video_temporary_storage_errors_are_media_failures(monkeypatch):
     monkeypatch.setattr(
         "aidetector.adapters.media.video.tempfile.TemporaryDirectory", unavailable
     )
-    with pytest.raises(MediaError, match="Cannot prepare or read video data") as error:
+    with pytest.raises(MediaError, match="prepare or read its video") as error:
         encode_video((observation(),), width=None, crf=28, padding=0.1)
     assert isinstance(error.value.__cause__, PermissionError)
 

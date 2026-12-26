@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { readdir, readFile, writeFile } from 'node:fs/promises';
+import { readdir, readFile, utimes, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import { test } from 'node:test';
 import { axisTicks, watchedTime } from '../src/lib/camera-history.ts';
@@ -63,12 +63,14 @@ test('files damaged by a power cut do not end the history', async (t) => {
 		[line(8, 'watched'), '{"at":"2026-10-06T0', line(10, 'offline'), ''].join('\n')
 	);
 	await writeFile(path.join(dir, 'alive'), '');
+	await utimes(path.join(dir, 'alive'), at(6, 10, 30), at(6, 10, 30));
 	const history = new WatchHistory(dir);
-	assert.equal(await history.start(), undefined);
+	assert.deepEqual(await history.start(), at(6, 10, 30));
 	await history.sample([{ id: 'barn', state: 'watched' }], at(6, 11));
 	assert.deepEqual(shape((await history.read(at(6, 0), at(6, 23))).get('barn')), [
 		[at(6, 8).getTime(), at(6, 10).getTime(), 'watched'],
-		[at(6, 10).getTime(), at(6, 11).getTime(), 'offline']
+		[at(6, 10).getTime(), at(6, 10, 30).getTime(), 'offline'],
+		[at(6, 10, 30).getTime(), at(6, 11).getTime(), 'stopped']
 	]);
 });
 

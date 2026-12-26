@@ -1,4 +1,4 @@
-import { appendFile, mkdir, readdir, readFile, rm, writeFile } from 'node:fs/promises';
+import { appendFile, mkdir, readdir, readFile, rm, stat, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import {
 	watchStretches,
@@ -53,8 +53,8 @@ export class WatchHistory {
 	private async alive(): Promise<Date | undefined> {
 		try {
 			const at = new Date(await readFile(this.file('alive'), 'utf8'));
-			// A power cut can leave the file empty.
-			return Number.isNaN(at.getTime()) ? undefined : at;
+			// A power cut can leave the file empty, at that very moment.
+			return Number.isNaN(at.getTime()) ? (await stat(this.file('alive'))).mtime : at;
 		} catch (error) {
 			if (isMissingFile(error)) return undefined;
 			throw error;

@@ -115,7 +115,8 @@ async function speaksOnvif(address: string): Promise<boolean> {
  */
 export async function camerasAt(hosts: string[], ports = ONVIF_PORTS): Promise<DiscoveredCamera[]> {
 	const found = await Promise.all(
-		hosts.map(async (host) => {
+		// Two connections can be on one network, such as a cable and Wi-Fi.
+		[...new Set(hosts)].map(async (host) => {
 			for (const port of ports) {
 				const address = `http://${host}${port === 80 ? '' : `:${port}`}/onvif/device_service`;
 				if ((await open(host, port)) && (await speaksOnvif(address)))

@@ -33,7 +33,7 @@ export function connectionFailure(cause: unknown): UserError {
 	const message = sanitizeTextForLogs(cause instanceof Error ? cause.message : String(cause));
 	if (/ENOSPC|No space left on device|Disk quota exceeded/i.test(message))
 		return new UserError(
-			'There is not enough space to save the test recording. Free some space on this computer and try again.'
+			'There is not enough space to save the camera picture. Free some space on this computer and try again.'
 		);
 	if (
 		/HTTP (?:401|403)\b|unauthori[sz]ed|notauthori[sz]ed|authentication failed|authorization failed/i.test(
@@ -44,7 +44,7 @@ export function connectionFailure(cause: unknown): UserError {
 			'The camera rejected the login. Check its username and password, then try again.'
 		);
 	if (
-		/ECONNREFUSED|ENOTFOUND|EHOSTUNREACH|ENETUNREACH|ETIMEDOUT|timed? ?out|timeout|connection refused/i.test(
+		/ECONNREFUSED|ENOTFOUND|EHOSTUNREACH|ENETUNREACH|ETIMEDOUT|timed? ?out|timeout|connection refused|No route to host|Host is down|Network is unreachable/i.test(
 			message
 		)
 	)
@@ -71,7 +71,7 @@ export function cameraStorageFailure(cause: unknown): UserError | undefined {
 		return connectionFailure(/* @wc-ignore */ 'No space left on device');
 	if (['EACCES', 'EPERM', 'ENOTDIR', 'EROFS'].includes(code ?? ''))
 		return new UserError(
-			'The test recording could not be saved. Check that AI Detector’s data folder is writable, or repair the installation.'
+			'The camera picture could not be saved. Check that AI Detector’s data folder is writable, or repair the installation.'
 		);
 	return undefined;
 }

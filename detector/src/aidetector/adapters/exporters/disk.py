@@ -73,8 +73,10 @@ class DiskExporter:
                     timestamp = observation.date.isoformat(
                         timespec="microseconds"
                     ).replace(":", "-")
-                    content = observation.encoded_image or encode_jpeg(
-                        observation_image(observation)
+                    content = (
+                        observation.encoded_image()
+                        if observation.encoded_image
+                        else encode_jpeg(observation_image(observation))
                     )
                     (pending / f"{timestamp}_{index}.jpg").write_bytes(content)
             (pending / "best.jpg").write_bytes(

@@ -2,12 +2,13 @@
 
 import gc
 import logging
-from collections.abc import Mapping
+from collections.abc import Callable, Mapping
+from concurrent.futures import ThreadPoolExecutor
 from contextlib import AbstractContextManager, ExitStack
 from dataclasses import dataclass, replace
 from functools import cache, partial
 from pathlib import Path
-from threading import Event
+from threading import BoundedSemaphore, Event
 from urllib.parse import urlsplit
 
 from aidetector.adapters.diagnostics import log_detector_configuration
@@ -44,7 +45,7 @@ from aidetector.application.ports import (
 )
 from aidetector.configuration.detectors import DetectorConfig, YoloConfig
 from aidetector.configuration.settings import CameraConfig, Config
-from aidetector.domain.models import Observation, Pixels
+from aidetector.domain.models import CompressImage, Observation, Pixels
 from aidetector.domain.policy import (
     Cooldown,
     EventPolicy,
@@ -404,8 +405,24 @@ class _Run:
     runtime: Runtime
     following: Mapping[str, Following]
     streams: StreamPool
+    compress_image: CompressImage
     wording: Wording
     resources: ExitStack
+
+
+def _compressor(resources: ExitStack) -> CompressImage:
+    """Compresses the kept pictures of events beside detection, which waits while
+    eight are not done: one of 2560 wide takes 11 MB until it is."""
+    pool = resources.enter_context(ThreadPoolExecutor(2, "pictures"))
+    room = BoundedSemaphore(8)
+
+    def compress(image: Pixels) -> Callable[[], bytes]:
+        room.acquire()
+        jpeg = pool.submit(encode_jpeg, image, EVENT_FRAME_JPEG_QUALITY)
+        jpeg.add_done_callback(lambda _: room.release())
+        return jpeg.result
+
+    return compress
 
 
 def _open_worker(run: _Run, name: str) -> DetectorWorker:
@@ -457,7 +474,7 @@ def _open_worker(run: _Run, name: str) -> DetectorWorker:
         assemble_events=bool(
             destinations or verification.enabled or isinstance(source, FileSource)
         ),
-        compress_image=partial(encode_jpeg, quality=EVENT_FRAME_JPEG_QUALITY),
+        compress_image=run.compress_image,
         followed=followed,
     )
     delivery = EventDelivery(
@@ -605,6 +622,7 @@ def run_application(
             runtime,
             following,
             streams,
+            _compressor(resources),
             wording or Wording(),
             resources,
         )

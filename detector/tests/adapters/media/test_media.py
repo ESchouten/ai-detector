@@ -2,6 +2,7 @@ import gc
 import subprocess
 import sys
 from datetime import datetime, timedelta
+from functools import partial
 from unittest.mock import Mock
 from weakref import ref
 
@@ -459,7 +460,7 @@ def test_frame_that_cannot_be_prepared_stops_ffmpeg_and_is_the_error(monkeypatch
         monkeypatch, "import sys, time; sys.stdin.buffer.read(); time.sleep(60)"
     )
     unreadable = Observation(
-        datetime(2026, 1, 1, 0, 0, 9), None, {}, encoded_image=b"not-a-jpeg"
+        datetime(2026, 1, 1, 0, 0, 9), None, {}, encoded_image=lambda: b"not-a-jpeg"
     )
     with pytest.raises(MediaError, match="JPEG decoding failed"):
         encode_video((*_clip(1), unreadable), width=None, crf=28, padding=0.1)
@@ -560,7 +561,7 @@ def test_compressed_observations_render_images_and_video(tmp_path):
             None,
             {},
             boxes=(box_a,),
-            encoded_image=encode_jpeg(first_raw, quality=85),
+            encoded_image=partial(encode_jpeg, first_raw, quality=85),
         ),
         Observation(started + timedelta(seconds=1), best_raw, {"cow": 0.95}, (box_a,)),
         Observation(
@@ -568,7 +569,7 @@ def test_compressed_observations_render_images_and_video(tmp_path):
             None,
             {"cow": 0.8},
             boxes=(box_b,),
-            encoded_image=encode_jpeg(last_raw, quality=85),
+            encoded_image=partial(encode_jpeg, last_raw, quality=85),
         ),
     )
     mixed = DetectionEvent("camera", observations)

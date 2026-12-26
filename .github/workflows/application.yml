@@ -95,9 +95,9 @@ jobs:
     steps: &native-steps
       - uses: actions/checkout@v7
       - uses: ./.github/actions/setup-distribution
-      - uses: ./.github/actions/build-launcher
-        with:
-          version: ${{ env.APP_VERSION }}
+      - name: Compile native launcher
+        if: runner.os != 'Linux'
+        run: python distribution/build.py launcher --version "$APP_VERSION" --output "$RUNNER_TEMP"
       - name: Look for a detector already frozen from these sources
         # Freezing takes most of this job and depends only on the files hashed here.
         # A build that froze and tested them leaves a marker with this name.

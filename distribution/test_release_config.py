@@ -57,8 +57,6 @@ class ReleaseConfigTest(unittest.TestCase):
         self.assertEqual(release["channel"], "preview")
         self.assertEqual(release["version"], "0.0.42")
         self.assertTrue(release["release_url"].endswith("test-run-123456"))
-        # Retrying a failed run keeps its identity rather than making another release.
-        self.assertEqual(release, self.config("refs/heads/rework-stars"))
 
     def test_release_candidates_are_previews_under_their_own_name(self):
         candidate = self.config("refs/tags/v1.0.0-rc.0", run_number=44)

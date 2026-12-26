@@ -2,10 +2,10 @@ import { createHash } from 'node:crypto';
 import { lstat, readdir, rm, statfs } from 'node:fs/promises';
 import path from 'node:path';
 import type { Config } from '../schema.ts';
-import { archivePath, type DetectionArchive } from './archive.ts';
-import { identityModels } from './configuration/published-presets.ts';
+import type { DetectionArchive } from './archive.ts';
+import { detectorModels, identityModels, modelFolder } from './configuration/published-presets.ts';
 import { UserError } from '../user-error.ts';
-import { isMissingFile } from './json-file.ts';
+import { entriesOf, isMissingFile } from './json-file.ts';
 
 /** For what is gone, or was never there: nothing. */
 function absent(error: unknown): null {
@@ -61,44 +61,24 @@ export async function removeRecordings(
 		throw new UserError(
 			'The recordings changed. Check the number of recordings and confirm again.'
 		);
-	let removed = 0;
-	try {
-		for (const location of preview.locations) {
-			const folder = await archivePath(
-				archive.directory,
-				location.type,
-				location.archiveStage,
-				location.timestamp
-			);
-			await rm(folder, { recursive: true });
-			removed++;
-		}
-	} finally {
-		archive.invalidate();
-	}
-	return removed;
+	for (const location of preview.locations) await archive.remove(location);
+	return preview.count;
 }
 
 /** Called only while monitoring is paused. Originals referenced by settings are preserved. */
 export async function clearModelCache(directory: string, config: Config): Promise<void> {
 	const models = path.join(directory, 'models');
 	const referenced = [
-		...Object.values(config.detectors)
-			.flatMap((detector) => [detector.yolo?.model, detector.dino?.model])
-			.filter((model): model is string => typeof model === 'string' && model.length > 0),
-		...Object.values(config.individuals).flatMap(identityModels)
+		...Object.values(config.detectors).flatMap(detectorModels),
+		...Object.values(config.individuals).flatMap((individuals) => identityModels({ individuals }))
 	];
 	const retained = new Set(
 		referenced.flatMap((model) => {
 			const relative = path.relative(models, path.resolve(directory, model));
-			return [
-				createHash('sha256').update(model).digest('hex').slice(0, 16),
-				relative.split(path.sep)[0]
-			];
+			return [modelFolder(model), relative.split(path.sep)[0]];
 		})
 	);
-	const entries = await readdir(models, { withFileTypes: true }).catch(absent);
-	for (const entry of entries ?? []) {
+	for (const entry of await entriesOf(models)) {
 		if (entry.isSymbolicLink() || retained.has(entry.name)) continue;
 		if (entry.isDirectory() && (entry.name === 'prepared' || /^[a-f0-9]{16}$/.test(entry.name)))
 			await rm(path.join(models, entry.name), { recursive: true });

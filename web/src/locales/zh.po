@@ -355,24 +355,6 @@ msgstr "我的 Telegram"
 msgid "This bot already has a connection in progress. Finish or cancel it before starting another."
 msgstr "此机器人已有一个正在进行的连接。请先完成或取消它，再开始新的连接。"
 
-#: src/lib/server/stream-preview.ts
-msgid "Invalid live picture received."
-msgstr "收到的实时画面无效。"
-
-#: src/lib/server/stream-preview.ts
-msgid "Live stream ended."
-msgstr "实时视频流已结束。"
-
-#: src/lib/server/stream-preview.ts
-#: src/lib/server/stream-preview.ts
-#: src/lib/server/stream-preview.ts
-msgid "Live stream unavailable."
-msgstr "实时视频流不可用。"
-
-#: src/lib/server/stream-preview.ts
-msgid "Live stream stopped receiving frames."
-msgstr "实时视频流已停止接收画面。"
-
 #: src/lib/server/telegram.ts
 #: src/lib/server/telegram.ts
 msgid "Telegram returned an unexpected reply. Please try again later."
@@ -389,10 +371,6 @@ msgstr "此机器人令牌无效。请从 BotFather 复制当前令牌。"
 #: src/lib/server/telegram.ts
 msgid "This bot is receiving messages in another application or has a webhook. Use a dedicated bot for AI Detector, or enter its chat ID manually."
 msgstr "此机器人正在其他应用中接收消息，或已设置 webhook。请为 AI Detector 使用专用机器人，或手动输入其聊天 ID。"
-
-#: src/lib/server/telegram.ts
-msgid "Telegram could not complete this request. Check your bot token and try again."
-msgstr "Telegram 无法完成此请求。请检查机器人令牌后重试。"
 
 #: src/lib/server/telegram.ts
 msgid "This bot is connected to another application through a webhook. Its connection has not been changed. Use a dedicated bot for AI Detector, or enter its chat ID manually."
@@ -695,7 +673,6 @@ msgstr "无法连接"
 #: src/lib/components/camera-add.svelte
 #: src/lib/components/camera-add.svelte
 #: src/lib/components/camera-picture.svelte
-#: src/lib/components/camera-settings.svelte
 #: src/lib/components/camera-settings.svelte
 #: src/lib/components/camera-settings.svelte
 #: src/lib/components/identity-provider.svelte
@@ -1141,13 +1118,11 @@ msgstr "你想检测什么？"
 msgid "Detector name"
 msgstr "检测器名称"
 
-#: src/lib/components/detector-editor.svelte
-#: src/routes/(admin)/identities/setup/+page.svelte
+#: src/lib/components/camera-selection.svelte
 msgid "Add a camera first"
 msgstr "请先添加摄像头"
 
-#: src/lib/components/detector-editor.svelte
-#: src/routes/(admin)/identities/setup/+page.svelte
+#: src/lib/components/camera-selection.svelte
 msgid "A detector watches cameras you have connected. <0><0/>Add cameras</0>"
 msgstr "检测器会监控你已连接的摄像头。<0><0/>添加摄像头</0>"
 
@@ -1180,7 +1155,6 @@ msgstr "此操作会在所有摄像头上停止此检测器。其他检测器、
 msgid "Keep detector"
 msgstr "保留检测器"
 
-#: src/lib/components/detector-editor.svelte
 #: src/lib/components/detector-editor.svelte
 msgid "Your detector changes stay here until you save the detector."
 msgstr "在保存检测器之前，你的更改会保留在这里。"

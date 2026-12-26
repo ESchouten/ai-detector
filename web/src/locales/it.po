@@ -355,24 +355,6 @@ msgstr "Il mio Telegram"
 msgid "This bot already has a connection in progress. Finish or cancel it before starting another."
 msgstr "Questo bot ha già un collegamento in corso. Completalo o annullalo prima di iniziarne un altro."
 
-#: src/lib/server/stream-preview.ts
-msgid "Invalid live picture received."
-msgstr "Ricevuta un’immagine dal vivo non valida."
-
-#: src/lib/server/stream-preview.ts
-msgid "Live stream ended."
-msgstr "Streaming dal vivo terminato."
-
-#: src/lib/server/stream-preview.ts
-#: src/lib/server/stream-preview.ts
-#: src/lib/server/stream-preview.ts
-msgid "Live stream unavailable."
-msgstr "Streaming dal vivo non disponibile."
-
-#: src/lib/server/stream-preview.ts
-msgid "Live stream stopped receiving frames."
-msgstr "Lo streaming dal vivo ha smesso di ricevere fotogrammi."
-
 #: src/lib/server/telegram.ts
 #: src/lib/server/telegram.ts
 msgid "Telegram returned an unexpected reply. Please try again later."
@@ -389,10 +371,6 @@ msgstr "Questo token del bot non è valido. Copia il token attuale da BotFather.
 #: src/lib/server/telegram.ts
 msgid "This bot is receiving messages in another application or has a webhook. Use a dedicated bot for AI Detector, or enter its chat ID manually."
 msgstr "Questo bot riceve messaggi in un’altra applicazione o ha un webhook. Usa un bot dedicato ad AI Detector, oppure inserisci manualmente il suo ID chat."
-
-#: src/lib/server/telegram.ts
-msgid "Telegram could not complete this request. Check your bot token and try again."
-msgstr "Telegram non ha potuto completare questa richiesta. Controlla il token del bot e riprova."
 
 #: src/lib/server/telegram.ts
 msgid "This bot is connected to another application through a webhook. Its connection has not been changed. Use a dedicated bot for AI Detector, or enter its chat ID manually."
@@ -695,7 +673,6 @@ msgstr "Impossibile collegare"
 #: src/lib/components/camera-add.svelte
 #: src/lib/components/camera-add.svelte
 #: src/lib/components/camera-picture.svelte
-#: src/lib/components/camera-settings.svelte
 #: src/lib/components/camera-settings.svelte
 #: src/lib/components/camera-settings.svelte
 #: src/lib/components/identity-provider.svelte
@@ -1141,13 +1118,11 @@ msgstr "Cosa vuoi rilevare?"
 msgid "Detector name"
 msgstr "Nome del rilevatore"
 
-#: src/lib/components/detector-editor.svelte
-#: src/routes/(admin)/identities/setup/+page.svelte
+#: src/lib/components/camera-selection.svelte
 msgid "Add a camera first"
 msgstr "Prima aggiungi una telecamera"
 
-#: src/lib/components/detector-editor.svelte
-#: src/routes/(admin)/identities/setup/+page.svelte
+#: src/lib/components/camera-selection.svelte
 msgid "A detector watches cameras you have connected. <0><0/>Add cameras</0>"
 msgstr "Un rilevatore sorveglia le telecamere che hai connesso. <0><0/>Aggiungi telecamere</0>"
 
@@ -1180,7 +1155,6 @@ msgstr "Questo rilevatore si ferma su tutte le sue telecamere. Gli altri rilevat
 msgid "Keep detector"
 msgstr "Mantieni rilevatore"
 
-#: src/lib/components/detector-editor.svelte
 #: src/lib/components/detector-editor.svelte
 msgid "Your detector changes stay here until you save the detector."
 msgstr "Le modifiche al rilevatore restano qui finché non lo salvi."

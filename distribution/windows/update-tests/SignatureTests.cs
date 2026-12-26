@@ -95,6 +95,7 @@ public sealed class SignatureTests
         File.WriteAllBytes(Path.Combine(root, Pending().FileName), new byte[package.Length]);
         await manager.DownloadUpdatesAsync(update);
         Assert.That(downloader.Downloads, Is.EqualTo(1));
+        Assert.That(downloader.LastPackageUrl, Is.EqualTo(release.FileName));
         Assert.That(File.ReadAllBytes(Path.Combine(root, Pending().FileName)), Is.EqualTo(package));
     }
 
@@ -106,21 +107,6 @@ public sealed class SignatureTests
         File.WriteAllBytes(Path.Combine(root, Pending().FileName), package);
         await manager.DownloadUpdatesAsync(update);
         Assert.That(downloader.Downloads, Is.Zero);
-    }
-
-    [Test]
-    public async Task SignedFullArchiveIsDownloadedEvenWhenADeltaIsAvailable()
-    {
-        var previous = Pending() with { Version = SemanticVersion.Parse("1.0.0"), FileName = "AIDetector-1.0.0-full.nupkg" };
-        File.WriteAllBytes(Path.Combine(root, previous.FileName), package);
-        var manager = new DeltaRejectingManager(source, Locator(previous));
-        var update = await manager.CheckForUpdatesAsync();
-        Assert.That(update.DeltasToTarget, Is.Not.Empty, "Fixture must offer a delta from the installed package");
-        Assert.That(update.DeltasToTarget.Sum(asset => asset.Size), Is.LessThanOrEqualTo(release.Size));
-        await manager.DownloadUpdatesAsync(update);
-        Assert.That(downloader.Downloads, Is.EqualTo(1));
-        Assert.That(downloader.LastPackageUrl, Is.EqualTo(release.FileName));
-        Assert.That(File.ReadAllBytes(Path.Combine(root, Pending().FileName)), Is.EqualTo(package));
     }
 
     [Test]
@@ -297,14 +283,6 @@ public sealed class SignatureTests
 
     private TestVelopackLocator Locator(VelopackAsset pending = null, string version = "1.0.0") =>
         new("AIDetector", version, root, root, root, Path.Combine(root, "Update.exe"), "win", localPackage: pending);
-
-    private sealed class DeltaRejectingManager(SignedUpdateSource source, TestVelopackLocator locator)
-        : VerifiedUpdateManager(source, locator)
-    {
-        protected override Task DownloadAndApplyDeltaUpdates(UpdateInfo update, string targetFile,
-            Action<int> progress, CancellationToken cancelToken) =>
-            throw new AssertionException("Reconstructed ZIP bytes cannot be authenticated by the signed full-archive hash");
-    }
 
     private sealed class FakeDownloader(string envelope, byte[] package) : IFileDownloader
     {

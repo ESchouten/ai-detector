@@ -195,32 +195,27 @@ def _encode(
     expired = Event()
     # A file, not a pipe: FFmpeg never waits on its diagnostics while it is fed.
     with output.with_suffix(".log").open("w+b") as diagnostics:
-        try:
-            with subprocess.Popen(
-                command,
-                stdin=subprocess.PIPE,
-                stdout=subprocess.DEVNULL,
-                stderr=diagnostics,
-                creationflags=subprocess.CREATE_NO_WINDOW
-                if sys.platform == "win32"
-                else 0,
-            ) as process:
+        with subprocess.Popen(
+            command,
+            stdin=subprocess.PIPE,
+            stdout=subprocess.DEVNULL,
+            stderr=diagnostics,
+            creationflags=subprocess.CREATE_NO_WINDOW if sys.platform == "win32" else 0,
+        ) as process:
 
-                def expire() -> None:
-                    expired.set()
-                    process.kill()
+            def expire() -> None:
+                expired.set()
+                process.kill()
 
-                watchdog = Timer(ENCODING_TIMEOUT, expire)
-                watchdog.start()
-                try:
-                    # The annotation covers every choice of input; this one is a pipe.
-                    _feed(cast(IO[bytes], process.stdin), frames, size)
-                    process.wait()
-                finally:
-                    watchdog.cancel()
-                    process.kill()
-        except OSError as error:
-            raise MediaError("FFmpeg could not finish encoding the event") from error
+            watchdog = Timer(ENCODING_TIMEOUT, expire)
+            watchdog.start()
+            try:
+                # The annotation covers every choice of input; this one is a pipe.
+                _feed(cast(IO[bytes], process.stdin), frames, size)
+                process.wait()
+            finally:
+                watchdog.cancel()
+                process.kill()
         if process.returncode:
             if expired.is_set():
                 raise MediaError("FFmpeg could not finish encoding the event")
@@ -295,5 +290,5 @@ def encode_video(
                 frames = _video_frames(observations, plot, padding, individuals)
                 first = next(frames)
     except OSError as error:
-        raise MediaError("Cannot prepare or read video data") from error
+        raise MediaError("Cannot start FFmpeg, or prepare or read its video") from error
     raise MediaError("MP4 cannot fit the configured size limit")

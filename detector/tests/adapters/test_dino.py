@@ -98,13 +98,21 @@ def bank(root):
     return paths
 
 
-def validator(root, mode="filter", disks=MOUNTS, names=(), **settings):
+def validator(
+    root,
+    mode="filter",
+    disks=MOUNTS,
+    names=(),
+    labels=WATCHED,
+    model=None,
+    **settings,
+):
     return DinoValidator(
         DinoConfig(model="local.onnx", mode=mode, **settings),
-        ByColour(names),
+        model or ByColour(names),
         root,
         disks,
-        WATCHED,
+        labels,
     )
 
 
@@ -283,13 +291,7 @@ def test_a_sign_of_the_event_taken_for_another_class_still_counts(tmp_path):
     assert review.samples[0].scores == {"mounting": 0, "calf": 1}
 
     # A class the detector does not alert on does not make the event real.
-    only_mounts = DinoValidator(
-        DinoConfig(model="local.onnx", mode="filter"),
-        ByColour(NAMES),
-        tmp_path,
-        MOUNTS,
-        frozenset({"mounting"}),
-    )
+    only_mounts = validator(tmp_path, names=NAMES, labels=frozenset({"mounting"}))
     assert only_mounts.rule.confidence == {"mounting": 0.5}
     assert only_mounts.validate(event(2, 2, 2)).dino.filtered
 
@@ -309,13 +311,7 @@ def test_a_box_the_model_cannot_judge_is_never_held_against_the_event(tmp_path):
     assert review.samples[1].scores == {}
 
     tail = frozenset({"tail_up"})
-    unknown = DinoValidator(
-        DinoConfig(model="local.onnx", mode="filter"),
-        ByColour(NAMES),
-        tmp_path,
-        MOUNTS,
-        tail,
-    )
+    unknown = validator(tmp_path, names=NAMES, labels=tail)
     assert unknown.rule.confidence == {}
     review = unknown.validate(event(False, False, False)).dino
     assert (review.decision, review.filtered) == ("learning", False)
@@ -354,13 +350,7 @@ def test_the_cameras_own_reviews_go_before_the_model(tmp_path):
     # Here the farm's reviews say green is real and blue false; the model's
     # classes are named the other way round.
     contrary = ("mounting", "nothing", "calf")
-    gate = DinoValidator(
-        DinoConfig(model="local.onnx", mode="filter"),
-        ByColour(contrary),
-        tmp_path,
-        MOUNTS,
-        WATCHED,
-    )
+    gate = validator(tmp_path, names=contrary)
     kept = gate.validate(event(True, True, True))
     assert all(s.scores == {"mounting": 0, "calf": 0} for s in kept.dino.samples)
     assert (kept.dino.decision, kept.dino.source) == ("likely_real", "reviews")
@@ -439,13 +429,7 @@ def test_failed_inference_keeps_normal_delivery(tmp_path):
             raise RuntimeError("model unavailable")
 
     bank(tmp_path)
-    check = DinoValidator(
-        DinoConfig(model="local.onnx", mode="filter"),
-        Broken(),
-        tmp_path,
-        MOUNTS,
-        WATCHED,
-    )
+    check = validator(tmp_path, model=Broken())
     result = check.validate(event(False, False, False))
     assert result.dino.decision == "unavailable"
     assert result.dino.label == "mounting"

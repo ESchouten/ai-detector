@@ -1,4 +1,4 @@
-import { mkdir, readdir, rename, stat } from 'node:fs/promises';
+import { mkdir, rename, stat } from 'node:fs/promises';
 import path from 'node:path';
 import type {
 	Contract,
@@ -19,7 +19,7 @@ import {
 import { UserError } from '../user-error.ts';
 import { checked, ContractError, readShared } from './contract.ts';
 import type { IndividualNameLookup } from './archive.ts';
-import { isMissingFile, writeJson } from './json-file.ts';
+import { entriesOf, isMissingFile, writeJson } from './json-file.ts';
 import { serialQueue } from './serial.ts';
 
 /** How many pictures each named individual lists at first, and how many doubted names are asked about. */
@@ -143,12 +143,7 @@ export class IndividualsFolder {
 	}
 
 	async #sightingIds(): Promise<Set<string>> {
-		let names: string[] = [];
-		try {
-			names = await readdir(this.#file('sightings'));
-		} catch (error) {
-			if (!isMissingFile(error)) throw error;
-		}
+		const names = (await entriesOf(this.#file('sightings'))).map(({ name }) => name);
 		const ids = new Set(names.filter((name) => SIGHTING_ID.test(name)));
 		for (const id of this.#summaries.keys()) if (!ids.has(id)) this.#summaries.delete(id);
 		return ids;
@@ -382,13 +377,13 @@ export class IndividualsFolders {
 
 	/** The folders that are there. */
 	async all(): Promise<IndividualsFolder[]> {
-		const entries = await this.#entries();
+		const entries = await entriesOf(this.directory);
 		return entries.filter((entry) => entry.isDirectory()).map(({ name }) => this.of(name));
 	}
 
 	/** Makes what test versions kept, before each kind had its folder, that of this kind. */
 	async adopt(kind: string): Promise<void> {
-		const names = (await this.#entries()).map(({ name }) => name);
+		const names = (await entriesOf(this.directory)).map(({ name }) => name);
 		if (!names.includes('sightings')) return;
 		const { directory } = this.of(kind);
 		await mkdir(directory, { recursive: true });
@@ -396,15 +391,6 @@ export class IndividualsFolders {
 		const others = names.filter((name) => name !== kind && name !== 'sightings');
 		for (const name of [...others, 'sightings'])
 			await rename(path.join(this.directory, name), path.join(directory, name));
-	}
-
-	async #entries() {
-		try {
-			return await readdir(this.directory, { withFileTypes: true });
-		} catch (error) {
-			if (isMissingFile(error)) return [];
-			throw error;
-		}
 	}
 
 	/**

@@ -355,24 +355,6 @@ msgstr "Meu Telegram"
 msgid "This bot already has a connection in progress. Finish or cancel it before starting another."
 msgstr "Este bot já tem uma conexão em andamento. Conclua ou cancele essa conexão antes de iniciar outra."
 
-#: src/lib/server/stream-preview.ts
-msgid "Invalid live picture received."
-msgstr "Imagem ao vivo inválida recebida."
-
-#: src/lib/server/stream-preview.ts
-msgid "Live stream ended."
-msgstr "A transmissão ao vivo terminou."
-
-#: src/lib/server/stream-preview.ts
-#: src/lib/server/stream-preview.ts
-#: src/lib/server/stream-preview.ts
-msgid "Live stream unavailable."
-msgstr "Transmissão ao vivo indisponível."
-
-#: src/lib/server/stream-preview.ts
-msgid "Live stream stopped receiving frames."
-msgstr "A transmissão ao vivo parou de receber imagens."
-
 #: src/lib/server/telegram.ts
 #: src/lib/server/telegram.ts
 msgid "Telegram returned an unexpected reply. Please try again later."
@@ -389,10 +371,6 @@ msgstr "Este token de bot não é válido. Copie o token atual do BotFather."
 #: src/lib/server/telegram.ts
 msgid "This bot is receiving messages in another application or has a webhook. Use a dedicated bot for AI Detector, or enter its chat ID manually."
 msgstr "Este bot está recebendo mensagens em outro aplicativo ou tem um webhook. Use um bot exclusivo para o AI Detector ou digite o ID do chat manualmente."
-
-#: src/lib/server/telegram.ts
-msgid "Telegram could not complete this request. Check your bot token and try again."
-msgstr "O Telegram não conseguiu concluir esta solicitação. Verifique o token do seu bot e tente novamente."
 
 #: src/lib/server/telegram.ts
 msgid "This bot is connected to another application through a webhook. Its connection has not been changed. Use a dedicated bot for AI Detector, or enter its chat ID manually."
@@ -695,7 +673,6 @@ msgstr "Não foi possível conectar"
 #: src/lib/components/camera-add.svelte
 #: src/lib/components/camera-add.svelte
 #: src/lib/components/camera-picture.svelte
-#: src/lib/components/camera-settings.svelte
 #: src/lib/components/camera-settings.svelte
 #: src/lib/components/camera-settings.svelte
 #: src/lib/components/identity-provider.svelte
@@ -1141,13 +1118,11 @@ msgstr "O que você quer detectar?"
 msgid "Detector name"
 msgstr "Nome do detector"
 
-#: src/lib/components/detector-editor.svelte
-#: src/routes/(admin)/identities/setup/+page.svelte
+#: src/lib/components/camera-selection.svelte
 msgid "Add a camera first"
 msgstr "Adicione uma câmera primeiro"
 
-#: src/lib/components/detector-editor.svelte
-#: src/routes/(admin)/identities/setup/+page.svelte
+#: src/lib/components/camera-selection.svelte
 msgid "A detector watches cameras you have connected. <0><0/>Add cameras</0>"
 msgstr "Um detector monitora as câmeras que você conectou. <0><0/>Adicionar câmeras</0>"
 
@@ -1180,7 +1155,6 @@ msgstr "Isso para este detector em todas as suas câmeras. Os outros detectores,
 msgid "Keep detector"
 msgstr "Manter detector"
 
-#: src/lib/components/detector-editor.svelte
 #: src/lib/components/detector-editor.svelte
 msgid "Your detector changes stay here until you save the detector."
 msgstr "As alterações do detector ficam aqui até você salvá-lo."

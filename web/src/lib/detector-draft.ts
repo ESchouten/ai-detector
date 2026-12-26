@@ -3,35 +3,28 @@ import type { DetectorConfig } from './schema.ts';
 // A detector that is being edited stays in the browser until it is saved or given up, so that a
 // person can leave for the cameras and come back.
 
-type DraftStorage = () => Pick<Storage, 'getItem' | 'setItem' | 'removeItem'>;
-const browserStorage: DraftStorage = () => sessionStorage;
-
-export function readDraft(key: string, storage = browserStorage): DetectorConfig | null {
+export function readDraft(key: string): DetectorConfig | null {
 	try {
-		return JSON.parse(storage().getItem(key) ?? 'null') as DetectorConfig | null;
+		return JSON.parse(sessionStorage.getItem(key) ?? 'null') as DetectorConfig | null;
 	} catch {
 		// Drafts are optional: with disabled storage or a damaged draft, editing starts fresh.
 		return null;
 	}
 }
 
-export function writeDraft(
-	key: string,
-	detector: DetectorConfig | null,
-	storage = browserStorage
-): void {
+export function writeDraft(key: string, detector: DetectorConfig | null): void {
 	try {
-		if (!detector) return storage().removeItem(key);
+		if (!detector) return sessionStorage.removeItem(key);
 		// The addresses of webhooks and what is sent along can hold passwords.
 		const exporters = { ...detector.exporters, webhook: [] };
-		storage().setItem(key, JSON.stringify({ ...detector, exporters }));
+		sessionStorage.setItem(key, JSON.stringify({ ...detector, exporters }));
 	} catch {
 		// A full or disabled browser store must not interrupt editing or navigation.
 	}
 }
 
 /** What a draft can refer to, by ID. */
-export interface DraftReferences {
+interface DraftReferences {
 	cameras: string[];
 	recipients: string[];
 	connections: string[];

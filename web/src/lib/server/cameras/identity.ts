@@ -111,12 +111,8 @@ export async function learnDevice({
 	source: stream,
 	onvif
 }: Camera): Promise<CameraDevice | undefined> {
-	let source: URL;
-	try {
-		source = new URL(stream);
-	} catch {
-		return undefined;
-	}
+	const source = URL.parse(stream);
+	if (!source) return undefined;
 	const { username, password } = login(source);
 	const given = onvif ? await onvifIdentity(onvif.address, username, password) : {};
 	let seen: string | undefined;
@@ -144,13 +140,8 @@ export interface CameraMove {
  */
 export async function locateCameras(lost: SavedCamera[]): Promise<CameraMove[]> {
 	const cameras = lost.flatMap((camera) => {
-		try {
-			return camera.device
-				? [{ camera, device: camera.device, source: new URL(camera.source) }]
-				: [];
-		} catch {
-			return [];
-		}
+		const source = URL.parse(camera.source);
+		return camera.device && source ? [{ camera, device: camera.device, source }] : [];
 	});
 	if (!cameras.length) return [];
 	const hosts = [...new Set(localAddresses().flatMap(({ address }) => neighbours(address)))];

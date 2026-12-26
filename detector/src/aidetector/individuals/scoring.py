@@ -30,8 +30,7 @@ DAMPING = 0.3
 # similarities, and how many others it takes before half of it counts.
 HUB_WEIGHT = 0.5
 HUB_SHRINK = 5
-# Similarities calculated at once, about 8 MB (fits L2/L3 cache on Jetson and
-# avoids 64 MB peak RAM spikes), and pictures adapted at once.
+# Similarities calculated at once, about 8 MB, and pictures adapted at once.
 SIMILARITIES_MAX = 2_000_000
 ADAPTED_MAX = 2048
 
@@ -129,31 +128,24 @@ def _from_scatter(
     centre: NDArray[np.float64],
     *,
     symmetric: bool,
-    rank: int | None = None,
 ) -> Adaptation | None:
     """Build an Adaptation from a precomputed within-class scatter matrix
     `rows.T @ rows` of `count` sightings. When `symmetric` is False
-    (inner-product invariant callers such as Gallery and calibration), use fast
+    (inner-product invariant callers such as Gallery), use fast
     Cholesky whitening whenever the exact nonzero rank is certified."""
     dims = scatter.shape[0]
     trace = float(np.trace(scatter))
     if trace <= 0 or count <= 0:
         return None
-    if not symmetric:
-        if rank is not None and rank > 0:
-            try:
-                return _cholesky_whitening(scatter, count, rank, trace, centre)
-            except np.linalg.LinAlgError:
-                pass
-        elif count >= dims:
-            try:
-                # Certify every eigenvalue > 1e-9 * trace >= 1e-9 * v_max > 1e-10 * v_max.
-                np.linalg.cholesky(
-                    scatter - (1e-9 * trace) * np.eye(dims, dtype=np.float64)
-                )
-                return _cholesky_whitening(scatter, count, dims, trace, centre)
-            except np.linalg.LinAlgError:
-                pass
+    if not symmetric and count >= dims:
+        try:
+            # Certify every eigenvalue > 1e-9 * trace >= 1e-9 * v_max > 1e-10 * v_max.
+            np.linalg.cholesky(
+                scatter - (1e-9 * trace) * np.eye(dims, dtype=np.float64)
+            )
+            return _cholesky_whitening(scatter, count, dims, trace, centre)
+        except np.linalg.LinAlgError:
+            pass
     values, axes = np.linalg.eigh(scatter)
     kept = values > max(values[-1], 0) * 1e-10
     if not kept.any():
@@ -178,14 +170,12 @@ def _from_contrasts(
     centre: NDArray[np.float64],
     *,
     symmetric: bool,
-    scatter: NDArray[np.float64] | None = None,
 ) -> Adaptation | None:
     df, dims = rows.shape
     if df == 0 or count <= 0:
         return None
     if df >= dims:
-        mat = rows.T @ rows if scatter is None else scatter
-        return _from_scatter(mat, count, centre, symmetric=symmetric)
+        return _from_scatter(rows.T @ rows, count, centre, symmetric=symmetric)
     gram = rows @ rows.T
     trace = float(np.trace(gram))
     if trace <= 0:
@@ -193,8 +183,7 @@ def _from_contrasts(
     if not symmetric and df > 96:
         try:
             np.linalg.cholesky(gram - (1e-9 * trace) * np.eye(df, dtype=np.float64))
-            mat = rows.T @ rows if scatter is None else scatter
-            return _cholesky_whitening(mat, count, df, trace, centre)
+            return _cholesky_whitening(rows.T @ rows, count, df, trace, centre)
         except np.linalg.LinAlgError:
             pass
     values, axes = np.linalg.eigh(gram)
@@ -259,44 +248,6 @@ class Adaptation:
             np.concatenate(contrasts), count, centre, symmetric=symmetric
         )
 
-    @classmethod
-    def from_scatter(
-        cls,
-        scatter: NDArray[np.float64],
-        count: int,
-        centre: NDArray[np.float64],
-        *,
-        symmetric: bool = False,
-        rank: int | None = None,
-    ) -> Adaptation | None:
-        return _from_scatter(scatter, count, centre, symmetric=symmetric, rank=rank)
-
-    @classmethod
-    def from_contrasts(
-        cls,
-        rows: NDArray[np.float64],
-        count: int,
-        centre: NDArray[np.float64],
-        *,
-        symmetric: bool = False,
-        scatter: NDArray[np.float64] | None = None,
-    ) -> Adaptation | None:
-        return _from_contrasts(
-            rows, count, centre, symmetric=symmetric, scatter=scatter
-        )
-
-    def apply_centered(self, moved: Vectors) -> Vectors:
-        """Adapt vectors that already have `self.centre` subtracted."""
-        adapted = np.empty_like(moved)
-        for start in range(0, len(moved), ADAPTED_MAX):
-            some = slice(start, start + ADAPTED_MAX)
-            chunk = moved[some]
-            damped = chunk @ self.along
-            adapted[some] = unit(
-                damped if self.back is None else chunk + damped @ self.back
-            )
-        return adapted
-
     def __call__(self, vectors: Vectors) -> Vectors:
         adapted = np.empty_like(vectors)
         for start in range(0, len(vectors), ADAPTED_MAX):
@@ -328,17 +279,6 @@ def _two_nearest(similarity: Vectors, offsets: Sequence[int]) -> Vectors:
     rows = np.arange(len(similarity))
     result = np.empty((len(similarity), len(offsets) - 1), np.float32)
     for name, (start, end) in enumerate(pairwise(offsets)):
-        width = end - start
-        if width == 1:
-            result[:, name] = similarity[:, start]
-            continue
-        if width == 2:
-            a, b = similarity[:, start], similarity[:, start + 1]
-            both = (a > -np.inf) & (b > -np.inf)
-            result[:, name] = np.where(
-                both, (a + b) * np.float32(0.5), np.maximum(a, b)
-            )
-            continue
         own = similarity[:, start:end]
         nearest = own.argmax(axis=1)
         first = own[rows, nearest]
@@ -440,13 +380,7 @@ class Gallery:
         if not self.names or not queries:
             return np.empty((len(queries), len(self.names)), np.float32)
         if self.adaptation is not None:
-            if len(queries) == 1:
-                queries = [self.adaptation(queries[0])]
-            else:
-                lengths = [len(query) for query in queries]
-                adapted = self.adaptation(np.concatenate(queries))
-                starts = list(accumulate(lengths, initial=0))
-                queries = [adapted[s:e] for s, e in pairwise(starts)]
+            queries = [self.adaptation(query) for query in queries]
         return compare(queries, self.vectors, self.offsets) - self.bias
 
 

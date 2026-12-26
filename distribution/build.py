@@ -143,10 +143,7 @@ def stamp_detector(folder: Path, reference: str) -> None:
     locked dependencies. The reference is the one thing that differs per build: it is
     in aidetector/version.py, which the build keeps as a plain file for this purpose.
     """
-    versions = [
-        path for path in folder.rglob("aidetector/version.py") if not path.is_symlink()
-    ]
-    for version in versions:
+    for version in folder.rglob("aidetector/version.py"):
         lines = version.read_text(encoding="utf-8").splitlines()
         version.write_text(
             "\n".join(
@@ -258,9 +255,7 @@ def native_platform() -> str:
     targets = {
         ("Darwin", "arm64"): "macos-arm64",
         ("Windows", "amd64"): "windows-x64",
-        ("Windows", "x86_64"): "windows-x64",
         ("Linux", "x86_64"): "linux-x64",
-        ("Linux", "amd64"): "linux-x64",
     }
     if (system, machine) not in targets:
         raise ValueError(

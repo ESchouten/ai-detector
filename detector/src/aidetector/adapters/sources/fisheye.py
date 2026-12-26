@@ -48,9 +48,9 @@ class FromAbove:
     """The frames of one camera, laid out flat for as long as they show it to be a
     fisheye."""
 
-    def __init__(self, camera: str, width_max: int | None = WIDTH_MAX):
+    def __init__(self, camera: str, width_max: int = WIDTH_MAX):
         self.camera = camera
-        self._width_max = WIDTH_MAX if width_max is None else width_max
+        self._width_max = width_max
         self._shape: tuple[int, ...] = ()
         self._places: tuple[Pixels, Pixels] | None = None
         self._looks_at = datetime.min
@@ -118,9 +118,7 @@ def _disc(image: Pixels) -> tuple[float, float, float] | None:
     return middle[0] * step, middle[1] * step, radius * step
 
 
-def _flat(
-    x: float, y: float, radius: float, width_max: int = WIDTH_MAX
-) -> tuple[Pixels, Pixels]:
+def _flat(x: float, y: float, radius: float, width_max: int) -> tuple[Pixels, Pixels]:
     """Where in the disc each pixel of the picture from above is, for OpenCV. The
     edge of the disc is a quarter turn from straight down, and what is in
     between lies in proportion."""

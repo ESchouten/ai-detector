@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { test, type TestContext } from 'node:test';
 import { readFile, readdir, writeFile } from 'node:fs/promises';
 import path from 'node:path';
-import { LOCALES, language, negotiateLocale, type Locale } from '../src/lib/locales.ts';
+import { LOCALES, negotiateLocale, type Locale } from '../src/lib/locales.ts';
 import { ConfigurationStore } from '../src/lib/server/configuration/store.ts';
 import {
 	currentLanguage,
@@ -104,7 +104,6 @@ test('text follows the request being answered, and the installation outside any 
 	t.after(() => rememberInstallationLanguage(undefined));
 	rememberInstallationLanguage(undefined);
 	assert.equal(currentLanguage(), 'en');
-	assert.equal(language(), 'en');
 	rememberInstallationLanguage('de');
 	// A detector that stops by itself, or a reply in Telegram, belongs to no request.
 	assert.equal(currentLanguage(), 'de');

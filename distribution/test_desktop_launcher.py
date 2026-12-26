@@ -93,109 +93,73 @@ class LauncherTest(unittest.TestCase):
 
     def test_only_a_native_shell_is_told_whether_monitoring_is_on(self):
         for host in ("1", ""):
-            with (
-                self.subTest(host=host),
-                tempfile.TemporaryDirectory(prefix="ai-awake-") as temporary,
-            ):
-                folder = Path(temporary)
+            with self.subTest(host=host):
                 port = free_port()
-                log_path = folder / "launcher.log"
-                with log_path.open("w") as log:
-                    process = subprocess.Popen(
-                        [shutil.which("bun"), str(RUNTIME_SERVER)],
-                        env={
-                            **os.environ,
-                            "AIDETECTOR_DATA_DIR": str(folder / "data"),
-                            "AIDETECTOR_DESKTOP_HOST": host,
-                            "HOST": "127.0.0.1",
-                            "PORT": str(port),
-                            "OPEN_BROWSER": "false",
-                        },
-                        stdin=subprocess.PIPE,
-                        stdout=log,
-                        stderr=log,
-                    )
-                    try:
-                        wait_for(
-                            process,
-                            lambda log_path=log_path: (
-                                "AI Detector is ready" in log_path.read_text()
-                            ),
-                            log_path,
-                        )
-                        for path in ("monitoring-on", "monitoring-off", ""):
-                            urllib.request.urlopen(
-                                f"http://127.0.0.1:{port}/{path}", timeout=2
-                            ).close()
-                        # The last request's own line follows whatever the first two said.
-                        wait_for(
-                            process,
-                            lambda log_path=log_path: (
-                                log_path.read_text().count("Dashboard request received")
-                                == 3
-                            ),
-                            log_path,
-                        )
-                        told = [
-                            line
-                            for line in log_path.read_text().splitlines()
-                            if line.startswith("AI_DETECTOR_MONITORING")
-                        ]
-                        self.assertEqual(
-                            told,
-                            ["AI_DETECTOR_MONITORING on", "AI_DETECTOR_MONITORING off"]
-                            if host
-                            else [],
-                        )
-                    finally:
-                        cleanup_process(process)
+                process, log_path = self.start_runtime(
+                    self.data_folder(), AIDETECTOR_DESKTOP_HOST=host, PORT=str(port)
+                )
+                wait_for(
+                    process,
+                    lambda log_path=log_path: (
+                        "AI Detector is ready" in log_path.read_text()
+                    ),
+                    log_path,
+                )
+                for path in ("monitoring-on", "monitoring-off", ""):
+                    urllib.request.urlopen(
+                        f"http://127.0.0.1:{port}/{path}", timeout=2
+                    ).close()
+                # The last request's own line follows whatever the first two said.
+                wait_for(
+                    process,
+                    lambda log_path=log_path: (
+                        log_path.read_text().count("Dashboard request received") == 3
+                    ),
+                    log_path,
+                )
+                told = [
+                    line
+                    for line in log_path.read_text().splitlines()
+                    if line.startswith("AI_DETECTOR_MONITORING")
+                ]
+                self.assertEqual(
+                    told,
+                    ["AI_DETECTOR_MONITORING on", "AI_DETECTOR_MONITORING off"]
+                    if host
+                    else [],
+                )
 
     def test_second_launch_does_not_initialize_another_server_and_quit_is_graceful(
         self,
     ):
-        with tempfile.TemporaryDirectory(prefix="ai-launcher-") as temporary:
-            folder = Path(temporary)
-            port = free_port()
-            env = {
-                **os.environ,
-                "AIDETECTOR_DATA_DIR": str(folder / "data"),
-                "HOST": "127.0.0.1",
-                "PORT": str(port),
-                "OPEN_BROWSER": "false",
-            }
-            arguments = [shutil.which("bun"), str(RUNTIME_SERVER)]
-            with (folder / "log").open("w") as log:
-                process = subprocess.Popen(arguments, env=env, stdout=log, stderr=log)
-                try:
-                    starts = folder / "data/starts"
-                    # Startup must initialize without a browser request.
-                    wait_for(process, starts.exists, folder / "log")
-                    second = subprocess.run(
-                        [*arguments, "--background"],
-                        env=env,
-                        capture_output=True,
-                        timeout=15,
-                    )
-                    self.assertEqual(second.returncode, 0, second.stderr.decode())
-                    self.assertEqual(starts.read_text(), "started\n")
-                    with urllib.request.urlopen(
-                        f"http://127.0.0.1:{port}/", timeout=2
-                    ) as response:
-                        self.assertEqual(response.read(), b"fixture dashboard")
-                    with subprocess.Popen(
-                        [*arguments, "--quit"],
-                        env=env,
-                        stdout=subprocess.PIPE,
-                        stderr=subprocess.PIPE,
-                    ) as quitting:
-                        # Reap the owner while the helper waits; a POSIX zombie still has a PID.
-                        process.wait(timeout=15)
-                        _, errors = quitting.communicate(timeout=15)
-                        self.assertEqual(quitting.returncode, 0, errors.decode())
-                    self.assertEqual((folder / "data/drained").read_text(), "200")
-                    self.assertFalse((folder / "data/desktop-instance.json").exists())
-                finally:
-                    cleanup_process(process)
+        data = self.data_folder()
+        port = free_port()
+        by_hand = {"AIDETECTOR_DESKTOP_HOST": "", "PORT": str(port)}
+        env = runtime_environment(data, **by_hand)
+        arguments = [shutil.which("bun"), str(RUNTIME_SERVER)]
+        process, log_path = self.start_runtime(data, **by_hand)
+        starts = data / "starts"
+        # Startup must initialize without a browser request.
+        wait_for(process, starts.exists, log_path)
+        second = subprocess.run(
+            [*arguments, "--background"], env=env, capture_output=True, timeout=15
+        )
+        self.assertEqual(second.returncode, 0, second.stderr.decode())
+        self.assertEqual(starts.read_text(), "started\n")
+        with urllib.request.urlopen(f"http://127.0.0.1:{port}/", timeout=2) as response:
+            self.assertEqual(response.read(), b"fixture dashboard")
+        with subprocess.Popen(
+            [*arguments, "--quit"],
+            env=env,
+            stdout=subprocess.PIPE,
+            stderr=subprocess.PIPE,
+        ) as quitting:
+            # Reap the owner while the helper waits; a POSIX zombie still has a PID.
+            process.wait(timeout=15)
+            _, errors = quitting.communicate(timeout=15)
+            self.assertEqual(quitting.returncode, 0, errors.decode())
+        self.assertEqual((data / "drained").read_text(), "200")
+        self.assertFalse((data / "desktop-instance.json").exists())
 
     def data_folder(self) -> Path:
         temporary = tempfile.TemporaryDirectory(prefix="ai-port-")
@@ -204,22 +168,15 @@ class LauncherTest(unittest.TestCase):
         data.mkdir()
         return data
 
-    def start_without_port(self, data: Path) -> tuple[subprocess.Popen, Path]:
-        """Start the runtime as the native menu does, which leaves the port to it."""
+    def start_runtime(
+        self, data: Path, **changes: str
+    ) -> tuple[subprocess.Popen, Path]:
         log_path = data.parent / "launcher.log"
         log = log_path.open("w")
         self.addCleanup(log.close)
-        env = {
-            **os.environ,
-            "AIDETECTOR_DATA_DIR": str(data),
-            "AIDETECTOR_DESKTOP_HOST": "1",
-            "HOST": "127.0.0.1",
-            "OPEN_BROWSER": "false",
-        }
-        env.pop("PORT", None)
         process = subprocess.Popen(
             [shutil.which("bun"), str(RUNTIME_SERVER)],
-            env=env,
+            env=runtime_environment(data, **changes),
             stdin=subprocess.PIPE,
             stdout=log,
             stderr=log,
@@ -232,7 +189,7 @@ class LauncherTest(unittest.TestCase):
         settings = data / "app.json"
         port = free_port()
         settings.write_text(json.dumps({"monitoring": False, "port": port}))
-        process, log_path = self.start_without_port(data)
+        process, log_path = self.start_runtime(data)
         wait_for(
             process, lambda: "AI Detector is ready" in log_path.read_text(), log_path
         )
@@ -242,7 +199,7 @@ class LauncherTest(unittest.TestCase):
         with socket.socket() as occupied:
             occupied.bind(("127.0.0.1", port))
             occupied.listen()
-            process, log_path = self.start_without_port(data)
+            process, log_path = self.start_runtime(data)
             wait_for(
                 process,
                 lambda: "AI Detector is ready" in log_path.read_text(),
@@ -269,10 +226,23 @@ class LauncherTest(unittest.TestCase):
             (data / "desktop-instance.json").write_text(
                 json.dumps({"port": port, "token": "starting", "pid": os.getpid()})
             )
-            process, log_path = self.start_without_port(data)
+            process, log_path = self.start_runtime(data)
             self.assertNotEqual(process.wait(timeout=15), 0)
         self.assertIn(f"port {port}", log_path.read_text())
         self.assertFalse((data / "starts").exists())
+
+
+def runtime_environment(data: Path, **changes: str) -> dict[str, str]:
+    """As the native menu starts the runtime, which leaves the port to it."""
+    env = {
+        **os.environ,
+        "AIDETECTOR_DATA_DIR": str(data),
+        "AIDETECTOR_DESKTOP_HOST": "1",
+        "HOST": "127.0.0.1",
+        "OPEN_BROWSER": "false",
+    }
+    env.pop("PORT", None)
+    return env | changes
 
 
 def published_port(data: Path) -> int:

@@ -1,7 +1,9 @@
 import assert from 'node:assert/strict';
 import { test, type TestContext } from 'node:test';
+import { presetVersion } from '../src/lib/server/configuration/followed-presets.ts';
 import { identityFromFile } from '../src/lib/server/configuration/preset-files.ts';
 import { camerasDetecting, camerasRecognising } from '../src/lib/server/configuration/tasks.ts';
+import { tickSaved } from '../src/lib/setup.ts';
 import { cowIndividuals, readTestPresets, settingsStore } from './support/configuration.ts';
 
 /** Three cameras to set up, and the presets of what can be done on them. */
@@ -73,6 +75,35 @@ test('ticking other cameras keeps what was set for a detector and for the camera
 	const { detectors } = await store.read();
 	assert.deepEqual(Object.keys(detectors), ['detector-1']);
 	assert.deepEqual(detectors['detector-1'].cameras, { [barn]: { area }, [pen]: {} });
+});
+
+test('a detector that is added while the ticks are open is ticked too, and stays when they are saved', async (t) => {
+	const { store, barn, pen, yard, heat, calving } = await setup(t);
+	const presets = [heat, calving];
+	const watched = async () => {
+		const config = await store.read();
+		return presets.map(({ id }) => camerasDetecting(config, id));
+	};
+	await store.saveTasks([{ preset: heat, cameras: [barn, pen] }]);
+	const before = await watched();
+	// Barn is unticked and Yard ticked, not saved yet, when a calving detector is added for Pen.
+	const ticked = [[pen, yard], []];
+	await store.saveDetector({
+		detector: {
+			...calving.detector,
+			name: 'Calving',
+			cameras: { [pen]: {} },
+			preset: { id: calving.id, version: presetVersion(calving.detector) }
+		}
+	});
+	const now = tickSaved(ticked, before, await watched());
+	assert.deepEqual(now, [[pen, yard], [pen]]);
+	await store.saveTasks(presets.map((preset, task) => ({ preset, cameras: now[task] })));
+	const { detectors } = await store.read();
+	assert.deepEqual(
+		Object.values(detectors).map(({ name }) => name),
+		['Cow Catcher', 'Calving']
+	);
 });
 
 test('a detector added in the setup alerts everyone there is to alert, as its preset says', async (t) => {

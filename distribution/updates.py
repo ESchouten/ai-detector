@@ -10,7 +10,6 @@ import urllib.error
 import urllib.parse
 import urllib.request
 import xml.etree.ElementTree as ET
-from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
 SPARKLE = "http://www.andymatuschak.org/xml-namespaces/sparkle"
@@ -29,7 +28,7 @@ def numeric_version(value: str) -> tuple[int, ...]:
 def newer_than(version: str, previous: list[str]) -> None:
     current = numeric_version(version)
     if any(current <= numeric_version(old) for old in previous):
-        raise ValueError("An update must be newer than every version in its channel")
+        raise ValueError("An update must be newer than every earlier version")
 
 
 def fetch_feed(url: str) -> bytes | None:
@@ -75,22 +74,13 @@ def prepare_macos(feed: bytes, folder: Path, version: str, bases: int = 2) -> No
     items = mac_items(feed)
     newer_than(version, [old for old, _ in items])
     available: set[str] = set()
-    urls = list(dict.fromkeys(enclosure.attrib["url"] for _, enclosure in items))
-    # Independent release archives can download together; keep only the delta bases.
-    with ThreadPoolExecutor(max_workers=2) as downloads:
-        while urls and len(available) < bases:
-            wanted = bases - len(available)
-            batch, urls = urls[:wanted], urls[wanted:]
-            pending = {
-                url: downloads.submit(
-                    download,
-                    url,
-                    folder
-                    / Path(urllib.parse.unquote(urllib.parse.urlparse(url).path)).name,
-                )
-                for url in batch
-            }
-            available.update(url for url, future in pending.items() if future.result())
+    for _, enclosure in items:
+        if len(available) == bases:
+            break
+        url = enclosure.attrib["url"]
+        name = Path(urllib.parse.unquote(urllib.parse.urlparse(url).path)).name
+        if download(url, folder / name):
+            available.add(url)
 
     # This is a build input. Sparkle generates and signs the published feed later.
     # Do not carry deleted or unstaged archives into that new feed.
@@ -116,7 +106,6 @@ def prepare(
     public_key: str = "",
     channel: str = "stable",
 ) -> None:
-    numeric_version(version)
     name = "appcast.xml" if platform == "macos-arm64" else "releases.win.json"
     feed = fetch_feed(feed_url.rstrip("/") + "/" + name)
     folder = output / (
@@ -260,7 +249,6 @@ def windows(
     generated = json.loads((folder / "releases.win.json").read_text())
     previous = output / "previous-windows-feed.json"
     assets = json.loads(previous.read_text())["Assets"] if previous.exists() else []
-    newer_than(version, [asset["Version"] for asset in assets])
     newer_than(build_version, [asset["BuildVersion"] for asset in assets])
     current = [asset for asset in generated["Assets"] if asset["Version"] == version]
     if not current:

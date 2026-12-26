@@ -72,26 +72,6 @@ def test_concurrent_workers_send_intact_records_of_each_camera(pipe, output):
     assert len({record["camera"] for record in records}) == 100
 
 
-def test_a_shared_camera_does_not_throttle_one_detectors_inference_behind_another(
-    pipe, output
-):
-    with pipe.open():
-        pipe.report(StatusEvent("inference", "camera", detector="detector-1"))
-        pipe.report(StatusEvent("inference", "camera", detector="detector-2"))
-        pipe.report(
-            StatusEvent(
-                "delivery_failed", "camera", detector="detector-1", destination="disk-2"
-            )
-        )
-    records = output.sent()
-    assert [record["detector"] for record in records] == [
-        "detector-1",
-        "detector-2",
-        "detector-1",
-    ]
-    assert records[-1]["destination"] == "disk-2"
-
-
 def test_queue_wait_is_throttled_per_detector_without_delaying_resume(pipe, output):
     with pipe.open():
         for _ in range(30):

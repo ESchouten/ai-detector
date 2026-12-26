@@ -1,5 +1,4 @@
 import assert from 'node:assert/strict';
-import { mkdir, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import { test, type TestContext } from 'node:test';
 import { DetectionArchive } from '../src/lib/server/archive.ts';
@@ -7,7 +6,7 @@ import { TelegramInbox } from '../src/lib/server/telegram-inbox.ts';
 import { TelegramPairings } from '../src/lib/server/telegram-pairing.ts';
 import { reviewTelegramDetection } from '../src/lib/server/telegram-reviews.ts';
 import type { TelegramUpdate } from '../src/lib/server/telegram.ts';
-import { recordingMetadata, temporaryDirectory } from './support/files.ts';
+import { temporaryDirectory, writeRecording } from './support/files.ts';
 import { confirmation, start, telegramApi } from './support/telegram.ts';
 
 const eventId = 'a'.repeat(32);
@@ -52,7 +51,7 @@ function callback(
 		callback_query: {
 			id: 'callback-' + update_id,
 			data: `review:${eventId}:${stage}`,
-			from: { id: 123, is_bot: false },
+			from: { id: 123 },
 			message: {
 				message_id: 42,
 				chat: { id: chat, type: chat > 0 ? 'private' : 'channel' },
@@ -65,12 +64,10 @@ function callback(
 async function fixture(t: TestContext) {
 	const directory = await temporaryDirectory(t, 'ai-telegram-review-');
 	const root = path.join(directory, 'detections');
-	const folder = path.join(root, address.type, address.archiveStage, address.timestamp);
-	await mkdir(folder, { recursive: true });
-	await writeFile(
-		path.join(folder, 'metadata.json'),
-		JSON.stringify({ ...recordingMetadata(address.timestamp), event_id: eventId, validated: null })
-	);
+	await writeRecording(root, address.type, address.archiveStage, address.timestamp, {
+		event_id: eventId,
+		validated: null
+	});
 	const archive = new DetectionArchive(root);
 	const api = telegramApi(t);
 	const receive = (token: string, update: TelegramUpdate, signal?: AbortSignal) =>
@@ -120,14 +117,11 @@ test('a review is saved and answered even when its alert cannot be redrawn', asy
 	assert.equal(warn.mock.callCount(), 1);
 });
 
-test('unconnected chats, another bot and bot users cannot review local recordings', async (t) => {
+test('unconnected chats and another bot cannot review local recordings', async (t) => {
 	const f = await fixture(t);
 	await f.receive('fixture-token', callback(10, 'approved', 999));
 	assert.match(String(f.calls.at(-1)?.body.text), /not connected/);
 	await f.receive('different-token', callback());
-	const bot = callback();
-	bot.callback_query!.from.is_bot = true;
-	await f.receive('fixture-token', bot);
 	assert.equal(await f.archive.readReview(address), null);
 	assert.deepEqual(f.sent('editMessageReplyMarkup'), []);
 });

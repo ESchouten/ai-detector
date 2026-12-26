@@ -7,7 +7,6 @@
 	import { Input } from '#lib/components/ui/input/index.ts';
 	import { Attempt } from '#lib/hooks/attempt.svelte.ts';
 	import { wordsFor } from '#lib/kinds.ts';
-	import { identityGuess } from '#lib/live-boxes.ts';
 	import {
 		getIdentityNames,
 		getIndividualKinds,
@@ -29,7 +28,7 @@
 	const saving = new Attempt();
 	// Asked whether it is the one it looks most like, until a person says no.
 	let declined = $state(false);
-	const asked = $derived(identity?.name === null ? identityGuess(identity) : undefined);
+	const asked = $derived(identity?.name === null ? identity.candidates.at(0)?.name : undefined);
 	const guess = $derived(declined ? undefined : asked);
 	const others = $derived(
 		identity?.candidates.filter(({ name }) => name !== asked && name !== identity?.name) ?? []
@@ -80,20 +79,34 @@
 					{/if}
 				</Dialog.Description>
 			</Dialog.Header>
-			{#snippet controls(canRemove: boolean)}
+			{const { current: sighting, ready } = $derived(getSighting({ kind, id: identity.sighting }))}
+			{#if sighting}
+				<ul class="grid grid-cols-4 gap-2">
+					{#each { length: sighting.crops }, index (index)}
+						<li class="relative aspect-square overflow-hidden rounded-lg bg-media">
+							<SightingPicture {sighting} {index} />
+						</li>
+					{/each}
+				</ul>
+				{const read = $derived(sighting.reads.find(({ name }) => name === identity?.name))}
+				{#if read}
+					<ReadPictures {sighting} {read} />
+					<p class="text-xs text-muted-foreground">This name was read from this picture.</p>
+				{/if}
+			{:else if ready}
+				<p class="text-sm text-muted-foreground">
+					Its pictures were removed. Wait for the box to show it again.
+				</p>
+			{/if}
+			<div class="flex flex-col gap-2">
 				{#if guess}
-					<div class="flex flex-col gap-2">
-						<div class="flex gap-2">
-							<Button disabled={saving.pending} onclick={() => save(guess, true)}>
-								{saving.pending ? 'Saving…' : 'Yes'}
-							</Button>
-							<Button variant="outline" disabled={saving.pending} onclick={() => (declined = true)}>
-								No
-							</Button>
-						</div>
-						{#if saving.error}
-							<p role="alert" class="text-sm text-danger-foreground">{saving.error}</p>
-						{/if}
+					<div class="flex gap-2">
+						<Button disabled={saving.pending} onclick={() => save(guess, true)}>
+							{saving.pending ? 'Saving…' : 'Yes'}
+						</Button>
+						<Button variant="outline" disabled={saving.pending} onclick={() => (declined = true)}>
+							No
+						</Button>
 					</div>
 				{:else}
 					<datalist id={listId}>
@@ -122,7 +135,7 @@
 							<Button type="submit" disabled={saving.pending}>
 								{saving.pending ? 'Saving…' : 'Save'}
 							</Button>
-							{#if canRemove}
+							{#if sighting?.name}
 								<Button
 									type="button"
 									variant="ghost"
@@ -148,32 +161,12 @@
 								{/each}
 							</div>
 						{/if}
-						{#if saving.error}
-							<p role="alert" class="text-sm text-danger-foreground">{saving.error}</p>
-						{/if}
 					</form>
 				{/if}
-			{/snippet}
-			{const { current: sighting, ready } = $derived(getSighting({ kind, id: identity.sighting }))}
-			{#if sighting}
-				<ul class="grid grid-cols-4 gap-2">
-					{#each { length: sighting.crops }, index (index)}
-						<li class="relative aspect-square overflow-hidden rounded-lg bg-media">
-							<SightingPicture {sighting} {index} />
-						</li>
-					{/each}
-				</ul>
-				{const read = $derived(sighting.reads.find(({ name }) => name === identity?.name))}
-				{#if read}
-					<ReadPictures {sighting} {read} />
-					<p class="text-xs text-muted-foreground">This name was read from this picture.</p>
+				{#if saving.error}
+					<p role="alert" class="text-sm text-danger-foreground">{saving.error}</p>
 				{/if}
-			{:else if ready}
-				<p class="text-sm text-muted-foreground">
-					Its pictures were removed. Wait for the box to show it again.
-				</p>
-			{/if}
-			{@render controls(Boolean(sighting?.name))}
+			</div>
 		{/if}
 	</Dialog.Content>
 </Dialog.Root>

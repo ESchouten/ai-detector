@@ -24,14 +24,10 @@ export const getDetectorPreset = query(
 	}
 );
 
-/** For navigation; unreadable settings are reported by the page that needs them. */
-export const getDetectorCount = query(async () => {
-	try {
-		return Object.keys((await configuration.read()).detectors).length;
-	} catch {
-		return 0;
-	}
-});
+/** For navigation. */
+export const getDetectorCount = query(
+	async () => Object.keys((await configuration.read()).detectors).length
+);
 
 /** The saved detectors; `identity` marks one that a followed identity preset brought. */
 export const getDetectors = query(async () => {

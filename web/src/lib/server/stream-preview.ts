@@ -14,10 +14,6 @@ const FORCE_KILL_DELAY_MS = 2_000;
  * until it exits, including when the reader cancels.
  */
 export function createPreviewStream(source: string, executable: string) {
-	// Named here and not in the function that uses them: the translation tool leaves text inside
-	// a nested function without the means to translate it, and reading it there throws.
-	const stalled = 'Live stream stopped receiving frames.';
-	const unavailable = 'Live stream unavailable.';
 	const child = spawn(
 		executable,
 		[
@@ -60,9 +56,7 @@ export function createPreviewStream(source: string, executable: string) {
 	});
 	let controller: ReadableStreamDefaultController<Uint8Array>;
 	let responseClosed = false;
-	let stopping = false;
 	let cancelled = false;
-	let hadFrame = false;
 	let stderr = '';
 	let readTimer: ReturnType<typeof setTimeout> | undefined;
 	let killTimer: ReturnType<typeof setTimeout> | undefined;
@@ -71,23 +65,15 @@ export function createPreviewStream(source: string, executable: string) {
 		if (responseClosed) return;
 		try {
 			for (const part of parser.write(chunk)) {
-				hadFrame = true;
 				armReadTimeout(NO_FRAME_TIMEOUT_MS);
 				controller.enqueue(part.bytes);
 			}
 		} catch {
-			finish(new Error('Invalid live picture received.'));
-			void stop();
+			finish();
 		}
 	});
-	child.stdout.once('end', () => {
-		finish(new Error(hadFrame ? 'Live stream ended.' : 'Live stream unavailable.'));
-		void stop();
-	});
-	child.stdout.once('error', () => {
-		finish(new Error('Live stream unavailable.'));
-		void stop();
-	});
+	child.stdout.once('end', finish);
+	child.stdout.once('error', finish);
 	child.stderr.on('data', (chunk: Buffer) => {
 		stderr = (stderr + chunk.toString()).slice(-4000);
 	});
@@ -96,7 +82,6 @@ export function createPreviewStream(source: string, executable: string) {
 		child.once('close', (code) => {
 			clearTimeout(readTimer);
 			clearTimeout(killTimer);
-			// Not on `stopping`: stdout ends before the process closes, and that already stops it.
 			if (!cancelled && (code !== 0 || stderr.trim()))
 				webLog.warn(`FFmpeg preview of ${source} ended with code ${code}:\n${stderr.trim()}`);
 			resolve();
@@ -104,30 +89,28 @@ export function createPreviewStream(source: string, executable: string) {
 	);
 
 	function stop(): Promise<void> {
-		if (!stopping) {
-			stopping = true;
-			clearTimeout(readTimer);
-			child.stdout.destroy();
-			if (child.exitCode === null && child.signalCode === null) {
-				child.kill('SIGTERM');
-				// Response completion must not clear this timer; only process closure does.
-				killTimer = setTimeout(() => child.kill('SIGKILL'), FORCE_KILL_DELAY_MS);
-			}
+		clearTimeout(readTimer);
+		child.stdout.destroy();
+		if (child.exitCode === null && child.signalCode === null) {
+			child.kill('SIGTERM');
+			// Response completion must not clear this timer; only process closure does.
+			killTimer = setTimeout(() => child.kill('SIGKILL'), FORCE_KILL_DELAY_MS);
 		}
 		return finished;
 	}
 
-	function finish(error: Error): void {
+	function finish(): void {
 		if (responseClosed) return;
 		responseClosed = true;
-		controller.error(error);
+		controller.error(new Error(/* @wc-ignore */ 'The live pictures ended.'));
+		void stop();
 	}
 
 	function armReadTimeout(delay: number): void {
 		clearTimeout(readTimer);
 		readTimer = setTimeout(() => {
-			finish(new Error(hadFrame ? stalled : unavailable));
-			void stop();
+			webLog.warn(`FFmpeg preview of ${source} gave no picture for ${delay / 1000} seconds`);
+			finish();
 		}, delay);
 	}
 

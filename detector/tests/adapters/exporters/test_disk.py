@@ -11,9 +11,10 @@ import numpy as np
 import pytest
 
 from aidetector.adapters.exporters.disk import DiskExporter
-from aidetector.adapters.exporters.metadata import recorded_sightings
+from aidetector.adapters.exporters.metadata import event_metadata, recorded_sightings
 from aidetector.adapters.media import MediaError
 from aidetector.adapters.media.event_media import EventMedia
+from aidetector.adapters.media.images import encode_jpeg
 from aidetector.application.ports import DeliveryError
 from aidetector.configuration.detectors import DiskConfig
 from aidetector.contract.recordings import EventMetadata
@@ -196,8 +197,11 @@ def test_all_strategy_archives_every_frame_and_the_standard_event_files(tmp_path
             (1, 240, {"cow": 0.8}),
         )
     )
+    stored = encode_jpeg(observations[0].image, quality=85)
     result = EventResult(
-        DetectionEvent("camera", observations),
+        DetectionEvent(
+            "camera", (observations[0].with_encoded_image(lambda: stored), *observations[1:])
+        ),
         ValidationResult(ValidationStatus.APPROVED),
         id="aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
         detector="detector-1",
@@ -221,6 +225,8 @@ def test_all_strategy_archives_every_frame_and_the_standard_event_files(tmp_path
     for filename, observation in zip(frame_names, observations, strict=True):
         image = cv2.imread(str(directory / filename))
         assert np.array_equal(image, observation.image)
+    # A frame that the event kept as JPEG is not encoded again.
+    assert (directory / frame_names[0]).read_bytes() == stored
     assert np.array_equal(
         cv2.imread(str(directory / "clean.jpg")), result.event.best.image
     )
@@ -249,6 +255,18 @@ def test_all_strategy_archives_every_frame_and_the_standard_event_files(tmp_path
     assert list((tmp_path / "cow/.pending").iterdir()) == []
 
 
+def record(folder, sighting):
+    recording = folder / "2026-01-01T00-00-00.000000"
+    recording.mkdir(parents=True)
+    individual = Individual(1, "cow", "cow", sighting)
+    metadata = event_metadata(
+        replace(event_result(), identification=Identification((individual,))),
+        recording.name,
+    )
+    (recording / "metadata.json").write_text(metadata.model_dump_json())
+    return recording
+
+
 def test_recorded_sightings_caches_valid_entries_ignores_damaged_and_evicts(
     tmp_path, monkeypatch, caplog
 ):
@@ -257,47 +275,8 @@ def test_recorded_sightings_caches_valid_entries_ignores_damaged_and_evicts(
     assert reader() == frozenset()
 
     sid_a = "a" * 32
-    sid_pending = "b" * 32
-    payload = {
-        "timestamp": "2026-01-01T00-00-00.000000",
-        "validated": True,
-        "confidence": 0.9,
-        "confidences": {"cow": 0.9},
-        "detections": 1,
-        "start": "2026-01-01T00:00:00",
-        "end": "2026-01-01T00:00:01",
-        "duration": 1.0,
-        "individuals": [
-            {
-                "track": 1,
-                "label": "cow",
-                "sighting": sid_a,
-                "name": None,
-                "candidates": [],
-            }
-        ],
-    }
-    good = detections / "heat" / "approved" / "2026-01-01T00-00-00.000000"
-    good.mkdir(parents=True)
-    (good / "metadata.json").write_text(json.dumps(payload), encoding="utf-8")
-
-    pending = detections / "heat" / ".pending" / "event-1"
-    pending.mkdir(parents=True)
-    pending_payload = {
-        **payload,
-        "individuals": [
-            {
-                "track": 2,
-                "label": "cow",
-                "sighting": sid_pending,
-                "name": None,
-                "candidates": [],
-            }
-        ],
-    }
-    (pending / "metadata.json").write_text(
-        json.dumps(pending_payload), encoding="utf-8"
-    )
+    good = record(detections / "heat" / "approved", sid_a)
+    record(detections / "heat" / ".pending", "b" * 32)
 
     broken = detections / "calving" / "unvalidated" / "2026-01-01T01-00-00.000000"
     broken.mkdir(parents=True)
@@ -333,49 +312,3 @@ def test_recorded_sightings_caches_valid_entries_ignores_damaged_and_evicts(
     monkeypatch.setattr(Path, "iterdir", fail_iterdir)
     with pytest.raises(PermissionError):
         reader()
-
-
-def test_all_strategy_reuses_compressed_frames_without_reencoding(
-    tmp_path, monkeypatch
-):
-    from unittest.mock import Mock
-
-    from aidetector.adapters.media.images import encode_jpeg
-
-    started = datetime(2026, 1, 1)
-    raw_first = np.full((24, 32, 3), 40, dtype=np.uint8)
-    raw_best = np.full((24, 32, 3), 180, dtype=np.uint8)
-    preencoded = encode_jpeg(raw_first, quality=85)
-
-    observations = (
-        Observation(started, None, {}, encoded_image=lambda: preencoded),
-        Observation(started + timedelta(seconds=1), raw_best, {"cow": 0.95}),
-    )
-    result = EventResult(
-        DetectionEvent("camera", observations),
-        ValidationResult(ValidationStatus.APPROVED),
-        id="bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
-        detector="detector-1",
-    )
-
-    encoder = Mock(wraps=encode_jpeg)
-    monkeypatch.setattr("aidetector.adapters.exporters.disk.encode_jpeg", encoder)
-    DiskExporter(DiskConfig(strategy="ALL"), tmp_path, EventMedia()).export(result)
-
-    [directory] = (tmp_path / "cow/approved").iterdir()
-    assert {path.name for path in directory.iterdir()} == {
-        "2026-01-01T00-00-00.000000_0.jpg",
-        "2026-01-01T00-00-01.000000_1.jpg",
-        "best.jpg",
-        "clean.jpg",
-        "video.mp4",
-        "metadata.json",
-    }
-    assert (directory / "2026-01-01T00-00-00.000000_0.jpg").read_bytes() == preencoded
-    # Only the single raw observation was JPEG-encoded by DiskExporter.
-    assert encoder.call_count == 1
-    metadata = EventMetadata.model_validate_json(
-        (directory / "metadata.json").read_text()
-    )
-    assert metadata.detections == 2
-    assert metadata.duration == 1

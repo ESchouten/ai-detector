@@ -76,7 +76,7 @@ test('real camera previews sample frames without filling timestamp gaps with dup
 					assert.deepEqual([...jpeg.subarray(0, 2)], [0xff, 0xd8]);
 					pictures++;
 				}
-			}, /Live stream ended/);
+			}, /live pictures ended/);
 			assert.ok(pictures > 0, 'The live preview must produce pictures');
 			// Half of the 32 frames are sampled; a gap must never synthesize extras.
 			assert.ok(pictures <= 16, `Expected at most 16 sampled pictures, received ${pictures}`);
@@ -138,7 +138,7 @@ test(
 		const reader = createPreviewStream(source, executable).getReader();
 		assert.equal(new TextDecoder().decode(picture((await reader.read()).value)), 'preview frame');
 		const pid = Number(await readStartedFile(path.join(directory, 'pid')));
-		await assert.rejects(reader.read(), /Live stream ended/);
+		await assert.rejects(reader.read(), /live pictures ended/);
 		await waitFor(() => exited(pid));
 		assert.equal(await readFile(path.join(directory, 'terminated'), 'utf8'), 'SIGTERM');
 	}
@@ -175,6 +175,6 @@ test('a missing preview executable fails the response without an unhandled proce
 	const { source, directory } = await fixture(t);
 	const warning = t.mock.method(console, 'warn', () => {});
 	const reader = createPreviewStream(source, path.join(directory, 'missing-ffmpeg')).getReader();
-	await assert.rejects(reader.read(), /Live stream unavailable/);
+	await assert.rejects(reader.read(), /live pictures ended/);
 	assert.ok(warning.mock.calls.length > 0);
 });

@@ -20,14 +20,10 @@ async function publish(topic: string, text: string, priority: 'urgent' | 'defaul
 
 /** Rings the phone like a detection does, so the person can hear whether it wakes them. */
 export function sendPhoneAlarmTest(topic: string): Promise<void> {
-	return publish(topic, testMessage(), 'urgent');
+	return publish(topic, 'Test alarm. This is how a detection sounds.', 'urgent');
 }
 
 /** A message of the application's own, such as a camera that is no longer watched: no alarm. */
 export function sendNtfyNotice(topic: string, text: string): Promise<void> {
 	return publish(topic, text, 'default');
-}
-
-function testMessage(): string {
-	return 'Test alarm. This is how a detection sounds.';
 }

@@ -1,6 +1,5 @@
 <script lang="ts">
 	import { untrack } from 'svelte';
-	import { Plus } from '@lucide/svelte';
 	import { goto, refreshAll } from '$app/navigation';
 	import { resolve } from '$app/paths';
 	import { page } from '$app/state';
@@ -152,20 +151,7 @@
 			{/if}
 		</Field.Set>
 		{#if chosen?.cameras}
-			{#if choice.cameras.length}
-				<CameraSelection cameras={choice.cameras} bind:watched disabled={saving.pending} />
-			{:else}
-				<Alert.Root>
-					<Alert.Title>Add a camera first</Alert.Title>
-					<Alert.Description>
-						A detector watches cameras you have connected.
-
-						<Button href={resolve('streams/add')} variant="outline" size="sm" class="mt-2">
-							<Plus data-icon="inline-start" aria-hidden="true" />Add cameras
-						</Button>
-					</Alert.Description>
-				</Alert.Root>
-			{/if}
+			<CameraSelection cameras={choice.cameras} bind:watched disabled={saving.pending} />
 		{/if}
 		{#if saving.error}
 			<p role="alert" class="text-sm text-danger-foreground">{saving.error}</p>

@@ -52,7 +52,9 @@ jobs:
       - uses: ./.github/actions/setup-distribution
       - name: Compile desktop web executable
         run: python distribution/build.py web --skip-dependencies
-      - uses: ./.github/actions/build-launcher
+      - name: Compile native launcher
+        if: runner.os != 'Linux'
+        run: python distribution/build.py launcher --output "$RUNNER_TEMP"
       - uses: ./.github/actions/test-distribution
       - name: Upload distribution diagnostics
         if: failure()

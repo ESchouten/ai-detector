@@ -110,7 +110,7 @@ export class DetectionArchive {
 		}
 	}
 
-	invalidate(): void {
+	private invalidate(): void {
 		this.directories.clear();
 		this.summaries.clear();
 		this.warnings.clear();

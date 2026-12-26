@@ -44,7 +44,7 @@ export function createRuntimeStatus(): RuntimeMonitor {
 	// Saving a camera or detector ends with a navigation; pick up the new count then.
 	afterNavigate(({ type, shallow }) => {
 		if (shallow && type === 'goto') return;
-		if (type !== 'enter') void count.refresh();
+		if (type !== 'enter') void count.refresh().catch(() => undefined);
 	});
 	const subscribe = createSubscriber(() => {
 		let active = true;

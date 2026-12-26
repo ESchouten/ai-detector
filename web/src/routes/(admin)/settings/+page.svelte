@@ -105,7 +105,7 @@
 								Recordings and model files are not included.
 							</p>
 							<Dialog.Footer>
-								<Button href={resolve('settings/backup')} download data-sveltekit-reload>
+								<Button href={resolve('settings/backup')} download>
 									<Download data-icon="inline-start" aria-hidden="true" />Download backup
 								</Button>
 							</Dialog.Footer>

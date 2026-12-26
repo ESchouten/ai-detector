@@ -2,9 +2,9 @@ import assert from 'node:assert/strict';
 import { execFile } from 'node:child_process';
 import { once } from 'node:events';
 import { readFile, readdir, writeFile } from 'node:fs/promises';
-import type { ServerResponse } from 'node:http';
 import os from 'node:os';
 import path from 'node:path';
+import { json, text } from 'node:stream/consumers';
 import { test, type TestContext } from 'node:test';
 import { setImmediate } from 'node:timers/promises';
 import { promisify } from 'node:util';
@@ -32,33 +32,16 @@ import {
 import { CameraChecks } from '../src/lib/server/cameras/checks.ts';
 import { sampleClip, temporaryDirectory } from './support/files.ts';
 import { server } from './support/http.ts';
+import { answerOnvif, soap } from './support/onvif.ts';
 
 const execute = promisify(execFile);
 const directory = (t: TestContext) => temporaryDirectory(t, 'ai-camera-check-');
 
-function soap(body: string) {
-	return `<s:Envelope xmlns:s="http://www.w3.org/2003/05/soap-envelope"><s:Body>${body}</s:Body></s:Envelope>`;
-}
-
-/** Answer one ONVIF request as a device at `address` with these channels and this stream. */
-function answerOnvif(
-	res: ServerResponse,
-	address: string,
-	body: string,
-	profiles: string,
-	streamUri: string
-) {
-	const responses: Record<string, string> = {
-		GetSystemDateAndTime:
-			'<GetSystemDateAndTimeResponse><SystemDateAndTime><DateTimeType>NTP</DateTimeType></SystemDateAndTime></GetSystemDateAndTimeResponse>',
-		GetServices: `<GetServicesResponse><Service><Namespace>http://www.onvif.org/ver10/media/wsdl</Namespace><XAddr>${address}/media</XAddr></Service><Service><Namespace>http://www.onvif.org/ver10/device/wsdl</Namespace><XAddr>${address}/onvif/device_service</XAddr></Service></GetServicesResponse>`,
-		GetProfiles: `<GetProfilesResponse>${profiles}</GetProfilesResponse>`,
-		GetStreamUri: `<GetStreamUriResponse><MediaUri><Uri>${streamUri}</Uri></MediaUri></GetStreamUriResponse>`
-	};
-	const operation = Object.keys(responses).find((name) => body.includes(`<${name}`));
-	res.writeHead(operation ? 200 : 400, { 'Content-Type': 'application/soap+xml' });
-	res.end(soap(operation ? responses[operation] : '<Fault/>'));
-}
+/** What an ONVIF device with these channels and this stream answers about them. */
+const channels = (profiles: string, streamUri: string) => ({
+	GetProfiles: `<GetProfilesResponse>${profiles}</GetProfilesResponse>`,
+	GetStreamUri: `<GetStreamUriResponse><MediaUri><Uri>${streamUri}</Uri></MediaUri></GetStreamUriResponse>`
+});
 
 test('camera addresses accept separate credentials and never disclose them in errors', () => {
 	assert.equal(cameraAddress('192.168.1.20').href, 'http://192.168.1.20/');
@@ -168,16 +151,16 @@ test('discovery ignores malformed replies, decodes names, deduplicates devices a
 test('real ONVIF SOAP exchange resolves the selected NVR channel through the SDK', async (t) => {
 	const requests: string[] = [];
 	const address = await server(t, async (req, res) => {
-		const chunks = [];
-		for await (const chunk of req) chunks.push(chunk);
-		const body = Buffer.concat(chunks).toString();
+		const body = await text(req);
 		requests.push(body);
 		answerOnvif(
 			res,
 			address,
 			body,
-			'<Profiles token="000"><Name>Calving pen</Name></Profiles><Profiles token="1"><Name>412</Name></Profiles>',
-			'rtsp://camera/yard'
+			channels(
+				'<Profiles token="000"><Name>Calving pen</Name></Profiles><Profiles token="1"><Name>412</Name></Profiles>',
+				'rtsp://camera/yard'
+			)
 		);
 	});
 	const result = await resolveCameraStream({
@@ -242,16 +225,16 @@ test(
 				}
 				return;
 			}
-			const chunks = [];
-			for await (const chunk of req) chunks.push(chunk);
-			const body = Buffer.concat(chunks).toString();
+			const body = await text(req);
 			requests.push(body);
 			answerOnvif(
 				res,
 				address,
 				body,
-				'<Profiles token="offline"><Name>Unused channel</Name></Profiles><Profiles token="yard"><Name>Yard</Name></Profiles>',
-				`${address}/${body.includes('<ProfileToken>yard</ProfileToken>') ? 'yard' : 'offline'}`
+				channels(
+					'<Profiles token="offline"><Name>Unused channel</Name></Profiles><Profiles token="yard"><Name>Yard</Name></Profiles>',
+					`${address}/${body.includes('<ProfileToken>yard</ProfileToken>') ? 'yard' : 'offline'}`
+				)
 			);
 		});
 		const input = { address, username: '', password: '', streamUri: '' };
@@ -449,9 +432,7 @@ test('picture check sends the resolved source and reads the checked camera resul
 	const endpoint = await server(t, async (request, response) => {
 		assert.equal(request.method, 'POST');
 		assert.equal(request.headers['content-type'], 'application/json');
-		const chunks = [];
-		for await (const chunk of request) chunks.push(chunk);
-		assert.deepEqual(JSON.parse(Buffer.concat(chunks).toString()), { source });
+		assert.deepEqual(await json(request), { source });
 		response.writeHead(200, { 'Content-Type': 'application/json' });
 		response.end(JSON.stringify(result));
 	});

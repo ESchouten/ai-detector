@@ -9,7 +9,6 @@
 	import { wordsFor, wordsForAll } from '#lib/kinds.ts';
 	import { getIdentityOverview, getIndividualKinds } from '#lib/remote/identities.remote.ts';
 
-	// What an export of the identities holds: the latest pictures of each named one.
 	const kinds = $derived(await getIndividualKinds());
 	const overviews = $derived(await Promise.all(kinds.map(({ id }) => getIdentityOverview(id))));
 	const identities = $derived(

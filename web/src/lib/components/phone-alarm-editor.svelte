@@ -1,15 +1,15 @@
 <script lang="ts">
-	import { untrack } from 'svelte';
 	import { toast } from 'svelte-sonner';
 	import { Button } from '#lib/components/ui/button/index.ts';
 	import { Checkbox } from '#lib/components/ui/checkbox/index.ts';
-	import * as Alert from '#lib/components/ui/alert/index.ts';
 	import * as Field from '#lib/components/ui/field/index.ts';
 	import ConfirmRemove from './confirm-remove.svelte';
+	import ErrorAlert from './error-alert.svelte';
 	import { Attempt } from '#lib/hooks/attempt.svelte.ts';
 	import { deleteAlarm, getAlarm, saveAlarm, testAlarm } from '#lib/remote/alerts.remote.ts';
 	import { getDetectors } from '#lib/remote/detector.remote.ts';
 	import { refresh } from '#lib/remote-calls.ts';
+	import { toggled } from '#lib/toggled.ts';
 
 	let {
 		inline = false,
@@ -28,7 +28,7 @@
 	const saving = new Attempt();
 	let testing = $state(false);
 	let tested = $state(false);
-	let received = $state(untrack(() => alarm.saved));
+	let received = $state(alarm.saved);
 
 	async function test() {
 		testing = true;
@@ -144,8 +144,7 @@
 							id={`alarm-${id}`}
 							checked={selected.includes(id)}
 							disabled={saving.pending}
-							onCheckedChange={(enabled) =>
-								(selected = enabled ? [...selected, id] : selected.filter((other) => other !== id))}
+							onCheckedChange={(enabled) => (selected = toggled(selected, id, enabled))}
 						/>
 						<span class="text-sm font-medium">{name}</span>
 					</label>
@@ -157,12 +156,7 @@
 			</Field.Group>
 		</Field.Set>
 	{/if}
-	{#if saving.error}
-		<Alert.Root variant="destructive">
-			<Alert.Title>Phone alarm needs attention</Alert.Title>
-			<Alert.Description>{saving.error}</Alert.Description>
-		</Alert.Root>
-	{/if}
+	<ErrorAlert title="Phone alarm needs attention" message={saving.error} />
 	<div class="flex flex-wrap gap-3">
 		<Button type="submit" disabled={saving.pending || !received}>
 			{saving.pending && !testing ? 'Saving…' : 'Save'}

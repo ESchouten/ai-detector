@@ -10,9 +10,6 @@ import desktopAdapter from './desktop/adapter.ts';
 const target = process.env.AI_DETECTOR_WEB_TARGET?.trim().toLowerCase() || 'node';
 
 export default defineConfig({
-	define: {
-		__AI_DETECTOR_WEB_TARGET__: JSON.stringify(target)
-	},
 	server: {
 		allowedHosts: ['.local']
 	},

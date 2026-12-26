@@ -7,11 +7,11 @@
 	import { Button } from '#lib/components/ui/button/index.ts';
 	import { Input } from '#lib/components/ui/input/index.ts';
 	import * as Field from '#lib/components/ui/field/index.ts';
-	import * as Alert from '#lib/components/ui/alert/index.ts';
 	import * as NativeSelect from '#lib/components/ui/native-select/index.ts';
 	import CameraDiscovery from './camera-discovery.svelte';
 	import CameraPicture from './camera-picture.svelte';
 	import ConfirmRemove from './confirm-remove.svelte';
+	import ErrorAlert from './error-alert.svelte';
 	import Pill from './pill.svelte';
 	import CameraConnectionFields from './camera-connection-fields.svelte';
 	import type { WithId } from '#lib/configuration.ts';
@@ -55,7 +55,6 @@
 	let checkController: AbortController | undefined;
 	onDestroy(() => checkController?.abort());
 	const connectionChanged = $derived(changingConnection && !check);
-	const canSave = $derived(Boolean(name.trim()) && !connectionChanged);
 
 	function invalidateCheck() {
 		check = undefined;
@@ -243,10 +242,7 @@
 
 		{#if saving.error}
 			<div tabindex="-1" bind:this={errorPanel} class="outline-none">
-				<Alert.Root variant="destructive">
-					<Alert.Title>Camera needs attention</Alert.Title>
-					<Alert.Description>{saving.error}</Alert.Description>
-				</Alert.Root>
+				<ErrorAlert title="Camera needs attention" message={saving.error} />
 			</div>
 		{/if}
 
@@ -272,13 +268,13 @@
 					Keep current connection
 				</Button>
 			{:else}
-				<Button type="submit" disabled={checking || saving.pending || !canSave}>
-					{checking ? 'Connecting…' : saving.pending ? 'Saving…' : 'Save changes'}
+				<Button type="submit" disabled={saving.pending || !name.trim()}>
+					{saving.pending ? 'Saving…' : 'Save changes'}
 				</Button>
 				{#if !changingConnection}
 					<Button
 						variant="outline"
-						disabled={checking || saving.pending}
+						disabled={saving.pending}
 						onclick={() => {
 							changingConnection = true;
 							invalidateCheck();

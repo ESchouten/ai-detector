@@ -7,7 +7,7 @@ from pathlib import Path
 from aidetector.adapters.exporters.metadata import event_metadata
 from aidetector.adapters.media import MediaError
 from aidetector.adapters.media.event_media import EventMedia
-from aidetector.adapters.media.images import encode_jpeg
+from aidetector.adapters.media.images import encode_jpeg, observation_image
 from aidetector.application.ports import DeliveryError
 from aidetector.configuration.detectors import DiskConfig
 from aidetector.domain.models import DetectionEvent, EventResult, ValidationStatus
@@ -73,12 +73,11 @@ class DiskExporter:
                     timestamp = observation.date.isoformat(
                         timespec="microseconds"
                     ).replace(":", "-")
-                    if observation.image is not None:
-                        content = encode_jpeg(observation.image)
-                    elif observation.encoded_image is not None:
-                        content = observation.encoded_image()
-                    else:
-                        raise MediaError("Observation has no image data")
+                    content = (
+                        observation.encoded_image()
+                        if observation.encoded_image
+                        else encode_jpeg(observation_image(observation))
+                    )
                     (pending / f"{timestamp}_{index}.jpg").write_bytes(content)
             (pending / "best.jpg").write_bytes(
                 self.media.annotated(event, result.individuals)

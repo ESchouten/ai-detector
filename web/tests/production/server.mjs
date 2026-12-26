@@ -1,12 +1,11 @@
-import { execFile, spawn } from 'node:child_process';
+import { spawn } from 'node:child_process';
 import { once } from 'node:events';
-import { createServer } from 'node:http';
 import { mkdtemp, readFile, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { promisify } from 'node:util';
-import ffmpeg from 'ffmpeg-static';
+import { sampleClip } from '../support/files.ts';
+import { server } from '../support/http.ts';
 
 const entry = new URL('../../node-server.mjs', import.meta.url).href;
 const adapter = new URL('../../build/index.js', import.meta.url).href;
@@ -25,18 +24,9 @@ export async function startServer(t, { origin, prepare, env } = {}) {
 		// No test asks the published presets on GitHub; one names a stand-in for them.
 		AIDETECTOR_PRESETS_URL: '',
 		SHUTDOWN_TIMEOUT: '2',
+		ORIGIN: origin,
 		...env
 	};
-	for (const name of [
-		'ORIGIN',
-		'HOST_HEADER',
-		'PORT_HEADER',
-		'SOCKET_PATH',
-		'LISTEN_PID',
-		'LISTEN_FDS'
-	])
-		delete environment[name];
-	if (origin) environment.ORIGIN = origin;
 	// Use the adapter's public server export to discover its OS-assigned test port.
 	const script = `
 		import { once } from 'node:events';
@@ -78,35 +68,11 @@ export async function startServer(t, { origin, prepare, env } = {}) {
 
 /** A camera that answers with a short sample video, except where `intercept` takes the request. */
 export async function cameraSource(t, directory, intercept) {
-	const sample = path.join(directory, 'camera.mp4');
-	await promisify(execFile)(ffmpeg, [
-		'-hide_banner',
-		'-loglevel',
-		'error',
-		'-f',
-		'lavfi',
-		'-i',
-		'testsrc2=size=320x240:rate=12',
-		'-t',
-		'3',
-		'-c:v',
-		'libx264',
-		'-pix_fmt',
-		'yuv420p',
-		'-movflags',
-		'+faststart',
-		sample
-	]);
-	const bytes = await readFile(sample);
-	const camera = createServer((request, response) => {
+	const bytes = await readFile(await sampleClip(directory));
+	const address = await server(t, (request, response) => {
 		if (intercept?.(request, response)) return;
 		response.writeHead(200, { 'Content-Type': 'video/mp4', 'Content-Length': bytes.length });
 		response.end(bytes);
-	}).listen(0, '127.0.0.1');
-	await once(camera, 'listening');
-	t.after(async () => {
-		camera.closeAllConnections();
-		await new Promise((resolve) => camera.close(resolve));
 	});
-	return `http://127.0.0.1:${camera.address().port}/pen`;
+	return `${address}/pen`;
 }

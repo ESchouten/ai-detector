@@ -355,24 +355,6 @@ msgstr "Мой Telegram"
 msgid "This bot already has a connection in progress. Finish or cancel it before starting another."
 msgstr "У этого бота уже идёт подключение. Завершите или отмените его, прежде чем начинать новое."
 
-#: src/lib/server/stream-preview.ts
-msgid "Invalid live picture received."
-msgstr "Получено неверное изображение с камеры."
-
-#: src/lib/server/stream-preview.ts
-msgid "Live stream ended."
-msgstr "Трансляция завершена."
-
-#: src/lib/server/stream-preview.ts
-#: src/lib/server/stream-preview.ts
-#: src/lib/server/stream-preview.ts
-msgid "Live stream unavailable."
-msgstr "Трансляция недоступна."
-
-#: src/lib/server/stream-preview.ts
-msgid "Live stream stopped receiving frames."
-msgstr "Трансляция перестала получать кадры."
-
 #: src/lib/server/telegram.ts
 #: src/lib/server/telegram.ts
 msgid "Telegram returned an unexpected reply. Please try again later."
@@ -389,10 +371,6 @@ msgstr "Этот токен бота недействителен. Скопир�
 #: src/lib/server/telegram.ts
 msgid "This bot is receiving messages in another application or has a webhook. Use a dedicated bot for AI Detector, or enter its chat ID manually."
 msgstr "Этот бот получает сообщения в другом приложении или использует webhook. Используйте отдельного бота для AI Detector или введите ID чата вручную."
-
-#: src/lib/server/telegram.ts
-msgid "Telegram could not complete this request. Check your bot token and try again."
-msgstr "Telegram не смог выполнить этот запрос. Проверьте токен бота и попробуйте ещё раз."
 
 #: src/lib/server/telegram.ts
 msgid "This bot is connected to another application through a webhook. Its connection has not been changed. Use a dedicated bot for AI Detector, or enter its chat ID manually."
@@ -695,7 +673,6 @@ msgstr "Не удалось подключиться"
 #: src/lib/components/camera-add.svelte
 #: src/lib/components/camera-add.svelte
 #: src/lib/components/camera-picture.svelte
-#: src/lib/components/camera-settings.svelte
 #: src/lib/components/camera-settings.svelte
 #: src/lib/components/camera-settings.svelte
 #: src/lib/components/identity-provider.svelte
@@ -1141,13 +1118,11 @@ msgstr "Что нужно обнаруживать?"
 msgid "Detector name"
 msgstr "Имя детектора"
 
-#: src/lib/components/detector-editor.svelte
-#: src/routes/(admin)/identities/setup/+page.svelte
+#: src/lib/components/camera-selection.svelte
 msgid "Add a camera first"
 msgstr "Сначала добавьте камеру"
 
-#: src/lib/components/detector-editor.svelte
-#: src/routes/(admin)/identities/setup/+page.svelte
+#: src/lib/components/camera-selection.svelte
 msgid "A detector watches cameras you have connected. <0><0/>Add cameras</0>"
 msgstr "Детектор наблюдает за подключёнными вами камерами. <0><0/>Добавить камеры</0>"
 
@@ -1180,7 +1155,6 @@ msgstr "Этот детектор будет остановлен на всех 
 msgid "Keep detector"
 msgstr "Оставить детектор"
 
-#: src/lib/components/detector-editor.svelte
 #: src/lib/components/detector-editor.svelte
 msgid "Your detector changes stay here until you save the detector."
 msgstr "Изменения детектора остаются здесь, пока вы его не сохраните."

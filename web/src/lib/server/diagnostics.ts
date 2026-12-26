@@ -1,9 +1,9 @@
-import { readdir, readFile } from 'node:fs/promises';
+import { readFile } from 'node:fs/promises';
 import { arch, cpus, platform, release, totalmem } from 'node:os';
 import path from 'node:path';
 import { stripVTControlCharacters } from 'node:util';
 import { preview, version } from '../version.ts';
-import { isMissingFile, readJson } from './json-file.ts';
+import { entriesOf, readJson } from './json-file.ts';
 import { sanitizeTextForLogs } from './logs.ts';
 import type { ZipEntry } from './zip-download.ts';
 
@@ -82,9 +82,9 @@ async function* individualDiagnosticFiles(
 	directory: string,
 	redact: DiagnosticRedactor
 ): AsyncGenerator<ZipEntry> {
-	for (const kind of await entries(path.join(directory, 'individuals'))) {
+	for (const kind of await entriesOf(path.join(directory, 'individuals'))) {
 		if (!kind.isDirectory()) continue;
-		for (const { name: file } of await entries(path.join(directory, 'individuals', kind.name))) {
+		for (const { name: file } of await entriesOf(path.join(directory, 'individuals', kind.name))) {
 			if (!INDIVIDUAL_FILES.test(file)) continue;
 			const name = `individuals/${kind.name}/${file}`;
 			try {
@@ -97,15 +97,6 @@ async function* individualDiagnosticFiles(
 				yield { name, content: JSON.stringify({ unreadable: (error as Error).name }) };
 			}
 		}
-	}
-}
-
-async function entries(directory: string) {
-	try {
-		return await readdir(directory, { withFileTypes: true });
-	} catch (error) {
-		if (isMissingFile(error)) return [];
-		throw error;
 	}
 }
 
@@ -152,7 +143,7 @@ export async function* diagnosticFiles(
 	};
 	for (const [index, name] of ['config.json', 'app.json'].entries())
 		yield { name: `settings/${name}`, content: JSON.stringify(redact.documents[index], null, 2) };
-	for (const entry of await entries(path.join(directory, 'logs'))) {
+	for (const entry of await entriesOf(path.join(directory, 'logs'))) {
 		if (!entry.isFile() || !/\.log(?:\.\d+)?$/.test(entry.name)) continue;
 		yield {
 			name: `logs/${entry.name}`,

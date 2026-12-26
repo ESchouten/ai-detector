@@ -10,8 +10,6 @@ export interface MonitoringSummary {
 	label: string;
 	/** One sentence saying what the state means or what to do next. */
 	detail: string;
-	/** Worth interrupting every page for: detection is not protecting the cameras. */
-	attention: boolean;
 	action: MonitoringAction | null;
 }
 
@@ -21,7 +19,7 @@ type Runtime = Pick<
 >;
 
 /** Whether a camera is analysed and recorded right now. */
-export function monitoredNow(camera: CameraRuntimeStatus): boolean {
+function monitoredNow(camera: CameraRuntimeStatus): boolean {
 	return camera.state === 'monitoring' && !camera.error && !camera.recordingError;
 }
 
@@ -46,7 +44,6 @@ function unavailable({
 			tone: 'warn',
 			label: 'Connection lost',
 			detail: 'This page has not heard from AI Detector. Reopen the app if it does not reconnect.',
-			attention: true,
 			action: null
 		};
 	if (!configured)
@@ -54,7 +51,6 @@ function unavailable({
 			tone: 'idle',
 			label: 'Live view only',
 			detail: 'Add a detector to start monitoring your cameras.',
-			attention: false,
 			action: null
 		};
 }
@@ -66,7 +62,6 @@ function lifecycle(runtime: Runtime): MonitoringSummary | undefined {
 			tone: 'busy',
 			label: 'Stopping…',
 			detail: runtime.message,
-			attention: false,
 			action: null
 		};
 	if (runtime.phase === 'failed' || runtime.readiness === 'failed')
@@ -74,7 +69,6 @@ function lifecycle(runtime: Runtime): MonitoringSummary | undefined {
 			tone: 'bad',
 			label: 'Monitoring stopped',
 			detail: runtime.message,
-			attention: true,
 			action: 'retry'
 		};
 	// Another attempt after five that failed is not a start worth waiting for.
@@ -83,7 +77,6 @@ function lifecycle(runtime: Runtime): MonitoringSummary | undefined {
 			tone: 'bad',
 			label: 'Monitoring stopped',
 			detail: runtime.failing,
-			attention: true,
 			action: 'pause'
 		};
 	if (runtime.phase === 'checking' || runtime.phase === 'starting')
@@ -91,7 +84,6 @@ function lifecycle(runtime: Runtime): MonitoringSummary | undefined {
 			tone: 'busy',
 			label: 'Starting…',
 			detail: runtime.preparation ?? runtime.message,
-			attention: false,
 			action: runtime.phase === 'checking' ? 'cancel' : null
 		};
 	if (runtime.phase === 'stopped')
@@ -99,7 +91,6 @@ function lifecycle(runtime: Runtime): MonitoringSummary | undefined {
 			tone: 'warn',
 			label: 'Paused',
 			detail: 'Nothing is detected or recorded while monitoring is paused.',
-			attention: true,
 			action: 'start'
 		};
 }
@@ -116,7 +107,6 @@ export function monitoringSummary(
 			tone: 'warn',
 			label: 'Needs attention',
 			detail: problem(runtime),
-			attention: true,
 			action: 'pause'
 		};
 	if (runtime.readiness === 'monitoring')
@@ -127,14 +117,12 @@ export function monitoringSummary(
 				'Watching # camera.',
 				'Watching # cameras.'
 			]),
-			attention: false,
 			action: 'pause'
 		};
 	return {
 		tone: 'busy',
 		label: runtime.readiness === 'connecting' ? 'Connecting cameras…' : 'Preparing…',
 		detail: runtime.preparation ?? runtime.message,
-		attention: false,
 		action: 'pause'
 	};
 }

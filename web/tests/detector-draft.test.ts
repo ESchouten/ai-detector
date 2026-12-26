@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { test } from 'node:test';
+import { test, type TestContext } from 'node:test';
 import { readDraft, restoreDraft, writeDraft } from '../src/lib/detector-draft.ts';
 import { detectorOn } from './support/configuration.ts';
 
@@ -23,15 +23,25 @@ const draft = {
 	}
 };
 
-test('a draft survives leaving the page without its webhooks, which can hold passwords', () => {
+/** The page's session storage, for the length of a test. */
+function sessionStorageIs(t: TestContext, get: () => Partial<Storage>) {
+	const own = Object.getOwnPropertyDescriptor(globalThis, 'sessionStorage');
+	Object.defineProperty(globalThis, 'sessionStorage', { configurable: true, get });
+	t.after(() => {
+		if (own) Object.defineProperty(globalThis, 'sessionStorage', own);
+		else Reflect.deleteProperty(globalThis, 'sessionStorage');
+	});
+}
+
+test('a draft survives leaving the page without its webhooks, which can hold passwords', (t) => {
 	const values = new Map<string, string>();
-	const storage = () => ({
+	sessionStorageIs(t, () => ({
 		getItem: (key: string) => values.get(key) ?? null,
 		setItem: (key: string, value: string) => void values.set(key, value),
 		removeItem: (key: string) => void values.delete(key)
-	});
-	assert.equal(readDraft('draft', storage), null);
-	writeDraft('draft', draft, storage);
+	}));
+	assert.equal(readDraft('draft'), null);
+	writeDraft('draft', draft);
 	assert.doesNotMatch(values.get('draft')!, /secret/);
 	const everything = {
 		cameras: ['barn', 'yard'],
@@ -39,11 +49,11 @@ test('a draft survives leaving the page without its webhooks, which can hold pas
 		connections: ['connection-1', 'connection-2'],
 		alarm: true
 	};
-	assert.deepEqual(restoreDraft(readDraft('draft', storage)!, opened, everything), draft);
-	writeDraft('draft', null, storage);
+	assert.deepEqual(restoreDraft(readDraft('draft')!, opened, everything), draft);
+	writeDraft('draft', null);
 	assert.equal(values.size, 0);
 	values.set('draft', '{broken');
-	assert.equal(readDraft('draft', storage), null);
+	assert.equal(readDraft('draft'), null);
 });
 
 test('a draft comes back without the cameras, recipients and connections that are gone', () => {
@@ -66,7 +76,7 @@ test('a draft comes back without the cameras, recipients and connections that ar
 	});
 });
 
-test('storage that is unavailable or full does not interrupt editing, saving or discarding', () => {
+test('storage that is unavailable or full does not interrupt editing, saving or discarding', (t) => {
 	const denied = () => {
 		throw new DOMException('Storage disabled', 'SecurityError');
 	};
@@ -77,9 +87,10 @@ test('storage that is unavailable or full does not interrupt editing, saving or 
 		},
 		removeItem: denied
 	});
-	assert.equal(readDraft('draft', denied), null);
 	for (const storage of [denied, full]) {
-		assert.doesNotThrow(() => writeDraft('draft', draft, storage));
-		assert.doesNotThrow(() => writeDraft('draft', null, storage));
+		sessionStorageIs(t, storage);
+		assert.equal(readDraft('draft'), null);
+		assert.doesNotThrow(() => writeDraft('draft', draft));
+		assert.doesNotThrow(() => writeDraft('draft', null));
 	}
 });

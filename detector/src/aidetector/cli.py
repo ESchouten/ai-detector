@@ -146,6 +146,9 @@ def main(argv: list[str] | None = None) -> int:
     # Ultralytics would otherwise install packages that it misses.
     os.environ["ULTRALYTICS_SKIP_REQUIREMENTS_CHECKS"] = "1"
     os.environ["YOLO_AUTOINSTALL"] = "false"
+    # And look for the internet at every start, which takes 20 seconds when that is
+    # down, and tell Google Analytics every 30 seconds how a model is used.
+    os.environ["YOLO_OFFLINE"] = "true"
     if (status := _tool(args)) is not None:
         return status
     config_path = args.config.expanduser().resolve()

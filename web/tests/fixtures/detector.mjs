@@ -28,6 +28,7 @@ const options = existsSync('fixture-options.json')
 	? JSON.parse(readFileSync('fixture-options.json', 'utf8'))
 	: {};
 if (process.argv.includes('--check-config')) {
+	writeFileSync('checked.txt', configPath);
 	if (options.holdCheck) {
 		process.on('SIGTERM', () => {});
 		writeFileSync('check-pid.txt', String(process.pid));

@@ -34,6 +34,12 @@ async function fixture(t: TestContext, extra = {}) {
 	};
 }
 
+test('a start checks the saved settings, without a file that a full disk refuses', async (t) => {
+	const { directory } = await fixture(t);
+	const checked = await readFile(path.join(directory, 'checked.txt'), 'utf8');
+	assert.equal(checked, path.join(directory, 'config.json'));
+});
+
 test(
 	'completed model builds trigger one drained restart and preserve monitoring settings',
 	posixOnly,

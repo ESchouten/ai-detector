@@ -8,7 +8,7 @@ The [user guide](../README.md#install) lists the supported systems and the downl
 
 - **macOS**: a menu-bar menu with Open dashboard, Open at login, Check for Updates and Quit.
 - **Windows**: the program for the current user, in `%LOCALAPPDATA%\AIDetector\current`, and a tray menu with the same entries.
-- **Ubuntu**: the program under `/opt/ai-detector`, with an Applications and a login entry.
+- **Ubuntu**: the program under `/opt/ai-detector`, with an Applications and a login entry. An update closes the program and starts it again for everyone who is logged in and had monitoring on.
 
 Login startup runs after login, under that user's account. It is not a service that monitors before anyone signs in.
 

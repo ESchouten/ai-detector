@@ -11,20 +11,20 @@
 	let {
 		camera,
 		place,
-		saving = false,
+		saving,
 		onDone
 	}: {
 		camera: { id: string; name: string };
 		place: ProviderPlace;
 		/** While the change is saved, which takes as long as the detector needs to start again. */
-		saving?: boolean;
+		saving: boolean;
 		/** Called with the point, `'auto'` to find it on this camera, or `null` to turn it off. */
 		onDone: (exit: PicturePoint | 'auto' | null) => void;
 	} = $props();
 	/** How it goes on this camera as the dialog opened; undefined while it is not used there. */
 	const used = untrack(() => place.cameras[camera.id]);
-	let point = $state(used?.exit ?? undefined);
-	let tapped = $state(false);
+	let tapped = $state<PicturePoint>();
+	const point = $derived(tapped ?? used?.exit);
 </script>
 
 <Dialog.Header>
@@ -57,36 +57,24 @@
 				class="pointer-events-none absolute inset-0 size-full"
 				aria-hidden="true"
 			>
-				<circle
-					cx={point[0] * size.width}
-					cy={point[1] * size.height}
-					r={radius}
-					fill="rgb(0 0 0 / 0.25)"
-					stroke="rgb(0 0 0 / 0.85)"
-					stroke-width="6"
-					vector-effect="non-scaling-stroke"
-				/>
-				<circle
-					cx={point[0] * size.width}
-					cy={point[1] * size.height}
-					r={radius}
-					fill="none"
-					stroke="white"
-					stroke-width="2.5"
-					vector-effect="non-scaling-stroke"
-				/>
-				<circle
-					cx={point[0] * size.width}
-					cy={point[1] * size.height}
-					r={radius / 3}
-					fill="rgb(0 0 0 / 0.85)"
-				/>
-				<circle
-					cx={point[0] * size.width}
-					cy={point[1] * size.height}
-					r={radius / 5}
-					fill="white"
-				/>
+				<g transform={`translate(${point[0] * size.width} ${point[1] * size.height})`}>
+					<circle
+						r={radius}
+						fill="rgb(0 0 0 / 0.25)"
+						stroke="rgb(0 0 0 / 0.85)"
+						stroke-width="6"
+						vector-effect="non-scaling-stroke"
+					/>
+					<circle
+						r={radius}
+						fill="none"
+						stroke="white"
+						stroke-width="2.5"
+						vector-effect="non-scaling-stroke"
+					/>
+					<circle r={radius / 3} fill="rgb(0 0 0 / 0.85)" />
+					<circle r={radius / 5} fill="white" />
+				</g>
 			</svg>
 		{/if}
 		<button
@@ -94,10 +82,7 @@
 			class="absolute inset-0 z-10 cursor-crosshair"
 			aria-label="Mark this point"
 			disabled={saving}
-			onclick={(event) => {
-				point = tappedPoint(event, size);
-				tapped = true;
-			}}
+			onclick={(event) => (tapped = tappedPoint(event, size))}
 		></button>
 	{/snippet}
 </CameraPicture>
@@ -119,7 +104,7 @@
 			{saving ? 'Saving…' : 'Find automatically'}
 		</Button>
 	{:else}
-		<Button disabled={saving || !tapped} onclick={() => onDone(point ?? null)}>
+		<Button disabled={saving || !tapped} onclick={() => tapped && onDone(tapped)}>
 			{saving ? 'Saving…' : 'Save'}
 		</Button>
 	{/if}

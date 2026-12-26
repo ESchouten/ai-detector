@@ -420,7 +420,12 @@ test('the named sightings are exported with their names and manifest', async (t)
 		[id('3')]: { name: '87', by: 'ear-tag' }
 	});
 	assert.deepEqual(
-		(await folder.named()).map((one) => [one.id, one.name, one.source, one.camera]),
+		(await Array.fromAsync(folder.named())).map((one) => [
+			one.id,
+			one.name,
+			one.source,
+			one.camera
+		]),
 		[
 			[id('1'), '412', 'agrigate', 'c'.repeat(12)],
 			[id('2'), '412', 'person', 'c'.repeat(12)],
@@ -500,7 +505,7 @@ test('a doubted name is asked about and left out of an export until a person loo
 		[id('2'), '67', '89']
 	]);
 	assert.deepEqual(
-		(await folder.named()).map((item) => item.id),
+		(await Array.fromAsync(folder.named())).map((item) => item.id),
 		[id('3')]
 	);
 
@@ -509,7 +514,9 @@ test('a doubted name is asked about and left out of an export until a person loo
 	await folder.name([id('2')], '67', true);
 	assert.deepEqual(await asked(), []);
 	assert.deepEqual(
-		(await folder.named()).map((item) => [item.id, item.name, item.source, item.confirmed]).sort(),
+		(await Array.fromAsync(folder.named()))
+			.map((item) => [item.id, item.name, item.source, item.confirmed])
+			.sort(),
 		[
 			[id('1'), '89', 'person', false],
 			[id('2'), '67', 'person', true],

@@ -255,20 +255,16 @@ export class IndividualsFolder {
 
 	/**
 	 * Every named sighting as the detector saved it, with its name and who gave that: what a model
-	 * is trained with. Doubted names are left out until a person confirms or changes them.
+	 * is trained with. Doubted names are left out until a person confirms or changes them. They
+	 * are read one by one: the outlines of a large herd are more than memory holds.
 	 */
-	async named(): Promise<NamedSighting[]> {
+	async *named(): AsyncGenerator<NamedSighting> {
 		const [{ own, given }, { suspects }] = await Promise.all([this.#names(), this.seen()]);
 		const doubted = new Set(suspects.map(({ id }) => id).filter((id) => !(id in own)));
-		const named = await Promise.all(
-			[...given]
-				.filter(([id]) => !doubted.has(id))
-				.map(async ([id, { name, by, confirmed }]) => {
-					const file = await this.#sighting(id);
-					return file && { ...file, kind: this.kind, name, source: by, confirmed };
-				})
-		);
-		return named.filter((item) => item !== null);
+		for (const [id, { name, by, confirmed }] of given) {
+			const file = doubted.has(id) ? null : await this.#sighting(id);
+			if (file) yield { ...file, kind: this.kind, name, source: by, confirmed };
+		}
 	}
 
 	/** One sighting with its name and what was read on it, or null once it is gone. */
@@ -379,6 +375,10 @@ export class IndividualsFolders {
 	async all(): Promise<IndividualsFolder[]> {
 		const entries = await entriesOf(this.directory);
 		return entries.filter((entry) => entry.isDirectory()).map(({ name }) => this.of(name));
+	}
+
+	async *named(): AsyncGenerator<NamedSighting> {
+		for (const folder of await this.all()) yield* folder.named();
 	}
 
 	/** Makes what test versions kept, before each kind had its folder, that of this kind. */

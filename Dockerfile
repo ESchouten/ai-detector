@@ -128,3 +128,10 @@ WORKDIR /data
 EXPOSE 3000
 
 CMD ["node", "--max-old-space-size=384", "/app/node-server.mjs"]
+
+# Built by the container check only: it runs the image without exporting its gigabytes first.
+FROM runtime AS check
+RUN --mount=type=bind,source=web/tests/container-smoke.mjs,target=/smoke.mjs node /smoke.mjs
+
+# The image that is published.
+FROM runtime

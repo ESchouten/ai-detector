@@ -223,17 +223,13 @@ def _open_embedding(
 
         session = open_onnx_engine(path, size, max_batch, runtime, report_status)
         if session is not None:
-            model = EmbeddingModel(path, key, size, session=session)
-            resources.callback(model.close)
-            return model
+            resources.callback(session.close)
+            return EmbeddingModel(path, key, size, session=session)
     if accelerator:
         lighter = runtime.half and runtime.checkpoints != "core-ml"
         file = half_precision(path, runtime.models) if lighter else path
-        model = EmbeddingModel(file, key, size)
-    else:
-        model = EmbeddingModel(path, key, size, processor=True)
-    resources.callback(model.close)
-    return model
+        return EmbeddingModel(file, key, size)
+    return EmbeddingModel(path, key, size, processor=True)
 
 
 def _open_likeness(

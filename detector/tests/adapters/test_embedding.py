@@ -195,33 +195,23 @@ def test_processor_session_disables_cpu_arena_and_mem_pattern(tmp_path):
     assert options.get_session_config_entry("session.inter_op.allow_spinning") == "0"
 
 
-def test_lut_pixel_normalisation_matches_float_arithmetic(tmp_path):
-    path = str(tmp_path / "fixed.onnx")
-    mean, std = (0.485, 0.456, 0.406), (0.229, 0.224, 0.225)
-    write_embedding_model(
-        path,
-        metadata={
-            "mean": ",".join(map(str, mean)),
-            "std": ",".join(map(str, std)),
-        },
-    )
-    model = EmbeddingModel(path, "key", processor=True)
-    # Every byte value 0..255 across all three BGR channels.
-    ramp = np.arange(256, dtype=np.uint8)
-    image = np.stack([ramp, np.roll(ramp, 85), np.roll(ramp, 170)], axis=-1)
-    image = np.broadcast_to(image[None, :, :], (224, 256, 3)).copy()
-    resized = model._resized(image)
-    expected = (
-        resized[:, :, ::-1].astype(np.float32) / 255.0 - np.array(mean, np.float32)
-    ) / np.array(std, np.float32)
-    expected = expected.transpose(2, 0, 1)
-    np.testing.assert_allclose(model._pixels(image), expected, atol=1e-6)
+def test_a_model_sees_colours_less_its_mean_by_its_deviation(tmp_path):
+    path = str(tmp_path / "model.onnx")
+    mean, std = (0.1, 0.2, 0.3), (0.5, 0.4, 0.2)
+    metadata = {"mean": "0.1,0.2,0.3", "std": "0.5,0.4,0.2"}
+    write_embedding_model(path, metadata=metadata)
+
+    picture = np.full((40, 60, 3), (40, 90, 200), np.uint8)
+    [vector] = EmbeddingModel(path, "key", processor=True).embed([picture])
+
+    seen = (np.array([200, 90, 40]) / 255 - mean) / std
+    assert np.allclose(vector, seen / np.linalg.norm(seen), atol=1e-6)
 
 
-def test_embedding_model_uses_session_run_uint8_and_closes_session(tmp_path):
+def test_embedding_model_uses_session_run_uint8(tmp_path):
     from types import SimpleNamespace
 
-    calls, closed = [], []
+    calls = []
 
     class CustomSession:
         def get_providers(self):
@@ -243,9 +233,6 @@ def test_embedding_model_uses_session_run_uint8_and_closes_session(tmp_path):
             # Return RGB channel means.
             return [images[:, :, :, ::-1].mean(axis=(1, 2)).astype(np.float32) / 255.0]
 
-        def close(self):
-            closed.append(True)
-
     model = EmbeddingModel("unused.onnx", "key", session=CustomSession())
     assert model.providers == ("TensorRT",)
     vectors = model.embed([RED, GREEN])
@@ -254,5 +241,3 @@ def test_embedding_model_uses_session_run_uint8_and_closes_session(tmp_path):
         dtype == np.uint8 and shape == (1, 16, 16, 3) for _, dtype, shape in calls
     )
     np.testing.assert_allclose(vectors, [[1, 0, 0], [0, 1, 0]], atol=1e-6)
-    model.close()
-    assert closed == [True]

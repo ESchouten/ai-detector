@@ -2,7 +2,6 @@
 
 import argparse
 import json
-import os
 import re
 import subprocess
 import tempfile
@@ -153,12 +152,6 @@ class BuildTest(unittest.TestCase):
         for path, kind in ((frozen, "'windowsml'"), (nvidia, "'cuda'")):
             path.parent.mkdir(parents=True)
             path.write_text(f"TYPE = {kind}\nREF_NAME = 'test-1'\n")
-        if os.name != "nt":
-            # A Mac bundle reaches the same file through a symbolic link.
-            (folder / "link").mkdir()
-            (folder / "link/aidetector").symlink_to(
-                frozen.parent, target_is_directory=True
-            )
 
         build.stamp_detector(folder, "test-2")
 

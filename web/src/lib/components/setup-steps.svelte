@@ -5,11 +5,11 @@
 	let {
 		current,
 		hasCameras,
-		disabled = false
+		disabled
 	}: {
 		current: SetupStep;
 		hasCameras: boolean;
-		disabled?: boolean;
+		disabled: boolean;
 	} = $props();
 	const steps = [
 		{ id: 'cameras', label: 'Cameras' },

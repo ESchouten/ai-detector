@@ -9,13 +9,13 @@
 	let {
 		detector = $bindable(),
 		connections,
-		disabled = false,
+		disabled,
 		addConnection,
 		onChoose
 	}: {
 		detector: DetectorConfig;
 		connections: WithId<AiConnection>[];
-		disabled?: boolean;
+		disabled: boolean;
 		addConnection: () => void;
 		onChoose: () => void;
 	} = $props();

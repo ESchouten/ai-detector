@@ -675,7 +675,6 @@ msgstr "Verbinden mislukt"
 #: src/lib/components/camera-picture.svelte
 #: src/lib/components/camera-settings.svelte
 #: src/lib/components/camera-settings.svelte
-#: src/lib/components/camera-settings.svelte
 #: src/lib/components/identity-provider.svelte
 #: src/routes/pair/+page.svelte
 msgid "Connecting…"
@@ -1119,13 +1118,11 @@ msgstr "Wat wil je detecteren?"
 msgid "Detector name"
 msgstr "Naam van de detector"
 
-#: src/lib/components/detector-editor.svelte
-#: src/routes/(admin)/identities/setup/+page.svelte
+#: src/lib/components/camera-selection.svelte
 msgid "Add a camera first"
 msgstr "Voeg eerst een camera toe"
 
-#: src/lib/components/detector-editor.svelte
-#: src/routes/(admin)/identities/setup/+page.svelte
+#: src/lib/components/camera-selection.svelte
 msgid "A detector watches cameras you have connected. <0><0/>Add cameras</0>"
 msgstr "Een detector bewaakt camera’s die je hebt verbonden. <0><0/>Camera’s toevoegen</0>"
 
@@ -1158,7 +1155,6 @@ msgstr "Hiermee stopt deze detector op al zijn camera’s. Andere detectoren, ca
 msgid "Keep detector"
 msgstr "Detector behouden"
 
-#: src/lib/components/detector-editor.svelte
 #: src/lib/components/detector-editor.svelte
 msgid "Your detector changes stay here until you save the detector."
 msgstr "Je wijzigingen aan de detector blijven hier staan tot je de detector opslaat."

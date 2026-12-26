@@ -675,7 +675,6 @@ msgstr "Bağlanılamadı"
 #: src/lib/components/camera-picture.svelte
 #: src/lib/components/camera-settings.svelte
 #: src/lib/components/camera-settings.svelte
-#: src/lib/components/camera-settings.svelte
 #: src/lib/components/identity-provider.svelte
 #: src/routes/pair/+page.svelte
 msgid "Connecting…"
@@ -1119,13 +1118,11 @@ msgstr "Neyi algılamak istiyorsunuz?"
 msgid "Detector name"
 msgstr "Dedektör adı"
 
-#: src/lib/components/detector-editor.svelte
-#: src/routes/(admin)/identities/setup/+page.svelte
+#: src/lib/components/camera-selection.svelte
 msgid "Add a camera first"
 msgstr "Önce bir kamera ekleyin"
 
-#: src/lib/components/detector-editor.svelte
-#: src/routes/(admin)/identities/setup/+page.svelte
+#: src/lib/components/camera-selection.svelte
 msgid "A detector watches cameras you have connected. <0><0/>Add cameras</0>"
 msgstr "Bir dedektör, bağladığınız kameraları izler. <0><0/>Kamera ekle</0>"
 
@@ -1158,7 +1155,6 @@ msgstr "Bu işlem, bu dedektörü tüm kameralarında durdurur. Diğer dedektör
 msgid "Keep detector"
 msgstr "Dedektörü koru"
 
-#: src/lib/components/detector-editor.svelte
 #: src/lib/components/detector-editor.svelte
 msgid "Your detector changes stay here until you save the detector."
 msgstr "Dedektördeki değişiklikleriniz, dedektörü kaydedene kadar burada kalır."

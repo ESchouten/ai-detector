@@ -675,7 +675,6 @@ msgstr "Connexion impossible"
 #: src/lib/components/camera-picture.svelte
 #: src/lib/components/camera-settings.svelte
 #: src/lib/components/camera-settings.svelte
-#: src/lib/components/camera-settings.svelte
 #: src/lib/components/identity-provider.svelte
 #: src/routes/pair/+page.svelte
 msgid "Connecting…"
@@ -1119,13 +1118,11 @@ msgstr "Que voulez-vous détecter ?"
 msgid "Detector name"
 msgstr "Nom du détecteur"
 
-#: src/lib/components/detector-editor.svelte
-#: src/routes/(admin)/identities/setup/+page.svelte
+#: src/lib/components/camera-selection.svelte
 msgid "Add a camera first"
 msgstr "Ajoutez d’abord une caméra"
 
-#: src/lib/components/detector-editor.svelte
-#: src/routes/(admin)/identities/setup/+page.svelte
+#: src/lib/components/camera-selection.svelte
 msgid "A detector watches cameras you have connected. <0><0/>Add cameras</0>"
 msgstr "Un détecteur surveille les caméras que vous avez connectées. <0><0/>Ajouter des caméras</0>"
 
@@ -1158,7 +1155,6 @@ msgstr "Ce détecteur s’arrêtera sur toutes ses caméras. Les autres détecte
 msgid "Keep detector"
 msgstr "Conserver le détecteur"
 
-#: src/lib/components/detector-editor.svelte
 #: src/lib/components/detector-editor.svelte
 msgid "Your detector changes stay here until you save the detector."
 msgstr "Vos modifications du détecteur restent ici jusqu’à ce que vous l’enregistriez."

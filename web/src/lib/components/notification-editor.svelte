@@ -5,14 +5,15 @@
 	import { Input } from '#lib/components/ui/input/index.ts';
 	import { Checkbox } from '#lib/components/ui/checkbox/index.ts';
 	import * as Field from '#lib/components/ui/field/index.ts';
-	import * as Alert from '#lib/components/ui/alert/index.ts';
 	import { Attempt } from '#lib/hooks/attempt.svelte.ts';
 	import { deleteRecipient, getRecipients, saveRecipient } from '#lib/remote/alerts.remote.ts';
 	import { getDetectors } from '#lib/remote/detector.remote.ts';
 	import { alertsTo, type WithId } from '#lib/configuration.ts';
 	import { refresh } from '#lib/remote-calls.ts';
 	import type { Recipient } from '#lib/schema.ts';
+	import { toggled } from '#lib/toggled.ts';
 	import ConfirmRemove from './confirm-remove.svelte';
+	import ErrorAlert from './error-alert.svelte';
 	import TelegramConnection from './telegram-connection.svelte';
 
 	let {
@@ -44,7 +45,6 @@
 		untrack(() => (initial ? alerting(initial) : detectors)).map(({ id }) => id)
 	);
 	const saving = new Attempt();
-	let connecting = $state(false);
 	let received = $state(false);
 	const existing = $derived(
 		!initial ? recipients.find((known) => known.token === token && known.chat === chat) : undefined
@@ -104,7 +104,6 @@
 			onRecipient={(found) => {
 				if (!initial) name = found;
 			}}
-			bind:busy={connecting}
 			disabled={saving.pending}
 		/>
 	</div>
@@ -139,10 +138,7 @@
 								id={`alerts-${id}`}
 								checked={selected.includes(id)}
 								disabled={saving.pending}
-								onCheckedChange={(enabled) =>
-									(selected = enabled
-										? [...selected, id]
-										: selected.filter((other) => other !== id))}
+								onCheckedChange={(enabled) => (selected = toggled(selected, id, enabled))}
 							/>
 							<span class="text-sm font-medium">{name}</span>
 						</label>
@@ -172,15 +168,10 @@
 			</Field.Set>
 		{/if}
 	{/if}
-	{#if saving.error}
-		<Alert.Root variant="destructive">
-			<Alert.Title>Alerts need attention</Alert.Title>
-			<Alert.Description>{saving.error}</Alert.Description>
-		</Alert.Root>
-	{/if}
+	<ErrorAlert title="Alerts need attention" message={saving.error} />
 	<div class="flex flex-wrap gap-3">
 		{#if readyForDetectors}
-			<Button type="submit" disabled={saving.pending || connecting || !canSave}>
+			<Button type="submit" disabled={saving.pending || !canSave}>
 				{saving.pending
 					? 'Saving…'
 					: initial
@@ -200,7 +191,7 @@
 			description="Every detector will stop sending alerts to this recipient. Monitoring and saved recordings are kept. You can reconnect the recipient later."
 			keep="Keep recipient"
 			confirm="Remove recipient"
-			disabled={saving.pending || connecting}
+			disabled={saving.pending}
 			onConfirm={() => remove(recipient.id)}
 		/>
 	{/if}

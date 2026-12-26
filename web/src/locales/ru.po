@@ -675,7 +675,6 @@ msgstr "Не удалось подключиться"
 #: src/lib/components/camera-picture.svelte
 #: src/lib/components/camera-settings.svelte
 #: src/lib/components/camera-settings.svelte
-#: src/lib/components/camera-settings.svelte
 #: src/lib/components/identity-provider.svelte
 #: src/routes/pair/+page.svelte
 msgid "Connecting…"
@@ -1119,13 +1118,11 @@ msgstr "Что нужно обнаруживать?"
 msgid "Detector name"
 msgstr "Имя детектора"
 
-#: src/lib/components/detector-editor.svelte
-#: src/routes/(admin)/identities/setup/+page.svelte
+#: src/lib/components/camera-selection.svelte
 msgid "Add a camera first"
 msgstr "Сначала добавьте камеру"
 
-#: src/lib/components/detector-editor.svelte
-#: src/routes/(admin)/identities/setup/+page.svelte
+#: src/lib/components/camera-selection.svelte
 msgid "A detector watches cameras you have connected. <0><0/>Add cameras</0>"
 msgstr "Детектор наблюдает за подключёнными вами камерами. <0><0/>Добавить камеры</0>"
 
@@ -1158,7 +1155,6 @@ msgstr "Этот детектор будет остановлен на всех 
 msgid "Keep detector"
 msgstr "Оставить детектор"
 
-#: src/lib/components/detector-editor.svelte
 #: src/lib/components/detector-editor.svelte
 msgid "Your detector changes stay here until you save the detector."
 msgstr "Изменения детектора остаются здесь, пока вы его не сохраните."

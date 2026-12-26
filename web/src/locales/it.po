@@ -675,7 +675,6 @@ msgstr "Impossibile collegare"
 #: src/lib/components/camera-picture.svelte
 #: src/lib/components/camera-settings.svelte
 #: src/lib/components/camera-settings.svelte
-#: src/lib/components/camera-settings.svelte
 #: src/lib/components/identity-provider.svelte
 #: src/routes/pair/+page.svelte
 msgid "Connecting…"
@@ -1119,13 +1118,11 @@ msgstr "Cosa vuoi rilevare?"
 msgid "Detector name"
 msgstr "Nome del rilevatore"
 
-#: src/lib/components/detector-editor.svelte
-#: src/routes/(admin)/identities/setup/+page.svelte
+#: src/lib/components/camera-selection.svelte
 msgid "Add a camera first"
 msgstr "Prima aggiungi una telecamera"
 
-#: src/lib/components/detector-editor.svelte
-#: src/routes/(admin)/identities/setup/+page.svelte
+#: src/lib/components/camera-selection.svelte
 msgid "A detector watches cameras you have connected. <0><0/>Add cameras</0>"
 msgstr "Un rilevatore sorveglia le telecamere che hai connesso. <0><0/>Aggiungi telecamere</0>"
 
@@ -1158,7 +1155,6 @@ msgstr "Questo rilevatore si ferma su tutte le sue telecamere. Gli altri rilevat
 msgid "Keep detector"
 msgstr "Mantieni rilevatore"
 
-#: src/lib/components/detector-editor.svelte
 #: src/lib/components/detector-editor.svelte
 msgid "Your detector changes stay here until you save the detector."
 msgstr "Le modifiche al rilevatore restano qui finché non lo salvi."

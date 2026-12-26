@@ -190,6 +190,22 @@ test('a damaged recording leaves other recordings readable and reports a warning
 	assert.equal(repaired.warnings, 0);
 });
 
+test('a page is filled past any number of damaged recordings', async (t) => {
+	const { root, archive } = await fixture(t);
+	for (let minute = 10; minute < 50; minute++) {
+		const damaged = path.join(root, 'cow', 'approved', `2026-09-23T10-${minute}-00.000000`);
+		await mkdir(damaged, { recursive: true });
+		await writeFile(path.join(damaged, 'metadata.json'), '{broken');
+	}
+	const page = await archive.page({ offset: 0, limit: 4 });
+	assert.deepEqual(
+		page.items.map((item) => item.timestamp),
+		[timestamp]
+	);
+	assert.equal(page.warnings, 40);
+	assert.equal(page.hasMore, false);
+});
+
 test('publishing a new recording between offset pages does not duplicate displayed detections', async (t) => {
 	const { root, archive } = await fixture(t);
 	async function record(timestamp: string) {

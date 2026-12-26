@@ -34,7 +34,9 @@ function byteRange(
 export async function fileMedia(
 	filename: string,
 	request: Request,
-	contentType: string
+	contentType: string,
+	/** How many seconds a browser may show it again without asking. */
+	keep = 30
 ): Promise<Response> {
 	let file;
 	try {
@@ -64,7 +66,7 @@ export async function fileMedia(
 			'Content-Type': contentType,
 			'Content-Length': String(range ? range.end - range.start + 1 : stats.size),
 			'Accept-Ranges': 'bytes',
-			'Cache-Control': 'private, max-age=30',
+			'Cache-Control': `private, max-age=${keep}`,
 			'X-Content-Type-Options': 'nosniff'
 		});
 		if (range) headers.set('Content-Range', `bytes ${range.start}-${range.end}/${stats.size}`);
@@ -98,7 +100,9 @@ export async function archiveMedia(
 		return await fileMedia(
 			await archivePath(directory, category, stage, timestamp, resource),
 			request,
-			contentType
+			contentType,
+			// A recording's pictures are written once; only its metadata.json changes.
+			contentType === 'application/json' ? undefined : 7 * 86400
 		);
 	} catch (error) {
 		if (error instanceof ArchivePathError || isMissingFile(error))

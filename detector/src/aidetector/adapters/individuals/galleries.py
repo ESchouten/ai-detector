@@ -20,7 +20,7 @@ from threading import Lock
 from time import monotonic
 
 from aidetector.adapters.individuals.folder import Folder
-from aidetector.adapters.individuals.records import ThresholdsFile
+from aidetector.adapters.individuals.records import Basis, ThresholdsFile
 from aidetector.adapters.individuals.work import Worker
 from aidetector.individuals.calibration import calibrate
 from aidetector.individuals.names import Names
@@ -53,21 +53,21 @@ class _Light:
     # Its name in `Known`.
     name: str
     threshold: float | None
+    # What the threshold was set from; nothing in a small gallery, which sets
+    # it each time.
+    basis: Basis
     # What it was last made of.
     sightings: Sequence[NamedSighting] = ()
     # A large one that is not reviewed yet, with its sightings and the names
-    # they had; and what people had said and how many sightings there were
-    # when the threshold was last set.
+    # they had.
     waiting: tuple[Names, Sequence[NamedSighting], Gallery] | None = None
-    said: object = None
-    count: int = 0
 
 
 class Galleries:
     """`named` gives the named sightings to compare in colour, or with True
     those to compare in grey, the same objects again while nothing about them
     changed. The thresholds an earlier run set with this `model` and precision
-    are in the `folder`."""
+    are in the `folder`; another `version` of the application sets them again."""
 
     def __init__(
         self,
@@ -75,16 +75,18 @@ class Galleries:
         folder: Folder,
         model: str,
         precision: float,
+        version: str,
     ):
         self._named = named
         self._folder = folder
         self._model = model
         self._precision = precision
+        self._version = version
         kept = folder.noted(ThresholdsFile, "thresholds.json")
         if (kept.model, kept.precision) != (model, precision):
             kept = ThresholdsFile()
-        self._colour = _Light("colour", kept.colour)
-        self._infrared = _Light("infrared", kept.infrared)
+        self._colour = _Light("colour", kept.colour, kept.colour_from)
+        self._infrared = _Light("infrared", kept.infrared, kept.infrared_from)
         self._making = Worker("individuals-gallery", "Comparing named sightings")
         self._setting = Worker("individuals-threshold", "Setting a threshold")
         self._lock = Lock()
@@ -156,7 +158,7 @@ class Galleries:
         large = len(clean) > LARGE
         suspects = last.suspects
         if not large:
-            self._set(light, clean, lambda: False)
+            self._set(light, clean, Basis(), lambda: False)
             suspects = find_suspects(clean, gallery, light.threshold)
         logger.info(
             "Comparing in %s with %d individual(s), in %d picture(s) of %d sighting(s)",
@@ -177,11 +179,12 @@ class Galleries:
         self,
         light: _Light,
         sightings: Sequence[NamedSighting],
+        basis: Basis,
         stopped: Callable[[], bool],
     ) -> None:
         calibration = calibrate(sightings, self._precision, stopped)
         if not stopped():
-            light.threshold = calibration.threshold
+            light.threshold, light.basis = calibration.threshold, basis
             logger.info("The naming threshold in %s is %s", light.name, calibration)
 
     def _review(self, light: _Light) -> None:
@@ -193,14 +196,15 @@ class Galleries:
         if waiting is None or self._closing:
             return
         names, sightings, gallery = waiting
-        count = len(sightings)
-        grown = abs(count - light.count) >= GROWN * light.count
-        due = names.said != light.said or grown
+        last = light.basis
+        basis = Basis(version=self._version, said=names.said, count=len(sightings))
+        grown = abs(basis.count - last.count) >= GROWN * last.count
+        due = (basis.version, basis.said) != (last.version, last.said) or grown
         if due:
-            light.said, light.count = names.said, count
             self._set(
                 light,
                 sightings,
+                basis,
                 lambda: self._closing or self._asked.said != names.said,
             )
         suspects = find_suspects(sightings, gallery, light.threshold)
@@ -219,6 +223,8 @@ class Galleries:
                     precision=self._precision,
                     colour=self._colour.threshold,
                     infrared=self._infrared.threshold,
+                    colour_from=self._colour.basis,
+                    infrared_from=self._infrared.basis,
                 ),
             )
 

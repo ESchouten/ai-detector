@@ -1,5 +1,6 @@
 """Keeping what tracks are compared with up to date, off the caller's thread."""
 
+import json
 from threading import Event
 
 import pytest
@@ -13,6 +14,7 @@ from aidetector.individuals.scoring import NOTHING
 from tests.adapters.individuals.helpers import (
     COATS,
     at,
+    content,
     herd,
     keep,
     register_of,
@@ -22,7 +24,7 @@ from tests.adapters.individuals.helpers import (
 
 class Setting:
     """Sets the thresholds it is told to instead of calculating them, once it
-    is `released`, and knows of how many sightings."""
+    is `released` or stopped, and knows of how many sightings."""
 
     def __init__(self, monkeypatch, *thresholds):
         self.thresholds = iter(thresholds)
@@ -34,7 +36,9 @@ class Setting:
     def __call__(self, sightings, precision, stopped):
         self.asked.append(len(sightings))
         self.begun.set()
-        assert self.released.wait(5)
+        for _ in range(500):
+            if stopped() or self.released.wait(0.01):
+                break
         return Calibration(precision, (Answer("", "", "", next(self.thresholds)),))
 
 
@@ -71,7 +75,7 @@ def test_galleries_that_take_long_leave_time_for_other_work(tmp_path, monkeypatc
         made.append(names)
         return []
 
-    galleries = Galleries(named, Folder(tmp_path), "model", 0.99)
+    galleries = Galleries(named, Folder(tmp_path), "model", 0.99, "1.0")
     first, second, third = Names(), Names(), Names()
     galleries.known(first, False)
     galleries.flush()
@@ -101,7 +105,7 @@ def test_an_event_goes_by_what_there_is_when_galleries_take_too_long(
         assert ready.wait(5)
         return []
 
-    galleries = Galleries(named, Folder(tmp_path), "model", 0.99)
+    galleries = Galleries(named, Folder(tmp_path), "model", 0.99, "1.0")
     before = galleries.known(Names(), True)
     assert before is NOTHING
     assert "the new ones take long" in caplog.text
@@ -203,13 +207,21 @@ def test_a_run_starts_with_the_threshold_an_earlier_one_set(tmp_path, monkeypatc
     first.flush()
     first.close()
 
-    setting.released.clear()
+    # It is not set again from the same names.
     again = register_of(tmp_path)
     assert again.known(latest=True).colour.threshold == 0.4
-    setting.released.set()
     again.flush()
-    assert again.known().colour.threshold == 0.6
+    assert setting.asked == [8]
     again.close()
+
+    # Another version of the application may set another.
+    setting.released.clear()
+    updated = register_of(tmp_path, version="1.1")
+    assert updated.known(latest=True).colour.threshold == 0.4
+    setting.released.set()
+    updated.flush()
+    assert updated.known().colour.threshold == 0.6
+    updated.close()
 
     # It says nothing about another precision.
     other = register_of(tmp_path, precision=0.9)
@@ -217,6 +229,91 @@ def test_a_run_starts_with_the_threshold_an_earlier_one_set(tmp_path, monkeypatc
     assert other.known(latest=True).colour.threshold is None
     setting.released.set()
     other.close()
+
+
+def test_the_next_run_sets_a_threshold_that_was_given_up(tmp_path, monkeypatch):
+    setting = Setting(monkeypatch, 0.4, 0.5, 0.6, 0.7)
+    first = register_of(tmp_path)
+    herd(first)
+    first.known(latest=True)
+    assert setting.begun.wait(5)
+    first.close()
+
+    setting.released.set()
+    second = register_of(tmp_path)
+    second.known(latest=True)
+    second.flush()
+    assert second.known().colour.threshold == 0.5
+
+    # Also when it was to follow a changed name.
+    setting.released.clear()
+    setting.begun.clear()
+    sighting = keep(second, "9", "412")
+    say(second, {sighting: "412"})
+    second.known(latest=True)
+    assert setting.begun.wait(5)
+    second.close()
+
+    setting.released.set()
+    third = register_of(tmp_path)
+    third.known(latest=True)
+    third.flush()
+    assert third.known().colour.threshold == 0.7
+    third.close()
+
+
+def test_a_name_changed_between_runs_sets_both_thresholds_again(tmp_path, monkeypatch):
+    setting = Setting(monkeypatch, 0.4, 0.5, 0.6, 0.7)
+    setting.released.set()
+    first = register_of(tmp_path)
+    herd(first)
+    sighting = keep(first, "9", "412")
+    keep(first, None, "412", infrared=True)
+    first.known(latest=True)
+    first.flush()
+    known = first.known()
+    assert (known.colour.threshold, known.infrared.threshold) == (0.4, 0.5)
+    first.close()
+
+    # This run sees nobody in infrared light, and sets the one in colour alone.
+    say(first, {sighting: "412"})
+    second = register_of(tmp_path)
+    second.known(latest=True)
+    second.flush()
+    assert second.known().colour.threshold == 0.6
+    second.close()
+
+    third = register_of(tmp_path)
+    keep(third, None, "412", infrared=True)
+    third.known(latest=True)
+    third.flush()
+    known = third.known()
+    assert (known.colour.threshold, known.infrared.threshold) == (0.6, 0.7)
+    third.close()
+
+
+def test_a_threshold_kept_without_what_it_was_set_from_is_set_again(
+    tmp_path, monkeypatch, caplog
+):
+    setting = Setting(monkeypatch, 0.4, 0.6)
+    setting.released.set()
+    first = register_of(tmp_path)
+    herd(first)
+    first.known(latest=True)
+    first.flush()
+    first.close()
+    kept = content(first, "thresholds.json")
+    del kept["colour_from"], kept["infrared_from"]
+    (first.folder.path / "thresholds.json").write_text(json.dumps(kept))
+
+    setting.released.clear()
+    again = register_of(tmp_path)
+    assert again.known(latest=True).colour.threshold == 0.4
+    setting.released.set()
+    again.flush()
+    assert again.known().colour.threshold == 0.6
+    assert caplog.text == ""
+    again.close()
 
 
 def test_closing_does_not_wait_for_a_threshold(tmp_path, monkeypatch):

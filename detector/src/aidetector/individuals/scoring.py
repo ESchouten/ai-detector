@@ -177,15 +177,6 @@ def _from_contrasts(
     if df >= dims:
         return _from_scatter(rows.T @ rows, count, centre, symmetric=symmetric)
     gram = rows @ rows.T
-    trace = float(np.trace(gram))
-    if trace <= 0:
-        return None
-    if not symmetric and df > 96:
-        try:
-            np.linalg.cholesky(gram - (1e-9 * trace) * np.eye(df, dtype=np.float64))
-            return _cholesky_whitening(rows.T @ rows, count, df, trace, centre)
-        except np.linalg.LinAlgError:
-            pass
     values, axes = np.linalg.eigh(gram)
     kept = values > max(values[-1], 0) * 1e-10
     if not kept.any():

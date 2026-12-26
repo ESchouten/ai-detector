@@ -13,6 +13,7 @@
 	import { getCameras } from '#lib/remote/camera.remote.ts';
 	import { getDetectors } from '#lib/remote/detector.remote.ts';
 	import { getTasks, saveTasks } from '#lib/remote/setup.remote.ts';
+	import { tickSaved } from '#lib/setup.ts';
 
 	// The second step: a person ticks per camera what to do there, and presets fill in the rest.
 	let {
@@ -25,8 +26,9 @@
 	const [cameras, detectors, tasks] = $derived(
 		await Promise.all([getCameras(), getDetectors(), getTasks()])
 	);
+	const watched = (saved: typeof tasks) => saved.map(({ cameras }) => cameras);
 	/** Per task the cameras that are ticked for it. */
-	let ticked = $state.raw(untrack(() => tasks.map(({ cameras }) => cameras)));
+	let ticked = $state.raw(untrack(() => watched(tasks)));
 	const others = $derived(
 		detectors.filter(
 			({ identity, preset }) => !identity && !tasks.some((task) => task.preset === preset?.id)
@@ -42,6 +44,12 @@
 		saving.error = '';
 		editing = detector;
 	}
+	async function edited() {
+		const before = watched(tasks);
+		await refresh(getTasks());
+		ticked = tickSaved(ticked, before, watched(await getTasks()));
+		edit();
+	}
 	const save = () =>
 		saving.run(async () => {
 			await saveTasks(
@@ -56,7 +64,7 @@
 	<DetectorEditor
 		{saving}
 		initial={detectors.find(({ id }) => id === editing)}
-		onDone={async () => edit()}
+		onDone={edited}
 		onCancel={async () => edit()}
 	/>
 {:else}

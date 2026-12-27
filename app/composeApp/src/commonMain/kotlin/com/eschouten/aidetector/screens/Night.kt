@@ -66,7 +66,7 @@ private fun Matter.calls(now: Instant): Boolean = go && when (state) {
  *  about it. */
 @Composable
 fun NightAlarm() {
-  val attention = attention()
+  val attention = LocalAttention.current
   val now = now()
   if (!LocalRoom.current.phone || now.here().hour in 6..21) return
   // What was said stays, for who wants to be sure of it.
@@ -85,7 +85,7 @@ fun NightAlarm() {
 @Composable
 private fun Alarm(matter: Matter, isSaid: Boolean, onSaid: (Matter) -> Unit, onLeave: () -> Unit) {
   val session = LocalSession.current
-  val attention = attention()
+  val attention = LocalAttention.current
   val work = rememberWork()
   var answer by remember { mutableStateOf("") }
   fun say(state: Doing.What, words: (Matter?) -> String) = work.start {

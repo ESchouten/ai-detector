@@ -51,13 +51,16 @@ import com.eschouten.aidetector.api.LiveBox
 import com.eschouten.aidetector.api.LiveFrame
 import com.eschouten.aidetector.api.LiveIdentity
 import com.eschouten.aidetector.api.LiveImage
+import com.eschouten.aidetector.api.Snapshot
+import com.eschouten.aidetector.texts.capital
 import com.eschouten.aidetector.texts.percent
 import com.eschouten.aidetector.texts.t
 import kotlin.math.roundToInt
 
 /** The middle of what a camera shows, or [whole] in the shape of its picture. [onSeen] is told of
- *  somebody who is tapped. Around the [chosen] sightings is a line, and where they are looked for they
- *  are there [alone]. Without [marks] it is only a picture. */
+ *  somebody who is tapped; without it a tap is for what the picture lies on. Around the [chosen]
+ *  sightings is a line, and where they are looked for they are there [alone]. Without [marks] it is only
+ *  a picture. */
 @Composable
 fun LivePicture(
   camera: Camera,
@@ -67,7 +70,7 @@ fun LivePicture(
   chosen: Set<String> = emptySet(),
   alone: Boolean = false,
   follow: Pair<LiveImage, LiveBox>? = null,
-  onSeen: (LiveIdentity) -> Unit = {},
+  onSeen: ((LiveIdentity) -> Unit)? = null,
   over: @Composable BoxScope.() -> Unit = {},
 ) {
   val live = LocalSession.current.live
@@ -131,16 +134,20 @@ private fun around(box: LiveBox, seen: LiveImage, image: Size, view: Size): Rect
 /** Without anybody who is followed but these. */
 private fun LiveFrame.of(sightings: Set<String>) = copy(boxes = boxes.filter { !it.followed || it.identity?.sighting in sightings })
 
-private fun words(box: LiveBox): String? =
-  box.identity?.label ?: box.label?.let { label -> listOfNotNull(label, box.confidence?.let(::percent)).joinToString(" ") }
+/** Who that is, or what: as a person calls what its detector looks for. */
+private fun Snapshot.words(box: LiveBox, by: String): String? = box.identity?.label ?: box.label?.let { label ->
+  val name = detector(by)?.classes?.find { it.id == label }?.name ?: capital(label.replace('_', ' '))
+  listOfNotNull(name, box.confidence?.let(::percent)).joinToString(" ")
+}
 
 @Composable
-private fun Found(frames: List<LiveFrame>, view: Size, part: Rect, chosen: Set<String>, onSeen: (LiveIdentity) -> Unit) {
+private fun Found(frames: List<LiveFrame>, view: Size, part: Rect, chosen: Set<String>, onSeen: ((LiveIdentity) -> Unit)?) {
   val density = LocalDensity.current
   val small = view.width < with(density) { 480.dp.toPx() }
   val tags = rememberTags(if (small) 18.sp else 24.sp)
   val chips = Chipped(rememberTextMeasurer(cacheSize = 64), MaterialTheme.typography.labelMedium.copy(fontSize = if (small) 12.sp else 14.sp), density, view)
-  val places = frames.flatMap { frame -> frame.boxes.map { Placed(it, frame.image, view, part) } }
+  val snapshot = LocalSession.current.snapshot
+  val places = frames.flatMap { frame -> frame.boxes.map { Placed(it, snapshot.words(it, frame.detector), frame.image, view, part) } }
   val boxes = places.filterNot { it.box.followed }.map(chips::of)
   // Whoever is nearest is lowest in the picture, and lies on top.
   val marks = places.filter { it.box.followed && it.middle.x in 0f..view.width && it.middle.y in 0f..view.height }.sortedBy { it.middle.y }
@@ -148,13 +155,13 @@ private fun Found(frames: List<LiveFrame>, view: Size, part: Rect, chosen: Set<S
   val beside = remember { Beside() }
   val names = remember(marks.map { it.around to it.tag?.size }, view) { beside.of(marks, view, between = with(density) { 1.dp.toPx() }).map { it.name } }
   val shown = marks.zip(names) { mark, name -> mark.copy(name = name) }
-  Marks({ shown }, frames.flatMap { it.boxes }.mapNotNull(::words).joinToString(), chosen, onSeen, Modifier.fillMaxSize()) {
+  Marks({ shown }, places.mapNotNull { it.words }.joinToString(), chosen, onSeen, Modifier.fillMaxSize()) {
     Canvas(Modifier.fillMaxSize()) { boxes.forEach { draw(it) } }
   }
 }
 
 /** Something that was found, where it is on the screen. */
-private class Placed(val box: LiveBox, private val image: LiveImage, private val view: Size, private val part: Rect) {
+private class Placed(val box: LiveBox, val words: String?, private val image: LiveImage, private val view: Size, private val part: Rect) {
   private fun at(x: Double, y: Double) =
     Offset(((x / image.width - part.left) / part.width * view.width).toFloat(), ((y / image.height - part.top) / part.height * view.height).toFloat())
 
@@ -179,7 +186,7 @@ private class Chipped(private val measurer: TextMeasurer, private val font: Text
   /** What it is stands under its box, or above one at the bottom of the picture. */
   fun of(placed: Placed): Boxed {
     val around = placed.around
-    val text = words(placed.box)?.let { measurer.measure(it, font.copy(Color.White), maxLines = 1) } ?: return Boxed(around, null, null)
+    val text = placed.words?.let { measurer.measure(it, font.copy(Color.White), maxLines = 1) } ?: return Boxed(around, null, null)
     val size = Size(text.size.width + 12.dp.toPx(), text.size.height + 4.dp.toPx())
     val above = around.bottom + size.height > view.height && around.top - size.height >= 0
     val left = (around.left - 2.5.dp.toPx()).coerceIn(0f, maxOf(0f, view.width - size.width))

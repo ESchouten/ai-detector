@@ -33,6 +33,9 @@ import androidx.compose.ui.input.key.onKeyEvent
 import androidx.compose.ui.input.key.type
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.eschouten.aidetector.LocalPages
 import com.eschouten.aidetector.Route
@@ -48,9 +51,11 @@ import com.eschouten.aidetector.texts.t
 import com.eschouten.aidetector.ui.Ask
 import com.eschouten.aidetector.ui.Chips
 import com.eschouten.aidetector.ui.Clip
+import com.eschouten.aidetector.ui.Head
 import com.eschouten.aidetector.ui.IconAction
 import com.eschouten.aidetector.ui.Icons
 import com.eschouten.aidetector.ui.LocalPlatform
+import com.eschouten.aidetector.ui.LocalRoom
 import com.eschouten.aidetector.ui.LocalSession
 import com.eschouten.aidetector.ui.MoreMenu
 import com.eschouten.aidetector.ui.NameTag
@@ -61,15 +66,15 @@ import com.eschouten.aidetector.ui.Quiet
 import com.eschouten.aidetector.ui.QuietButton
 import com.eschouten.aidetector.ui.Show
 import com.eschouten.aidetector.ui.Space
-import com.eschouten.aidetector.ui.Toggle
 import com.eschouten.aidetector.ui.Tone
+import com.eschouten.aidetector.ui.large
 import com.eschouten.aidetector.ui.loaded
 import com.eschouten.aidetector.ui.margin
 import com.eschouten.aidetector.ui.rememberWork
 
-/** The recording with this ID, as one of those that are [listed]. */
+/** The recording with this ID, as one of those that are [listed], with what comes [below] it. */
 @Composable
-fun MomentView(id: String, listed: Listed) {
+fun MomentView(id: String, listed: Listed, below: @Composable (Dp) -> Unit) {
   val session = LocalSession.current
   val pages = LocalPages.current
   val recording = loaded("recording/$id", session.revisions?.recordings) { session.api.recording(id) }
@@ -91,17 +96,16 @@ fun MomentView(id: String, listed: Listed) {
   }
   Column(keys.swiped({ go(older) }, { go(newer) }), Arrangement.spacedBy(18.dp)) {
     recording.Show(Modifier.padding(horizontal = margin)) { shown ->
-      Head(
-        session.snapshot.cameraName(shown.camera) ?: t("Recording"),
-        listOf(session.snapshot.called(shown, categoryNames()), capital(moment(shown.start))).joinToString(" · "),
-      ) {
-        Row {
+      val camera = session.snapshot.camera(shown.camera)
+      Head(session.snapshot.called(shown, categoryNames()), listOfNotNull(camera?.name, capital(moment(shown.start))).joinToString(" · ")) {
+        // A phone has a swipe for that.
+        if (!LocalRoom.current.phone) {
           IconAction(Icons.Previous, t("Newer recording"), { go(newer) }, enabled = newer != null)
           IconAction(Icons.Next, t("Older recording"), { go(older) }, enabled = older != null)
-          Menu(shown) { (older ?: newer)?.let(::go) ?: pages.back() }
         }
+        Menu(shown) { (older ?: newer)?.let(::go) ?: pages.back() }
       }
-      Large {
+      Viewer({
         val picture = shown.picture?.let { session.api.media(shown, it) }
         // A player that is made for one clip does not show the end of another.
         key(id) {
@@ -110,8 +114,7 @@ fun MomentView(id: String, listed: Listed) {
             else -> Clip(session.api.media(shown, clip), picture, Modifier.fillMaxWidth())
           }
         }
-      }
-      Column(Modifier.padding(horizontal = margin), Arrangement.spacedBy(Space.m)) {
+      }, {
         Present(shown)
         Judging(shown) { reviewed ->
           recording.value = reviewed
@@ -120,7 +123,8 @@ fun MomentView(id: String, listed: Listed) {
           if (listed.filter.stage == Stage.Unchecked && reviewed.stage != Stage.Unchecked) go(older ?: newer)
         }
         shown.validationError?.let { Note(it, Tone.Warning, title = t("The AI could not check it")) }
-      }
+        if (camera != null) QuietButton(t("Watch live"), { pages.go(Route.Site(View.Camera(camera.id))) }, icon = Icons.Live)
+      }, below)
     }
   }
 }
@@ -199,17 +203,14 @@ private fun Nameless(picture: String, onClick: () -> Unit) = Surface(onClick, sh
   }
 }
 
-/** Says whether the detector was right. The same button again takes it back. */
+/** Asks whether the detector was right. The same button again takes the answer back. */
 @Composable
 private fun Judging(recording: Recording, onReviewed: (Recording) -> Unit) {
   val api = LocalSession.current.api
   val work = rememberWork()
   val own = recording.review?.validated
-  Row(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
-    listOf(Stage.Right to true, Stage.Wrong to false).forEach { (stage, right) ->
-      Toggle(words(stage), recording.stage == stage, { work.start { onReviewed(api.review(recording.id, right.takeIf { own != right })) } }, enabled = !work.busy)
-    }
-  }
+  Text(t("Is this right?"), Modifier.padding(top = Space.xs).semantics { heading() }, style = MaterialTheme.typography.titleMedium)
+  Verdict(recording.stage.right, work.busy) { right -> work.start { onReviewed(api.review(recording.id, right.takeIf { own != right })) } }
   val sure = t("The detector was {percent} sure", "percent" to percent(recording.confidence))
   Quiet(listOfNotNull(judge(recording), sure).joinToString(" · "))
   if (own != null) QuietButton(t("Withdraw the review"), { work.start { onReviewed(api.review(recording.id, null)) } }, icon = Icons.Undo, enabled = !work.busy)

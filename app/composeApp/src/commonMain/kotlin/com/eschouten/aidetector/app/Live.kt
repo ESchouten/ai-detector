@@ -55,12 +55,7 @@ class Live {
     looking[need] = (looking[need] ?: 0) + 1
     onDispose {
       val left = (looking[need] ?: 1) - 1
-      if (left > 0) {
-        looking[need] = left
-      } else {
-        looking.remove(need)
-        if (need.frames) forget(need.camera) else pictures.remove(need.camera)
-      }
+      if (left > 0) looking[need] = left else looking.remove(need)
     }
   }
 
@@ -87,9 +82,11 @@ class Live {
   suspend fun follow(socket: WebSocketSession, tell: suspend (Told) -> Unit) = coroutineScope {
     val asking = launch {
       snapshotFlow { looking.keys.toSet() }.collect { needs ->
-        val (frames, pictures) = needs.partition { it.frames }
-        val looking = Looking(pictures.map { it.camera }.toSet(), frames.map { it.camera }.toSet())
-        socket.send(Frame.Text(json.encodeToString(looking)))
+        val (frames, images) = needs.partition { it.frames }.toList().map { some -> some.map { it.camera }.toSet() }
+        // A camera that the next page shows too goes on there without a gap.
+        pictures.keys.retainAll(images)
+        found.keys.retainAll { it.first in frames }
+        socket.send(Frame.Text(json.encodeToString(Looking(images, frames))))
       }
     }
     val ending = mutableMapOf<Pair<String, String>, Job>()

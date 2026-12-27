@@ -35,6 +35,7 @@ import com.eschouten.aidetector.ui.Icons
 import com.eschouten.aidetector.ui.Line
 import com.eschouten.aidetector.ui.LocalLook
 import com.eschouten.aidetector.ui.LocalPlatform
+import com.eschouten.aidetector.ui.LocalRoom
 import com.eschouten.aidetector.ui.LocalSession
 import com.eschouten.aidetector.ui.Look
 import com.eschouten.aidetector.ui.MainButton
@@ -146,27 +147,29 @@ private fun SettingsPage.now(): String? {
 
 @Composable
 fun SettingsList() {
-  val pages = LocalPages.current
   val snapshot = LocalSession.current.snapshot
   val computer = LocalPlatform.current.computer
   @Composable
-  fun Pages(title: String?, vararg shown: SettingsPage?) = Group(title) {
-    shown.filterNotNull().forEach { page -> Line(page.title, page.now(), page.icon, onClick = { pages.go(Route.Setting(page)) }) }
-  }
+  fun Pages(title: String?, vararg shown: SettingsPage?) = Group(title) { shown.filterNotNull().forEach { To(it) } }
   Page(t("Settings")) {
-    Pages(
-      null,
-      SettingsPage.Alerts,
-      SettingsPage.Agrigate.takeIf { snapshot.agrigated != null },
-      SettingsPage.Devices,
-      SettingsPage.Ai,
-      SettingsPage.Language,
-    )
-    Pages(t("This computer"), SettingsPage.Computer.takeIf { computer != null }, SettingsPage.Storage, SettingsPage.Backup, SettingsPage.Heartbeat, SettingsPage.About)
+    Pages(null, SettingsPage.Cameras, SettingsPage.Detectors, SettingsPage.Alerts, SettingsPage.Ai, SettingsPage.Agrigate.takeIf { snapshot.agrigated != null })
+    Pages(null, SettingsPage.Devices, SettingsPage.Language)
+    Pages(t("This computer"), SettingsPage.Computer.takeIf { computer != null }, SettingsPage.Storage, SettingsPage.Backup, SettingsPage.Heartbeat)
     if (snapshot.recognisable.isNotEmpty()) Experimental()
-    Pages(t("More"), SettingsPage.Cameras, SettingsPage.Detectors, SettingsPage.Log, SettingsPage.Text)
-    Quiet(t("What a camera looks for is set at that camera."))
+    Pages(t("More"), SettingsPage.Log, SettingsPage.Text, SettingsPage.About)
   }
+}
+
+/** Leads to a page, which stands beside this where there is room. */
+@Composable
+private fun To(page: SettingsPage, trailing: @Composable () -> Unit = { Glyph(Icons.Next) }) {
+  val pages = LocalPages.current
+  val open = when (val current = pages.current) {
+    is Route.Setting -> current.page
+    is Route.Edit -> current.what.page
+    else -> SettingsPage.entries.first()
+  }
+  Line(page.title, page.now(), page.icon, onClick = { pages.go(Route.Setting(page)) }, chosen = page == open && !LocalRoom.current.phone) { trailing() }
 }
 
 /** Off until a person turns it on, which is choosing who and where. The rest of the app speaks of it
@@ -179,9 +182,8 @@ private fun Experimental() = Group(t("Experimental"), t("Still being tried out: 
   var stopping by remember { mutableStateOf(false) }
   val page = SettingsPage.Recognising
   val title = page.title
-  val open = { pages.go(Route.Setting(page)) }
-  Line(title, page.now(), page.icon, onClick = open) {
-    Switch(told.isNotEmpty(), { if (it) open() else stopping = true }, Modifier.semantics { contentDescription = title }, enabled = !work.busy)
+  To(page) {
+    Switch(told.isNotEmpty(), { if (it) pages.go(Route.Setting(page)) else stopping = true }, Modifier.semantics { contentDescription = title }, enabled = !work.busy)
   }
   if (work.problem != null) Block { ProblemNote(work.problem) }
   if (stopping) StopRecognising(told, work) { stopping = false }

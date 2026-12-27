@@ -12,8 +12,8 @@ All of it is one Gradle module, [`composeApp`](composeApp/), in the package `com
 | [`app`](composeApp/src/commonMain/kotlin/com/eschouten/aidetector/app/) | What the app knows: [`Session`](composeApp/src/commonMain/kotlin/com/eschouten/aidetector/app/Session.kt) the settings and how watching goes, `Live` what the cameras show, and `found` which servers are on the network of a phone |
 | [`texts`](composeApp/src/commonMain/kotlin/com/eschouten/aidetector/texts/) | Languages, and dates and sizes as people write them |
 | [`ui`](composeApp/src/commonMain/kotlin/com/eschouten/aidetector/ui/) | What pages are made of: the theme, buttons, fields, the tag with a name, the live picture, the floor map |
-| [`screens`](composeApp/src/commonMain/kotlin/com/eschouten/aidetector/screens/) | The parts and pages of the app: `Today` with `Matters`, `Site` with `Moment`, and `One` are the three parts, and the others lie over them |
-| [`Routes.kt`](composeApp/src/commonMain/kotlin/com/eschouten/aidetector/Routes.kt), [`Shell.kt`](composeApp/src/commonMain/kotlin/com/eschouten/aidetector/Shell.kt), [`App.kt`](composeApp/src/commonMain/kotlin/com/eschouten/aidetector/App.kt) | The way between them, how many of the parts stand beside each other, and what comes before: connecting, or settings that cannot be read |
+| [`screens`](composeApp/src/commonMain/kotlin/com/eschouten/aidetector/screens/) | The pages of the app: `Today` with `Matters`, `Site` with `Moment`, `Recordings`, `Search` with `One`, and the settings |
+| [`Routes.kt`](composeApp/src/commonMain/kotlin/com/eschouten/aidetector/Routes.kt), [`Shell.kt`](composeApp/src/commonMain/kotlin/com/eschouten/aidetector/Shell.kt), [`App.kt`](composeApp/src/commonMain/kotlin/com/eschouten/aidetector/App.kt) | The way between them, what stands beside each other, and what comes before: connecting, or settings that cannot be read |
 | [`desktop`](composeApp/src/jvmMain/kotlin/com/eschouten/aidetector/desktop/), [`browser`](composeApp/src/wasmJsMain/kotlin/com/eschouten/aidetector/browser/), [`android`](composeApp/src/androidMain/kotlin/com/eschouten/aidetector/android/), [`ios`](composeApp/src/iosMain/kotlin/com/eschouten/aidetector/ios/) | Where it runs. Each fills in [`Platform`](composeApp/src/commonMain/kotlin/com/eschouten/aidetector/ui/Platform.kt): links, files, and what is kept on the device |
 | [`skikoMain`](composeApp/src/skikoMain/kotlin/com/eschouten/aidetector/) | What goes for all of them but Android: Skia draws the app there, and live pictures are given back to it at once |
 
@@ -27,12 +27,14 @@ The live connection carries the rest. The app says which cameras are on the scre
 
 A page starts what a person asks for as [`Work`](composeApp/src/commonMain/kotlin/com/eschouten/aidetector/ui/Work.kt), which shows that it is busy, or the `Problem`, in one way everywhere. It goes on when the page closes.
 
-## Three parts
+## Pages
 
 The app is about those who need somebody, and not about its cameras or recordings. `GET /attention` has what asks for a person now, [bundled by whom it is about](../detector/ARCHITECTURE.md#what-asks-for-a-person), and each answer to what somebody does about it has it anew.
 
-- [`Route.Part`](composeApp/src/commonMain/kotlin/com/eschouten/aidetector/Routes.kt) is one of the three parts. All that are open are one page for the navigation, and `Shell` puts beside each other what there is room for: one below 720 dp, three from 1180 dp. Each part is in the list once, so going back leads out of it and not through everything one looked at.
-- What a camera shows now and what it recorded are one place, `Route.Site`, with a `View` of which one. Its recordings are those of the list that one came from.
+- [`Pages`](composeApp/src/commonMain/kotlin/com/eschouten/aidetector/Routes.kt) holds what is open, each kind of page once, so going back leads out of it and not through everything one looked at. `wayTo` says what lies under a page that is opened by its address.
+- [`Shell`](composeApp/src/commonMain/kotlin/com/eschouten/aidetector/Shell.kt) shows one page at a time below 720 dp. From there on `beside` puts a list beside what was chosen in it, and lets a camera, a recording or the list of recordings have all the room. From 1320 dp **Today** has a third part, one of the individuals.
+- What the cameras show now and what they recorded are one place, `Route.Site`, with a `View` of which one, or of all without it. Its recordings are those of the list that one came from.
+- A picture with what there is to say of it, live, recorded or of one of the individuals, has one form: `Viewer` puts the words beside it where there is room, and else below it.
 - Who somebody is looks the same everywhere: [`NameTag`](composeApp/src/commonMain/kotlin/com/eschouten/aidetector/ui/NameTag.kt), yellow with a check mark behind the name, or white with a question mark while that is a guess. It lies beside whom it is of, with a line to a dot on them, on the side where it covers the least of anybody (`Beside`), so that one can still see who it is. The detector draws the same tag on the pictures that it sends (`adapters/media/annotation.py`): change both together. On a picture and on the floor plan, [`Marks`](composeApp/src/commonMain/kotlin/com/eschouten/aidetector/ui/Marks.kt) keeps the tags apart, and tells who is tapped.
 
 ## Texts

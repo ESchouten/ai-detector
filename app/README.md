@@ -10,9 +10,9 @@ The app of AI Detector: what asks for you, the cameras and what they recorded, w
 
 Another device needs a code once, which that same page shows, also as a QR code. A code is valid for five minutes, for one device. Connected devices are listed there and can be removed. The connection is not encrypted, so use a network you trust.
 
-## The three parts
+## Finding your way
 
-**Today**, **The barn** and, once cows are [recognised](#settings), one **Cow** are beside each other on a computer. A tablet shows two of them, and a phone one at a time, with the way to the others at the bottom. The words for who is watched and where come from [their kind](../config/README.md#kinds).
+**Today**, **The barn**, **Recordings** and, once cows are [recognised](#settings), **Cows** are at the left on a computer or a tablet, and at the bottom on a phone. There a page fills the screen; where there is more room, a list stays beside what you choose in it. **Today** has the cameras beside it, and on a wide screen one of the cows too. The words for who is watched and where come from [their kind](../config/README.md#kinds): without a kind, such as at a gate, it says **Cameras** instead of **The barn**, and **Cows** is not there.
 
 ### Today
 
@@ -34,19 +34,21 @@ When nothing is watched, or something is wrong, the first lines say so, with wha
 
 ### The barn
 
-A camera, large, with the name of whoever is recognised beside them, and a line to a dot on them: yellow with a check mark when it is sure of the name, white with a question mark while it is a guess. Tap somebody without a name to say who it is; from then on they are recognised. At first names are only suggested, until enough cows were seen on several days.
+All cameras at once, with how it goes at each and how many cows are in view, and what was recorded last. A camera where somebody has to go now has a red dot. Tap one to see it large, with the others a tap away above it.
 
-Below it is what was recorded last. Tap one to see it in the same place, and go to the next one with a swipe or an arrow key. **Correct** and **False alarm** are your own review of it.
+The name of whoever is recognised is beside them, with a line to a dot on them: yellow with a check mark when it is sure of the name, white with a question mark while it is a guess. On a large picture, tap somebody without a name to say who it is; from then on they are recognised. At first names are only suggested, until enough cows were seen on several days.
 
-**Looks for**, beside the name of the camera, sets what that camera looks for, and leads to the rest of its settings. It also shows when the camera was really watched in the last 24 hours, with every recording on the same line. A gap says why: the camera was offline, somebody paused, or AI Detector was not running. A camera counts as watched only when every detector on it looks at fresh pictures. **The last days**, under the state of watching, has the same for all cameras, and thirty days are kept.
+**Looks for**, beside the picture or below it, sets what that camera looks for, and leads to the rest of its settings. It also shows when the camera was really watched in the last 24 hours, with every recording on the same line. A gap says why: the camera was offline, somebody paused, or AI Detector was not running. A camera counts as watched only when every detector on it looks at fresh pictures. **The last days**, at **Recordings**, has the same for all cameras, and thirty days are kept.
 
 **Floor plan** is there when cameras see the same floor: that floor from above, with everybody who walks there. The app draws it from how they go from one camera to the other, and cannot tell whether it is right everywhere, so compare it with the barn.
 
-**All recordings** filters them by what was seen, the result, the camera and the days. **Save recordings** makes a ZIP of what the filter shows, or of only the photos, to improve a model with. Recordings are kept until you remove them, there or under **Settings → Storage**.
+### Recordings
 
-### One cow
+Everything that was recorded, newest first, by what was seen, the result, the camera and the days. Tap one to see it large, and go to the next one with a swipe or an arrow key. Below it you say whether it was right. **Save recordings** makes a ZIP of what the filter shows, or of only the photos, to improve a model with. Recordings are kept until you remove them, there or under **Settings → Storage**.
 
-Type a number or name to find her. Her page has a picture that follows her while a camera sees her, or else where and when she was last seen, what asks for you now, what happened since she calved, what Agrigate knows, and her recordings. [The file of her kind](../config/README.md#what-there-is-to-tell-of-one) says which of what Agrigate knows is shown, and in which words. The pictures that she is recognised by are at the bottom: tap one that shows another cow to say who that is. The menu gives her another name, or forgets her.
+### Cows
+
+Type a number or name to find one. Her page has a picture that follows her while a camera sees her, or else where and when she was last seen, what asks for you now, what happened since she calved, what Agrigate knows, and her recordings. [The file of her kind](../config/README.md#what-there-is-to-tell-of-one) says which of what Agrigate knows is shown, and in which words. The pictures that she is recognised by are at the bottom: tap one that shows another cow to say who that is. The menu gives her another name, or forgets her.
 
 ## Settings
 

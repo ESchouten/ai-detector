@@ -1,6 +1,7 @@
 // What pages are made of.
 package com.eschouten.aidetector.ui
 
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -27,20 +28,26 @@ import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.FilledTonalIconButton
+import androidx.compose.material3.FilterChip
+import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.LocalMinimumInteractiveComponentSize
 import androidx.compose.material3.LocalTextStyle
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.semantics.LiveRegionMode
@@ -48,9 +55,7 @@ import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.TextStyle
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
-import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.eschouten.aidetector.api.Problem
@@ -104,7 +109,8 @@ fun Group(
   Column(Modifier.background(MaterialTheme.colorScheme.outlineVariant).padding(top = 1.dp), Arrangement.spacedBy(1.dp), content = content)
 }
 
-/** One line of a group: what it is, what there is to say of it, and what can be done. */
+/** One line of a group: what it is, what there is to say of it, and what can be done. The page of the
+ *  [chosen] one stands beside the list. */
 @Composable
 fun Line(
   title: String,
@@ -112,9 +118,10 @@ fun Line(
   icon: ImageVector? = null,
   tone: Tone? = null,
   onClick: (() -> Unit)? = null,
+  chosen: Boolean = false,
   trailing: @Composable RowScope.() -> Unit = { if (onClick != null) Glyph(Icons.Next) },
 ) = Row(
-  Modifier.fillMaxWidth().background(MaterialTheme.colorScheme.background)
+  Modifier.fillMaxWidth().background(MaterialTheme.colorScheme.background).then(if (chosen) Modifier.around(MaterialTheme.colorScheme.secondaryContainer) else Modifier)
     .then(if (onClick != null) Modifier.clickable(onClick = onClick) else Modifier)
     .heightIn(min = 64.dp).padding(vertical = Space.m),
   horizontalArrangement = Arrangement.spacedBy(Space.l),
@@ -126,6 +133,12 @@ fun Line(
     if (detail != null) Text(detail, style = MaterialTheme.typography.bodySmall, color = (tone ?: Tone.Quiet).shade.ink)
   }
   trailing()
+}
+
+/** A colour behind something that also shows a little beside it. */
+private fun Modifier.around(color: Color) = drawBehind {
+  val beside = 12.dp.toPx()
+  drawRoundRect(color, Offset(-beside, 0f), Size(size.width + 2 * beside, size.height), CornerRadius(14.dp.toPx()))
 }
 
 /** Anything else in a group. */
@@ -189,8 +202,10 @@ fun Glyph(icon: ImageVector, tone: Tone? = null, modifier: Modifier = Modifier) 
 )
 
 @Composable
-fun Dot(tone: Tone, modifier: Modifier = Modifier) =
-  Box(modifier.size(10.dp).clip(CircleShape).background(tone.shade.ink))
+fun Dot(color: Color, modifier: Modifier = Modifier) = Box(modifier.size(10.dp).background(color, CircleShape))
+
+@Composable
+fun Dot(tone: Tone, modifier: Modifier = Modifier) = Dot(tone.shade.ink, modifier)
 
 /** A few words in a colour of their own. */
 @Composable
@@ -308,14 +323,15 @@ fun QuietButton(
   busy: Boolean = false,
   enabled: Boolean = true,
   tone: Tone? = null,
-) = TextButton(
+) = OutlinedButton(
   onClick,
-  modifier,
+  modifier.heightIn(min = 44.dp),
   enabled && !busy,
-  MaterialTheme.shapes.extraSmall,
-  ButtonDefaults.textButtonColors(contentColor = tone?.shade?.ink ?: MaterialTheme.colorScheme.onSurface),
-  contentPadding = PaddingValues(horizontal = Space.xs, vertical = Space.s),
-) { Label(text, icon, busy, MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.SemiBold, textDecoration = TextDecoration.Underline)) }
+  MaterialTheme.shapes.small,
+  ButtonDefaults.outlinedButtonColors(contentColor = tone?.shade?.ink ?: MaterialTheme.colorScheme.onSurface),
+  border = BorderStroke(1.dp, MaterialTheme.colorScheme.onSurface.copy(alpha = 0.18f)),
+  contentPadding = PaddingValues(horizontal = 14.dp, vertical = Space.s),
+) { Label(text, icon, busy, MaterialTheme.typography.labelMedium) }
 
 @Composable
 private fun Label(text: String, icon: ImageVector?, busy: Boolean, style: TextStyle = LocalTextStyle.current) {
@@ -339,6 +355,13 @@ fun Toggle(text: String, on: Boolean, onChange: (Boolean) -> Unit, modifier: Mod
     }
   }
 }
+
+/** One of a row to look at, with a [sign] of how it is. */
+@Composable
+fun Choice(text: String, chosen: Boolean, sign: (@Composable () -> Unit)? = null, onClick: () -> Unit) = FilterChip(
+  chosen, onClick, { Text(text) }, leadingIcon = sign, shape = CircleShape,
+  colors = FilterChipDefaults.filterChipColors(selectedContainerColor = MaterialTheme.colorScheme.primary, selectedLabelColor = MaterialTheme.colorScheme.onPrimary),
+)
 
 /** Only an icon, so its words are for a screen reader. */
 @Composable

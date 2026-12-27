@@ -27,6 +27,8 @@ import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
@@ -39,11 +41,11 @@ import com.eschouten.aidetector.texts.t
 /** What fits in the window. */
 @Immutable
 data class Room(private val width: Dp) {
-  /** One part of the app at a time, and the way to the others below it for a thumb. */
+  /** One page at a time, and the way to the others below it for a thumb. */
   val phone get() = width < 720.dp
 
-  /** All three beside each other. */
-  val wide get() = width >= 1180.dp
+  /** Three pages beside each other instead of two. */
+  val wide get() = width >= 1320.dp
 }
 
 val LocalRoom = compositionLocalOf { Room(0.dp) }
@@ -57,10 +59,47 @@ object PageWidth {
 
   /** To look at. */
   val media = 1080.dp
+
+  /** All cameras together. */
+  val wall = 1600.dp
 }
 
 /** The space beside what is on a page. */
 val margin: Dp @Composable get() = if (LocalRoom.current.phone) 20.dp else 28.dp
+
+/** From one side of a phone to the other, and a picture among the others elsewhere. */
+@Composable
+fun large(): Modifier = if (LocalRoom.current.phone) Modifier.fillMaxWidth() else Modifier.fillMaxWidth().clip(MaterialTheme.shapes.large)
+
+/** What one looks at, and what there is to say of that. What can be done stands beside it, or under it
+ *  where a long word needs the room. */
+@Composable
+fun Head(title: String, about: String?, actions: @Composable RowScope.() -> Unit = {}) = Row(
+  Modifier.fillMaxWidth().padding(horizontal = margin), Arrangement.spacedBy(Space.m), Alignment.CenterVertically,
+) {
+  LocalBack.current?.let { SoftIcon(Icons.Back, t("Back"), it) }
+  Layout(
+    listOf({
+      Column(verticalArrangement = Arrangement.spacedBy(Space.xs)) {
+        Text(title, Modifier.semantics { heading() }, maxLines = 2, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.headlineMedium)
+        if (!about.isNullOrEmpty()) Quiet(about)
+      }
+    }, { Row { actions() } }),
+    Modifier.weight(1f),
+  ) { (words, buttons), constraints ->
+    val loose = constraints.copy(minWidth = 0)
+    val button = buttons.single().measure(loose)
+    val room = constraints.maxWidth - button.width - Space.m.roundToPx()
+    val beside = button.width == 0 || words.single().minIntrinsicWidth(constraints.maxHeight) <= room
+    val word = words.single().measure(if (beside) loose.copy(maxWidth = maxOf(0, room)) else loose)
+    val below = word.height + Space.m.roundToPx()
+    val height = if (beside) maxOf(word.height, button.height) else below + button.height
+    layout(constraints.maxWidth, height) {
+      word.placeRelative(0, if (beside) (height - word.height) / 2 else 0)
+      if (beside) button.placeRelative(constraints.maxWidth - button.width, (height - button.height) / 2) else button.placeRelative(0, below)
+    }
+  }
+}
 
 /** The top of a page, above what it scrolls itself. */
 @Composable
@@ -72,18 +111,7 @@ fun PageFrame(
   actions: @Composable RowScope.() -> Unit = {},
   content: @Composable BoxScope.() -> Unit,
 ) = Column(modifier.fillMaxSize(), horizontalAlignment = Alignment.CenterHorizontally) {
-  Row(
-    Modifier.widthIn(max = width).fillMaxWidth().padding(horizontal = margin).padding(top = Space.l, bottom = Space.m),
-    Arrangement.spacedBy(Space.m),
-    Alignment.CenterVertically,
-  ) {
-    LocalBack.current?.let { SoftIcon(Icons.Back, t("Back"), it) }
-    Column(Modifier.weight(1f), Arrangement.spacedBy(2.dp)) {
-      Text(title, Modifier.semantics { heading() }, maxLines = 2, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.headlineMedium)
-      if (detail != null) Quiet(detail)
-    }
-    actions()
-  }
+  Box(Modifier.widthIn(max = width).padding(top = Space.l, bottom = Space.m)) { Head(title, detail, actions) }
   Box(Modifier.weight(1f).fillMaxWidth(), Alignment.TopCenter, content = content)
 }
 

@@ -73,7 +73,7 @@ fun DevicesPage() {
     devices.Show { all ->
       Group(t("Connected"), if (all.isEmpty()) t("No other device yet.") else t("These devices can see and change everything here.")) {
         all.forEach { device ->
-          Line(device.name.ifEmpty { t("A device") }, t("Since {time}", "time" to moment(at(device.paired))), Icons.Devices) {
+          Line(device.name.ifEmpty { t("A device") }, t("Connected since {time}", "time" to moment(at(device.paired))), Icons.Devices) {
             if (device.`this`) Badge(t("This device"), Tone.Good)
             IconAction(Icons.Delete, t("Remove"), { forgetting = device }, enabled = !work.busy)
           }

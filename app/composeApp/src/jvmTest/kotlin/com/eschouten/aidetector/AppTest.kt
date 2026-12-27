@@ -95,7 +95,9 @@ import com.eschouten.aidetector.api.Upstream
 import com.eschouten.aidetector.api.Watched
 import com.eschouten.aidetector.api.Who
 import com.eschouten.aidetector.api.json
+import com.eschouten.aidetector.texts.capital
 import com.eschouten.aidetector.texts.clock
+import com.eschouten.aidetector.texts.moment
 import com.eschouten.aidetector.texts.today
 import com.eschouten.aidetector.ui.Nearby
 import java.util.TimeZone
@@ -313,7 +315,7 @@ class AppTest {
   fun thoseThatNobodyKnowsAreLookedThroughByTheirPictures() {
     server.watches()
     server.snapshot = server.snapshot.copy(kinds = listOf(cow))
-    fun nameless(id: Int) = heatOf412.copy(who = emptyList(), recordings = listOf("mounts/unvalidated/$id"), latest = recording(id))
+    fun nameless(id: Int) = recording(id).let { heatOf412.copy(who = emptyList(), since = it.start, recordings = listOf(it.id), latest = it) }
     var now = listOf(3, 2, 1).map(::nameless)
     server.answer("GET attention") { Attention(now, emptyList(), heldBack = 0) }
     server.answer("PUT attention") {
@@ -325,10 +327,10 @@ class AppTest {
       see("3 alerts need attention")
       see("3 times")
       press("Wed 14:02")
-      see("Wed 14:02, Barn")
+      see("${capital(moment(recording(2).start))} · Barn")
       press("Correct")
       see("2 alerts need attention")
-      see("Wed 14:03, Barn")
+      see("${capital(moment(recording(3).start))} · Barn")
       press("All seen")
       see("All is quiet")
       assertEquals(
@@ -389,7 +391,8 @@ class AppTest {
     val pages = Pages(mutableStateListOf(Route.Today, Route.Recordings(Filter(stage = Stage.Unchecked)), moment(3)))
     shown(app = { App(device, Server(server.address), pages) }) {
       // It is called as the detector that records there, and not as the folder.
-      see("Heat · ")
+      see("Heat")
+      see("Is this right?")
       press("Correct")
       assertEquals("""{"right":true}""", sent<JsonObject>("PUT recordings/mounts/unvalidated/3/review").toString())
       waitUntil("the next one", 20_000) { pages.current == moment(2) }
@@ -410,6 +413,9 @@ class AppTest {
     server.tell(inView(who))
     shown {
       see("1 cow in view")
+      // On a small picture a tap opens the camera, whoever is there.
+      pressOn("412?", 0.2f, 1f / 3)
+      see("Looks for: Heat")
       pressOn("412?", 0.2f, 1f / 3)
       see("Is this cow 412?")
       press("No")
@@ -430,7 +436,7 @@ class AppTest {
       Overview(all, emptyList(), emptyList(), onlySuggested = null)
     }
     shown(wide = false) {
-      press("Cow")
+      press("Cows")
       type("Number", "9")
       see("Nobody has this name.")
       type("Number", "41")
@@ -442,6 +448,7 @@ class AppTest {
       see("Follows 412, live")
       press("Back")
       press("The barn")
+      press("Barn")
       pressOn("412", 0.2f, 1f / 3)
       see("Follows 412, live")
     }
@@ -457,7 +464,7 @@ class AppTest {
       Facts(listOf(Fact("Lactation number", "3")), listOf(Milestone("Last calving", calved), Milestone("Inseminated", today())), since = "Since calving")
     }
     shown(wide = false) {
-      press("Cow")
+      press("Cows")
       press("412")
       see("Lactation number")
       see("Since calving")
@@ -507,7 +514,7 @@ class AppTest {
     server.watches()
     val above = MapCamera(CameraView(focal = 1.2, bend = 0.0, tilt = 1.5, roll = 0.0, height = 4.0, x = 4.0, y = 4.0, turn = 0.0), emptyList())
     shown {
-      see("All recordings")
+      see("Barn")
       isGone("Floor plan")
     }
     server.answer("GET maps") { listOf(Floor("cow", "map.webp", 0.0, 8.0, 8.0, 1.6, 0.8, mapOf("barn" to above))) }
@@ -532,6 +539,7 @@ class AppTest {
       Changed(null, server.snapshot)
     }
     shown {
+      press("Barn")
       press("Looks for: Heat")
       find(hasText("Recognise cows") and isToggleable()).assertIsOff().performClick()
       assertEquals(listOf(Task("cow", null, listOf("pen", "barn"))), sent("PUT tasks"))
@@ -592,7 +600,7 @@ class AppTest {
     val switch = hasContentDescription("Recognise cows") and isToggleable()
     shown {
       see("All is quiet")
-      isGone("Find a cow")
+      isGone("Cows")
       press("Settings")
       see("Still being tried out")
       isGone("Agrigate")
@@ -600,8 +608,9 @@ class AppTest {
       press("Start recognising")
       assertEquals(RecognitionChange(PresetChoice("cow"), mapOf("barn" to Watched())), sent("PUT recognition"))
       see("Stop recognising")
-      press("Back")
+      see("Cows")
 
+      // The list stands beside each of its pages.
       press("Agrigate")
       see("Found: 192.168.1.30")
       press("Connect")
@@ -609,9 +618,9 @@ class AppTest {
       press("Robot 1")
       see("On which cameras can they be seen coming out of here?")
       press("Close")
-      press("Back")
+      isGone("On which cameras can they be seen coming out of here?")
 
-      find(switch).assertIsOn().performClick()
+      find(switch).assertIsOn().performScrollTo().performClick()
       see("Stop recognising cows?")
       press("Stop")
       isGone("Agrigate")

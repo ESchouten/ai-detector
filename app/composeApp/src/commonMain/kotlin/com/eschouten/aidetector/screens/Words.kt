@@ -74,6 +74,13 @@ fun words(stage: Stage): String = when (stage) {
   Stage.Wrong -> t("False alarm")
 }
 
+/** Whether the detector was right, as far as anybody said so. */
+val Stage.right: Boolean? get() = when (this) {
+  Stage.Right -> true
+  Stage.Unchecked -> null
+  Stage.Wrong -> false
+}
+
 val Stage.tone: Tone get() = when (this) {
   Stage.Right -> Tone.Good
   Stage.Unchecked -> Tone.Quiet

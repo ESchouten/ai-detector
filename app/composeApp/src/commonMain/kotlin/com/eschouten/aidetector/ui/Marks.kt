@@ -53,14 +53,14 @@ data class Mark(val identity: LiveIdentity?, val at: Offset, val around: Rect, v
 
 fun Tags.of(identity: LiveIdentity?): Tag? = identity?.takeIf { it.names.isNotEmpty() }?.let { of(it.names.joinToString(" / "), sure = it.name != null) }
 
-/** Shows [marks] on top of [content]. [onSeen] is told of who is tapped: on their tag or their dot, or
- *  anywhere in their outline. Around the [chosen] sightings is a line. */
+/** Shows [marks] on top of [content]. [onSeen], if any, is told of who is tapped: on their tag or their
+ *  dot, or anywhere in their outline. Around the [chosen] sightings is a line. */
 @Composable
 fun Marks(
   marks: () -> List<Mark>,
   said: String,
   chosen: Set<String>,
-  onSeen: (LiveIdentity) -> Unit,
+  onSeen: ((LiveIdentity) -> Unit)?,
   modifier: Modifier = Modifier,
   content: @Composable BoxScope.() -> Unit,
 ) {
@@ -68,14 +68,14 @@ fun Marks(
   val tell by rememberUpdatedState(onSeen)
   var pointed by remember { mutableStateOf<String?>(null) }
   val reach = with(LocalDensity.current) { 8.dp.toPx() }
-  fun somebody(at: Offset): LiveIdentity? = now().let { marks ->
+  fun somebody(at: Offset): LiveIdentity? = now().takeIf { tell != null }?.let { marks ->
     (marks.lastOrNull { at in it.place.inflate(reach) || (at - it.at).getDistance() < reach } ?: marks.lastOrNull { it.isOn(at) })?.identity
   }
   Box(
     modifier
       .semantics {
         contentDescription = said
-        customActions = now().mapNotNull { it.identity }.map { seen -> CustomAccessibilityAction(seen.label ?: t("Who is this?")) { tell(seen).let { true } } }
+        onSeen?.let { customActions = now().mapNotNull { it.identity }.map { seen -> CustomAccessibilityAction(seen.label ?: t("Who is this?")) { it(seen).let { true } } } }
       }
       .pointerHoverIcon(if (pointed == null) PointerIcon.Default else PointerIcon.Hand)
       .pointerInput(Unit) {
@@ -94,7 +94,7 @@ fun Marks(
           down.consume()
           waitForUpOrCancellation()?.let {
             it.consume()
-            tell(tapped)
+            tell?.invoke(tapped)
           }
         }
       },

@@ -13,7 +13,6 @@ import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -23,7 +22,6 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.text.TextAutoSize
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -91,7 +89,7 @@ import com.eschouten.aidetector.ui.SoftIcon
 import com.eschouten.aidetector.ui.Space
 import com.eschouten.aidetector.ui.Tone
 import com.eschouten.aidetector.ui.WornTag
-import com.eschouten.aidetector.ui.even
+import com.eschouten.aidetector.ui.large
 import com.eschouten.aidetector.ui.loaded
 import com.eschouten.aidetector.ui.margin
 import com.eschouten.aidetector.ui.rememberWork
@@ -110,12 +108,8 @@ fun OnePart(id: String, name: String) {
   val session = LocalSession.current
   val kind = session.snapshot.kind(id)
   val overview = overview(id)
-  Column(
-    Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = margin).padding(top = if (LocalRoom.current.phone) 20.dp else 28.dp, bottom = 40.dp),
-    Arrangement.spacedBy(26.dp),
-    Alignment.CenterHorizontally,
-  ) {
-    overview.Show {
+  Box(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(top = 20.dp, bottom = 40.dp), Alignment.TopCenter) {
+    overview.Show(Modifier.padding(horizontal = margin)) {
       val matters = loaded("attention/$id/$name", session.revisions?.recordings) { session.api.attention(id, name) }
       val matter = matters.value?.firstOrNull { matter -> matter.goesOn }
       // Who is in a recording can have left no other picture.
@@ -123,23 +117,27 @@ fun OnePart(id: String, name: String) {
       if (one.sightings.isEmpty() && one.last == null && matters.value?.isEmpty() == true) return@Show Empty(Icons.Names, t("This name no longer exists"), t("It was changed or removed."))
       val known = if (session.snapshot.agrigate == null || kind?.agrigate != true) null
       else loaded("facts/$id/$name") { session.api.facts(id, name) }.value
-      Column(Modifier.widthIn(max = PageWidth.form).fillMaxWidth(), Arrangement.spacedBy(26.dp)) {
+      Column(Modifier.widthIn(max = PageWidth.media + margin * 2).fillMaxWidth(), Arrangement.spacedBy(Space.xl)) {
         val seen = seen(id, name)
         Top(id, one, matter, seen, overview)
-        Following(id, one, seen)
-        if (matter != null) {
-          val attention = attention()
-          matter.best?.let { best -> BestTime(best) }
-          // Once a person confirmed it there is nothing more to say, but it still is so.
-          if (matter.state != Matter.State.Done) MatterButtons(matter) { said ->
-            attention.value = said
-            matters.reload()
+        Viewer({ Following(id, one, seen) }, {
+          Column(verticalArrangement = Arrangement.spacedBy(Space.xl)) {
+            if (matter != null) {
+              val attention = LocalAttention.current
+              matter.best?.let { best -> BestTime(best) }
+              // Once a person confirmed it there is nothing more to say, but it still is so.
+              if (matter.state != Matter.State.Done) MatterButtons(matter) { said ->
+                attention.value = said
+                matters.reload()
+              }
+            }
+            Since(matters.value.orEmpty(), known)
+            known?.let { Known(it.facts) }
           }
+        }) { inset ->
+          Strip(listed(Filter(kind = id, individual = name)), inset)
+          if (one.shown.isNotEmpty()) Portraits(id, one, Modifier.padding(horizontal = inset))
         }
-        Since(matters.value.orEmpty(), known)
-        known?.let { Known(it.facts) }
-        Recorded(id, name)
-        if (one.shown.isNotEmpty()) Portraits(id, one)
       }
     }
   }
@@ -171,7 +169,7 @@ private fun Top(kind: String, one: Individual, matter: Matter?, seen: Live.Sight
   val back = LocalBack.current
   // Where there is little room, these are above the tag and not beside it.
   val above = back != null && LocalRoom.current.phone
-  Column(verticalArrangement = Arrangement.spacedBy(Space.m)) {
+  Column(Modifier.padding(horizontal = margin), Arrangement.spacedBy(Space.m)) {
     if (above) Row(Modifier.fillMaxWidth(), Arrangement.SpaceBetween) {
       SoftIcon(Icons.Back, t("Back"), back)
       Menu(kind, one, seen, overview)
@@ -207,14 +205,14 @@ private fun Top(kind: String, one: Individual, matter: Matter?, seen: Live.Sight
 private fun Following(kind: String, one: Individual, seen: Live.Sight?) {
   val session = LocalSession.current
   val pages = LocalPages.current
-  val square = Modifier.fillMaxWidth().aspectRatio(1f).clip(MaterialTheme.shapes.large)
+  val shape = large().aspectRatio(if (LocalRoom.current.phone) 1f else 4f / 3)
   val camera = session.snapshot.camera(seen?.camera)
   if (seen != null && camera != null) LivePicture(
-    camera, square.clickable(onClickLabel = t("Open")) { pages.go(Route.Site(View.Camera(camera.id))) },
+    camera, shape.clickable(onClickLabel = t("Open")) { pages.go(Route.Site(View.Camera(camera.id))) },
     marks = false, follow = seen.image to seen.box,
   ) { OnPicture { Sign(t("Follows {name}, live", "name" to one.name), live = true) } }
   else one.shown.firstOrNull()?.let { last ->
-    Picture(session.api.picture(kind, last.id), null, square) { OnPicture { Sign(capital(moment(last.seen))) } }
+    Picture(session.api.picture(kind, last.id), null, shape) { OnPicture { Sign(capital(moment(last.seen))) } }
   }
 }
 
@@ -291,43 +289,12 @@ private fun Told(fact: Fact, modifier: Modifier) = Column(modifier, Arrangement.
   Text(fact.name, color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodySmall)
 }
 
-private const val RECORDED = 5
-
-@Composable
-private fun Recorded(kind: String, name: String) {
-  val session = LocalSession.current
-  val pages = LocalPages.current
-  val filter = Filter(kind = kind, individual = name)
-  val items = listed(filter).items.orEmpty()
-  val names = categoryNames()
-  if (items.isNotEmpty()) Section(t("Recordings"), action = { if (items.size > RECORDED) QuietButton(t("All"), { pages.go(Route.Recordings(filter)) }) }) {
-    Column {
-      items.take(RECORDED).forEach { recording ->
-        HorizontalDivider()
-        Row(
-          Modifier.fillMaxWidth().clickable { pages.go(Route.Site(View.Moment(recording.id))) }.heightIn(min = 58.dp).padding(vertical = Space.s),
-          Arrangement.spacedBy(14.dp), Alignment.CenterVertically,
-        ) {
-          Column(Modifier.weight(1f)) {
-            Text(session.snapshot.called(recording, names), maxLines = 1, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.bodyMedium)
-            Text(
-              listOfNotNull(capital(moment(recording.start)), session.snapshot.cameraName(recording.camera)).joinToString(", "),
-              maxLines = 1, overflow = TextOverflow.Ellipsis, color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodySmall.even,
-            )
-          }
-          Picture(recording.picture?.let { session.api.media(recording, it) }, null, Modifier.size(64.dp, 42.dp).clip(MaterialTheme.shapes.extraSmall))
-        }
-      }
-    }
-  }
-}
-
 /** The pictures they are recognised by, each a tap away from saying that it is somebody else. */
 @Composable
-private fun Portraits(kind: String, one: Individual) {
+private fun Portraits(kind: String, one: Individual, modifier: Modifier) {
   val api = LocalSession.current.api
   var naming by remember { mutableStateOf<Seen?>(null) }
-  Section(t("The cameras know {name} by these", "name" to one.name), t("Tap a picture that does not belong here.")) {
+  Section(t("The cameras know {name} by these", "name" to one.name), t("Tap a picture that does not belong here."), modifier) {
     Column(verticalArrangement = Arrangement.spacedBy(Space.s)) {
       one.shown.chunked(4).forEach { row ->
         Row(horizontalArrangement = Arrangement.spacedBy(Space.s)) {

@@ -153,7 +153,7 @@ data class DetectorPreset(
 /** Something that is offered for a camera, and the cameras that do it: what a [preset] detects, or
  *  without one to tell the individuals of a kind apart. */
 @Serializable
-data class Task(val kind: String, val preset: String?, val cameras: List<String>)
+data class Task(val kind: String?, val preset: String?, val cameras: List<String>)
 
 // ---- who is told ------------------------------------------------------------------------
 

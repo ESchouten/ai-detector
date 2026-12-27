@@ -30,13 +30,16 @@ class RoutesTest {
 
   @Test
   fun aTypedAddressHasThePagesUnderItThatOneComesBy() {
-    assertEquals(listOf(Route.Today, Route.Settings, Route.Setting(SettingsPage.Cameras), Route.Edit(Editable.Camera, "barn")), wayTo(Route.Edit(Editable.Camera, "barn")))
-    assertEquals(listOf(Route.Today, Route.One("cow", "412")), wayTo(Route.One("cow", "412")))
+    assertEquals(listOf(Route.Settings, Route.Setting(SettingsPage.Cameras), Route.Edit(Editable.Camera, "barn")), wayTo(Route.Edit(Editable.Camera, "barn")))
+    assertEquals(listOf(Route.Search, Route.One("cow", "412")), wayTo(Route.One("cow", "412")))
+    assertEquals(listOf(Route.Recordings(), seen("cows/approved/1")), wayTo(seen("cows/approved/1")))
+    assertEquals(listOf(Route.Site(), barn), wayTo(barn))
     assertEquals(listOf<Route>(Route.Today), wayTo(Route.Today))
   }
 
   private fun pages(vararg open: Route) = Pages(mutableStateListOf(*open))
   private fun seen(recording: String) = Route.Site(View.Moment(recording))
+  private val barn = Route.Site(View.Camera("barn"))
 
   @Test
   fun eachPartIsThereOnceSoThatBackLeadsOutOfIt() {
@@ -51,26 +54,63 @@ class RoutesTest {
   }
 
   @Test
-  fun aSearchEndsWithWhomItFound() {
-    val pages = pages(Route.Today, Route.Search)
+  fun fromOneCameraOrOneOfThemToTheNextLeadsBackToAllOfThem() {
+    val pages = pages(Route.Site(), barn)
+    pages.go(Route.Site(View.Camera("yard")))
+    assertEquals(listOf(Route.Site(), Route.Site(View.Camera("yard"))), pages.open.toList())
+    pages.go(Route.Site())
+    assertEquals(listOf<Route>(Route.Site()), pages.open.toList())
+    pages.start(Route.Search)
     pages.go(Route.One("cow", "412"))
-    assertEquals(listOf(Route.Today, Route.One("cow", "412")), pages.open.toList())
+    pages.go(Route.One("cow", "87"))
+    assertEquals(listOf(Route.Search, Route.One("cow", "87")), pages.open.toList())
   }
 
   @Test
   fun whatIsChosenAmongRecordingsLeadsBackToThem() {
-    val pages = pages(Route.Today, Route.Site(), Route.Recordings())
+    val pages = pages(Route.Site(), barn, Route.Recordings())
     pages.go(seen("cows/approved/1"))
-    assertEquals(listOf(Route.Today, Route.Recordings(), seen("cows/approved/1")), pages.open.toList())
+    pages.back()
+    assertEquals(Route.Recordings(), pages.current)
+    pages.back()
+    assertEquals(barn, pages.current)
   }
 
   @Test
-  fun aPartThatIsBegunWithStandsOverTheFirst() {
-    val pages = pages(Route.Today, Route.Settings, Route.Setting(SettingsPage.Cameras))
+  fun whereOneBeginsNothingLiesUnderItAndBackLeadsToToday() {
+    val pages = pages(Route.Settings, Route.Setting(SettingsPage.Cameras))
     pages.start(Route.Site())
-    assertEquals(listOf(Route.Today, Route.Site()), pages.open.toList())
-    pages.start(Route.Today)
-    assertEquals(listOf<Route>(Route.Today), pages.open.toList())
+    assertEquals(listOf<Route>(Route.Site()), pages.open.toList())
+    repeat(2) {
+      pages.back()
+      assertEquals(listOf<Route>(Route.Today), pages.open.toList())
+    }
+  }
+
+  @Test
+  fun aListStandsBesideWhatIsChosenInItWhereThereIsRoom() {
+    val (cow, moment) = Route.One("cow", "412") to seen("cows/approved/1")
+    val (cameras, edit) = Route.Setting(SettingsPage.Cameras) to Route.Edit(Editable.Camera, "barn")
+    fun shown(vararg open: Route, wide: Boolean = false, names: Boolean = true) = beside(open.toList(), wide, names)
+    assertEquals(listOf(Route.Today, Route.Site()), shown(Route.Today))
+    assertEquals(listOf(Route.Today, cow), shown(Route.Today, barn, cow))
+    assertEquals(listOf(Route.Today, barn, cow), shown(Route.Today, barn, cow, wide = true))
+    assertEquals(listOf(Route.Today, Route.Site(), Route.Search), shown(Route.Today, wide = true), "somebody shows there until one is chosen")
+    assertEquals(listOf(Route.Today, Route.Site()), shown(Route.Today, wide = true, names = false))
+    assertEquals(listOf(Route.Search, cow), shown(Route.Search, cow))
+    assertEquals(listOf(Route.Settings, cameras), shown(Route.Settings))
+    assertEquals(listOf(Route.Settings, edit), shown(Route.Settings, cameras, edit))
+    // A picture has all the room that there is.
+    assertEquals(listOf<Route>(barn), shown(Route.Site(), barn))
+    assertEquals(listOf<Route>(moment), shown(Route.Recordings(), moment, wide = true))
+  }
+
+  @Test
+  fun theWayThatOneBeganStaysMarked() {
+    assertEquals(Route.Today, begun(listOf(Route.Today, barn)))
+    assertEquals(Route.Site(), begun(listOf(barn, Route.One("cow", "412"))))
+    assertEquals(Route.Recordings(), begun(listOf(Route.Recordings(Filter(stage = Stage.Wrong)), seen("cows/rejected/1"))))
+    assertEquals(Route.Settings, begun(listOf(Route.Today, Route.Edit(Editable.Camera))))
   }
 
   @Test

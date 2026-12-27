@@ -7,7 +7,6 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Slider
@@ -45,7 +44,7 @@ fun Clip(url: String, poster: String?, modifier: Modifier = Modifier) {
   }
   val broken = missing || player.error != null
   Column(modifier, Arrangement.spacedBy(Space.xs)) {
-    Box(Modifier.fillMaxWidth().aspectRatio(16f / 9).clip(MaterialTheme.shapes.large).background(Fixed.empty)) {
+    Box(large().aspectRatio(16f / 9).background(Fixed.empty)) {
       if (!broken) VideoPlayerSurface(player, Modifier.fillMaxSize(), ContentScale.Fit)
       if (broken || !player.hasMedia) Picture(poster, null, Modifier.fillMaxSize(), ContentScale.Fit)
     }

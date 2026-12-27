@@ -70,10 +70,7 @@ class TextsTest {
 
   @Test
   fun aSentenceThatBeginsWithAKindBeginsWithACapital() {
-    val texts = translated("nl")
-    val english = said.first { it.startsWith("{many}") }
-    assertTrue(Texts("nl", texts).text(english, arrayOf("many" to "koeien")).startsWith("Koeien "))
-    assertEquals("Eine Kuh suchen", Texts("de", translated("de")).text("Find {a}", arrayOf("a" to "eine Kuh")))
+    assertEquals("Koeien herkennen", Texts("nl", translated("nl")).text("Recognise {many}", arrayOf("many" to "koeien")))
     assertEquals("İnek 412", Texts("tr", emptyMap()).capital("inek 412"))
   }
 

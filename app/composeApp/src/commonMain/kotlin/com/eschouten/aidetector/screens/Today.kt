@@ -1,6 +1,7 @@
 // What asks for a person now, and nothing else: whoever has done it all is ready.
 package com.eschouten.aidetector.screens
 
+import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -17,10 +18,10 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -47,6 +48,7 @@ import com.eschouten.aidetector.api.Snapshot
 import com.eschouten.aidetector.api.Stage
 import com.eschouten.aidetector.api.Unnamed
 import com.eschouten.aidetector.texts.brief
+import com.eschouten.aidetector.texts.capital
 import com.eschouten.aidetector.texts.clock
 import com.eschouten.aidetector.texts.counted
 import com.eschouten.aidetector.texts.day
@@ -56,9 +58,12 @@ import com.eschouten.aidetector.texts.moment
 import com.eschouten.aidetector.texts.t
 import com.eschouten.aidetector.texts.today
 import com.eschouten.aidetector.texts.wholeDay
+import com.eschouten.aidetector.ui.Card
 import com.eschouten.aidetector.ui.Failed
+import com.eschouten.aidetector.ui.Fixed
 import com.eschouten.aidetector.ui.IconAction
 import com.eschouten.aidetector.ui.Icons
+import com.eschouten.aidetector.ui.Inside
 import com.eschouten.aidetector.ui.LivePicture
 import com.eschouten.aidetector.ui.LocalPlatform
 import com.eschouten.aidetector.ui.LocalRoom
@@ -66,8 +71,8 @@ import com.eschouten.aidetector.ui.LocalSession
 import com.eschouten.aidetector.ui.NameTag
 import com.eschouten.aidetector.ui.Picture
 import com.eschouten.aidetector.ui.ProblemNote
+import com.eschouten.aidetector.ui.Quiet
 import com.eschouten.aidetector.ui.QuietButton
-import com.eschouten.aidetector.ui.Sign
 import com.eschouten.aidetector.ui.Space
 import com.eschouten.aidetector.ui.Tone
 import com.eschouten.aidetector.ui.even
@@ -82,29 +87,21 @@ import kotlinx.datetime.minus
 fun TodayPart(onMonitoring: () -> Unit) {
   val session = LocalSession.current
   val room = LocalRoom.current
-  val attention = attention()
+  val attention = LocalAttention.current
   val now = attention.value?.now.orEmpty()
   Column(
-    Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = margin).padding(top = if (room.phone) 20.dp else 28.dp, bottom = 40.dp),
-    Arrangement.spacedBy(if (room.phone) 34.dp else 24.dp),
+    Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = margin).padding(top = 20.dp, bottom = 40.dp),
+    Arrangement.spacedBy(Space.xl),
   ) {
     Head(now, onMonitoring)
     AlarmingNote(onMore = onMonitoring)
     attention.problem?.let { Failed(it, attention::reload) }
     val (alone, others) = now.partition { it.alone }
-    alone.forEach { matter ->
-      key(matter.recordings.last()) {
-        if (!room.phone) HorizontalDivider()
-        Task(matter) { attention.value = it }
-      }
-    }
-    others.groupBy { it.kind to it.called }.forEach { (what, matters) ->
-      key(what) {
-        if (!room.phone) HorizontalDivider()
-        Nameless(matters) { attention.value = it }
-      }
-    }
-    if (attention.value != null && now.isEmpty() && room.phone) session.snapshot.cameras.firstOrNull()?.let { Quiet(it.id) }
+    alone.forEach { matter -> key(matter.recordings.last()) { Asks(listOf(matter)) { attention.value = it } } }
+    // Those that can be about anyone are looked through together.
+    others.groupBy { it.kind to it.called }.forEach { (what, matters) -> key(what) { Asks(matters) { attention.value = it } } }
+    // Whoever has nothing to do sees how it is. Elsewhere the cameras stand beside this.
+    if (attention.value != null && now.isEmpty() && room.phone) session.snapshot.cameras.firstOrNull()?.let { CameraTile(it) }
     Questions(now)
     attention.value?.let { Earlier(it) { said -> attention.value = said } }
   }
@@ -122,7 +119,7 @@ private fun Head(matters: List<Matter>, onMonitoring: () -> Unit) = Column(verti
       "${wholeDay(at.date)}, ${clock(at.time)}", Modifier.weight(1f), MaterialTheme.colorScheme.onSurfaceVariant,
       style = MaterialTheme.typography.labelLarge.copy(fontWeight = MaterialTheme.typography.labelMedium.fontWeight),
     )
-    IconAction(Icons.Settings, t("Settings"), { pages.go(Route.Settings) })
+    if (LocalRoom.current.phone) IconAction(Icons.Settings, t("Settings"), { pages.go(Route.Settings) })
   }
   Text(
     when {
@@ -146,7 +143,6 @@ private fun Head(matters: List<Matter>, onMonitoring: () -> Unit) = Column(verti
     rest, Modifier.clip(MaterialTheme.shapes.extraSmall).clickable(onClickLabel = t("More"), onClick = onMonitoring),
     MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodyMedium,
   )
-  if (!LocalRoom.current.phone && session.snapshot.shownKinds.isNotEmpty()) SearchButton()
 }
 
 /** 2 cows need attention. Of several without a name nobody knows how many cows they are. */
@@ -158,73 +154,43 @@ private fun Snapshot.asking(matters: List<Matter>): String {
   else counted(matters.size, "{count} {what} needs attention", "{count} {what} need attention", what)
 }
 
-@Composable
-private fun SearchButton() {
-  val session = LocalSession.current
-  val pages = LocalPages.current
-  val kind = session.snapshot.shownKinds.singleOrNull()
-  Surface(
-    { pages.go(Route.Search) }, Modifier.fillMaxWidth().padding(top = Space.s), shape = MaterialTheme.shapes.medium, color = MaterialTheme.colorScheme.secondaryContainer,
-  ) {
-    Box(Modifier.heightIn(min = 54.dp).padding(horizontal = 18.dp), Alignment.CenterStart) {
-      Text(if (kind == null) t("Search a name or number") else t("Find {a}", "a" to kind.a), style = MaterialTheme.typography.labelLarge)
-    }
-  }
-}
-
 // ---- one of them ------------------------------------------------------------------------
 
+/** What asks for somebody: its picture, what it is and about whom, what is known of them, and what a
+ *  person makes of it. Of several the chosen one shows large, with the others below it. */
 @Composable
-private fun Task(matter: Matter, onSaid: (Attention) -> Unit) = Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
-  val phone = LocalRoom.current.phone
-  val since = listOfNotNull(
-    t("since {time}", "time" to if (matter.since.date == today()) clock(matter.since.time) else moment(matter.since)),
-    // Its picture says that too, when that is large.
-    if (phone) null else LocalSession.current.snapshot.where(matter),
-  ).joinToString(", ")
-  if (phone) {
-    Shown(matter, Modifier.fillMaxWidth().aspectRatio(if (matter.live) 4f / 3 else 16f / 10).clip(MaterialTheme.shapes.large))
-    Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(10.dp), Alignment.CenterVertically) {
-      Title(matter, Modifier.weight(1f))
-      Small(since)
-    }
-    MatterFacts(matter)
-  } else Row(horizontalArrangement = Arrangement.spacedBy(Space.l)) {
-    Column(Modifier.weight(1f), Arrangement.spacedBy(6.dp)) {
-      Title(matter)
-      Small(since)
-      MatterFacts(matter)
-    }
-    Shown(matter, Modifier.size(112.dp, 84.dp).clip(MaterialTheme.shapes.medium), small = true)
-  }
-  matter.best?.let { BestTime(it) }
-  MatterButtons(matter, onSaid)
-}
-
-/** Those that can be about anyone, to look through: the picture says the most, so one is large. */
-@Composable
-private fun Nameless(matters: List<Matter>, onSaid: (Attention) -> Unit) = Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
+private fun Asks(matters: List<Matter>, onSaid: (Attention) -> Unit) = Card {
   val session = LocalSession.current
   val work = rememberWork()
   var chosen by remember { mutableStateOf<String?>(null) }
   val matter = matters.find { it.recordings.last() == chosen } ?: matters.first()
-  Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(10.dp), Alignment.CenterVertically) {
-    Title(matter, Modifier.weight(1f))
-    times(matters.sumOf { it.recordings.size })?.let { Small(it) }
-  }
-  Shown(matter, Modifier.fillMaxWidth().aspectRatio(16f / 10).clip(MaterialTheme.shapes.large))
-  if (matters.size > 1) LazyRow(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-    items(matters, { it.recordings.last() }) { each ->
-      Thing(brief(each.latest.start), session.snapshot.cameraName(each.latest.camera).orEmpty(), each == matter, { chosen = each.recordings.last() }) {
-        Picture(each.latest.picture?.let { file -> session.api.media(each.latest, file) }, null, it)
+  Shown(matter, Modifier.fillMaxWidth().aspectRatio(16f / 9))
+  Inside {
+    Column(verticalArrangement = Arrangement.spacedBy(Space.xs)) {
+      Row(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
+        Title(matter, Modifier.weight(1f))
+        times(matters.sumOf { it.recordings.size })?.let { Quiet(it) }
+      }
+      Row(horizontalArrangement = Arrangement.spacedBy(Space.s), verticalAlignment = Alignment.CenterVertically) {
+        if (matter.live) Box(Modifier.size(9.dp).background(Fixed.live, CircleShape))
+        Quiet(session.snapshot.whenAndWhere(matter))
       }
     }
+    if (matters.size > 1) LazyRow(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+      items(matters, { it.recordings.last() }) { each ->
+        Thing(brief(each.latest.start), session.snapshot.cameraName(each.latest.camera).orEmpty(), each == matter, { chosen = each.recordings.last() }) {
+          Picture(each.latest.picture?.let { file -> session.api.media(each.latest, file) }, null, it)
+        }
+      }
+    }
+    MatterFacts(matter)
+    matter.best?.let { BestTime(it) }
+    MatterButtons(matter, onSaid)
+    if (matters.size > 1) QuietButton(
+      t("All seen"), { work.start { onSaid(session.api.say(Doing(matters.flatMap { it.recordings }, Doing.What.Seen))) } }, Modifier.fillMaxWidth(), busy = work.busy,
+    )
+    ProblemNote(work.problem)
   }
-  MatterButtons(matter, onSaid)
-  if (matters.size > 1) QuietButton(
-    t("All seen"), { work.start { onSaid(session.api.say(Doing(matters.flatMap { it.recordings }, Doing.What.Seen))) } }, busy = work.busy,
-  )
-  ProblemNote(work.problem)
 }
 
 @Composable
@@ -236,46 +202,28 @@ private fun Title(matter: Matter, modifier: Modifier = Modifier) = FlowRow(
   Text(matter.called, Modifier.semantics { heading() }, style = style)
 }
 
-@Composable
-private fun Small(text: String) = Text(text, color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodyMedium)
-
 /** 3 times, when it is more than once. */
 private fun times(count: Int): String? = counted(count, "{count} time", "{count} times").takeIf { count > 1 }
 
-/** On which camera, when that says the most of whom it is about. */
-private fun Snapshot.where(matter: Matter): String? = cameraName(matter.latest.camera).takeIf { matter.who.isEmpty() }
+/** Since when it is so, or when it was, and on which camera. */
+private fun Snapshot.whenAndWhere(matter: Matter): String {
+  val time = if (matter.since.date == today()) clock(matter.since.time) else moment(matter.since)
+  val since = if (matter.live || matter.recordings.size > 1) t("Since {time}", "time" to time) else capital(time)
+  return listOfNotNull(since, cameraName(matter.latest.camera)).joinToString(" · ")
+}
 
 /** It goes on while somebody reads this, so its camera shows that. */
 private val Matter.live get() = go && latest.camera != null
 
 /** Its camera as it is now, or the last that was recorded of it. */
 @Composable
-private fun Shown(matter: Matter, modifier: Modifier, small: Boolean = false) {
+private fun Shown(matter: Matter, modifier: Modifier) {
   val session = LocalSession.current
   val pages = LocalPages.current
   val camera = session.snapshot.camera(matter.latest.camera).takeIf { matter.live }
   val to = camera?.let { View.Camera(it.id) } ?: View.Moment(matter.latest.id)
   val tapped = modifier.clickable(onClickLabel = t("Look")) { pages.go(Route.Site(to)) }
-  if (camera != null) {
-    LivePicture(camera, tapped, marks = !small) { if (!small) OnPicture { Sign(t("Now, {camera}", "camera" to camera.name), live = true) } }
-    return
-  }
-  Picture(matter.latest.picture?.let { session.api.media(matter.latest, it) }, null, tapped) {
-    if (!small) OnPicture {
-      Sign(listOfNotNull(brief(matter.latest.start), session.snapshot.where(matter), times(matter.recordings.size)).joinToString())
-    }
-  }
-}
-
-/** The cameras as they are, for who has nothing to do. */
-@Composable
-private fun Quiet(camera: String) {
-  val session = LocalSession.current
-  val pages = LocalPages.current
-  val shown = session.snapshot.camera(camera) ?: return
-  LivePicture(
-    shown, Modifier.fillMaxWidth().aspectRatio(4f / 5).clip(MaterialTheme.shapes.large).clickable(onClickLabel = t("Look")) { pages.go(Route.Site(View.Camera(camera))) },
-  ) { OnPicture { Sign(shown.name, live = true) } }
+  if (camera != null) LivePicture(camera, tapped) else Picture(matter.latest.picture?.let { session.api.media(matter.latest, it) }, null, tapped)
 }
 
 /** Where a sign is on a picture. */
@@ -378,7 +326,7 @@ private fun Past(matter: Matter, onSaid: (Attention) -> Unit) {
     }
     Column(Modifier.weight(1f)) {
       Text(
-        listOfNotNull(outcome(matter), session.snapshot.where(matter)).joinToString(", "), maxLines = 2, overflow = TextOverflow.Ellipsis,
+        listOfNotNull(outcome(matter), session.snapshot.cameraName(matter.latest.camera).takeIf { matter.who.isEmpty() }).joinToString(", "), maxLines = 2, overflow = TextOverflow.Ellipsis,
         style = MaterialTheme.typography.bodyMedium,
       )
       // What was confirmed is not over: this is what is left of it to do.
@@ -386,10 +334,7 @@ private fun Past(matter: Matter, onSaid: (Attention) -> Unit) {
         Text(words(it), color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodySmall)
       }
     }
-    val at = matter.at?.here() ?: matter.last
-    Text(
-      if (at.date == today()) clock(at.time) else day(at.date), color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodyMedium.even,
-    )
+    Text(brief(matter.last), color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodyMedium.even)
     // Whoever tapped the wrong button sees that at once.
     val undone = matter.by?.you == true && matter.at?.let { Clock.System.now() - it < 1.hours } == true
     if (undone) IconAction(Icons.Undo, t("Undo"), { work.start { onSaid(session.api.say(Doing(matter.recordings, null))) } }, enabled = !work.busy)

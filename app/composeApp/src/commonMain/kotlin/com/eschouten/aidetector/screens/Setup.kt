@@ -204,8 +204,8 @@ private fun AlertsStep() {
     buttons = {
       Buttons {
         when {
-          !looks -> MainButton(t("Watch live"), { pages.reset(Route.Today) }, icon = Icons.Live)
-          status.on -> MainButton(t("Go to the cameras"), { pages.reset(Route.Today) }, icon = Icons.Live)
+          !looks -> MainButton(t("Watch live"), { pages.reset(Route.Site()) }, icon = Icons.Live)
+          status.on -> MainButton(t("Go to the cameras"), { pages.reset(Route.Site()) }, icon = Icons.Live)
           else -> MainButton(t("Start watching"), {
             work.start {
               session.take(session.api.start())

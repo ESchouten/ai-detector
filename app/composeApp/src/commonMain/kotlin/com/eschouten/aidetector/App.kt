@@ -24,14 +24,7 @@ import com.eschouten.aidetector.api.Server
 import com.eschouten.aidetector.app.Session
 import com.eschouten.aidetector.app.found
 import com.eschouten.aidetector.screens.ConnectPage
-import com.eschouten.aidetector.screens.DaysPage
-import com.eschouten.aidetector.screens.EditPage
-import com.eschouten.aidetector.screens.RecordingsPage
 import com.eschouten.aidetector.screens.RecoveryPage
-import com.eschouten.aidetector.screens.SearchPage
-import com.eschouten.aidetector.screens.SettingPage
-import com.eschouten.aidetector.screens.SettingsList
-import com.eschouten.aidetector.screens.SetupPage
 import com.eschouten.aidetector.screens.UnreachablePage
 import com.eschouten.aidetector.texts.speak
 import com.eschouten.aidetector.texts.spoken
@@ -120,17 +113,4 @@ private fun AppAt(server: Server, code: String, onServer: ((Server?) -> Unit)?) 
       }
     }
   }
-}
-
-/** A page that lies over the parts. */
-@Composable
-internal fun Show(route: Route) = when (route) {
-  is Route.Part -> {}
-  Route.Search -> SearchPage()
-  is Route.Recordings -> RecordingsPage(route.filter)
-  Route.Days -> DaysPage()
-  Route.Settings -> SettingsList()
-  is Route.Setting -> SettingPage(route.page)
-  is Route.Edit -> EditPage(route.what, route.id)
-  is Route.Setup -> SetupPage(route.step)
 }

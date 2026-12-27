@@ -2,24 +2,33 @@
 package com.eschouten.aidetector.screens
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.layout.layout
 import androidx.compose.ui.semantics.clearAndSetSemantics
@@ -38,12 +47,11 @@ import com.eschouten.aidetector.texts.here
 import com.eschouten.aidetector.texts.instant
 import com.eschouten.aidetector.texts.moment
 import com.eschouten.aidetector.texts.t
+import com.eschouten.aidetector.ui.Icons
 import com.eschouten.aidetector.ui.Loaded
 import com.eschouten.aidetector.ui.LocalSession
-import com.eschouten.aidetector.ui.MainButton
 import com.eschouten.aidetector.ui.NameTag
 import com.eschouten.aidetector.ui.ProblemNote
-import com.eschouten.aidetector.ui.SideButton
 import com.eschouten.aidetector.ui.Space
 import com.eschouten.aidetector.ui.even
 import com.eschouten.aidetector.ui.loaded
@@ -56,7 +64,10 @@ import kotlin.time.Duration.Companion.seconds
 import kotlin.time.Instant
 import kotlinx.coroutines.delay
 
-/** What asks for a person now, and what did. Some of it goes by itself after a day. */
+/** What asks for a person now, and what did, for every page that says something of it. */
+val LocalAttention = staticCompositionLocalOf<Loaded<Attention>> { error("No attention") }
+
+/** Reads that again when something changes. Some of it goes by itself after a day. */
 @Composable
 fun attention(): Loaded<Attention> {
   val session = LocalSession.current
@@ -75,14 +86,12 @@ fun Tagged(matter: Matter, size: TextUnit) {
 
 /** What the connected system knows that matters here, and of whom when that is a question. */
 @Composable
-fun MatterFacts(matter: Matter) {
-  val told = matter.who.filter { it.facts.isNotEmpty() }
-  if (told.isNotEmpty()) Column {
-    told.forEach { who ->
-      val facts = who.facts.joinToString(" · ")
-      Text(
-        if (matter.who.size == 1) facts else "${who.name}: $facts", color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodyMedium,
-      )
+fun MatterFacts(matter: Matter) = matter.who.filter { it.facts.isNotEmpty() }.forEach { who ->
+  FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp), itemVerticalAlignment = Alignment.CenterVertically) {
+    val style = MaterialTheme.typography.labelMedium
+    if (matter.who.size > 1) Text(who.name, style = style)
+    who.facts.forEach {
+      Text(it, Modifier.border(1.dp, MaterialTheme.colorScheme.outlineVariant, CircleShape).padding(horizontal = 11.dp, vertical = 5.dp), MaterialTheme.colorScheme.onSurfaceVariant, style = style)
     }
   }
 }
@@ -164,22 +173,42 @@ private fun Modifier.at(place: Float) = layout { measurable, constraints ->
 
 // ---- what a person does -----------------------------------------------------------------
 
+/** Asks whether the detector was right, with the same two answers wherever it does. The one that was
+ *  [said] stands out. */
+@Composable
+fun Verdict(said: Boolean?, busy: Boolean, onSay: (Boolean) -> Unit) = Row(Modifier.fillMaxWidth().height(IntrinsicSize.Min), Arrangement.spacedBy(10.dp)) {
+  listOf(true to t("Correct"), false to t("Not right")).forEach { (right, words) ->
+    val chosen = said == right
+    val icon = if (right) (if (chosen) Icons.RightFilled else Icons.Right) else if (chosen) Icons.WrongFilled else Icons.Wrong
+    Answer(words, icon, chosen, !busy, Modifier.weight(1f).fillMaxHeight()) { onSay(right) }
+  }
+}
+
+@Composable
+private fun Answer(words: String, icon: ImageVector, chosen: Boolean, enabled: Boolean, modifier: Modifier, onClick: () -> Unit) {
+  val colors = MaterialTheme.colorScheme
+  Surface(
+    chosen, onClick, modifier.heightIn(min = 54.dp), enabled, MaterialTheme.shapes.medium,
+    if (chosen) colors.primary else colors.secondaryContainer, if (chosen) colors.onPrimary else colors.onSecondaryContainer,
+  ) {
+    Row(Modifier.padding(horizontal = Space.s), Arrangement.spacedBy(Space.s, Alignment.CenterHorizontally), Alignment.CenterVertically) {
+      Icon(icon, null, Modifier.size(22.dp))
+      Text(words, style = MaterialTheme.typography.labelLarge)
+    }
+  }
+}
+
 /** The buttons under it, to say whether it is right. */
 @Composable
 fun MatterButtons(matter: Matter, onSaid: (Attention) -> Unit) {
   val api = LocalSession.current.api
   val work = rememberWork()
-  fun say(state: Doing.What) = work.start { onSaid(api.say(Doing(matter.recordings, state))) }
   Column(Modifier.fillMaxWidth(), Arrangement.spacedBy(10.dp)) {
     ProblemNote(work.problem)
     matter.again?.let {
       Text(t("It rings again at {time}.", "time" to clock(it.here().time)), style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.SemiBold))
     }
-    Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-      val half = Modifier.weight(1f)
-      MainButton(t("Correct"), { say(Doing.What.Right) }, half, busy = work.busy)
-      SideButton(t("Not right"), { say(Doing.What.Wrong) }, half, enabled = !work.busy)
-    }
+    Verdict(null, work.busy) { right -> work.start { onSaid(api.say(Doing(matter.recordings, if (right) Doing.What.Right else Doing.What.Wrong))) } }
   }
 }
 

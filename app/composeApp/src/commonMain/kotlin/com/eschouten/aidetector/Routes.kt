@@ -24,21 +24,19 @@ import kotlinx.serialization.json.JsonPrimitive
 
 /** A page, and what it is about. */
 sealed interface Route {
-  /** One of the three parts of the app, which stand beside each other where there is room. Any other
-   *  page lies over them. */
+  /** What the navigation leads to, or is opened from that. On a phone any other page lies over these. */
   sealed interface Part : Route
 
   /** What asks for a person. */
   data object Today : Part
 
-  /** What the cameras show and recorded; at first the first camera. */
+  /** All the cameras, or one thing there is to see of them. */
   data class Site(val view: View? = null) : Part
+  data class Recordings(val filter: Filter = Filter()) : Part
 
-  /** Somebody with a name. */
+  /** Everybody with a name. */
+  data object Search : Part
   data class One(val kind: String, val name: String) : Part
-
-  data object Search : Route
-  data class Recordings(val filter: Filter = Filter()) : Route
 
   /** When every camera was watched. */
   data object Days : Route
@@ -63,7 +61,7 @@ sealed interface View {
 }
 
 enum class SettingsPage {
-  Alerts, Agrigate, Devices, Recognising, Ai, Language, Computer, Storage, Backup, Heartbeat, About, Cameras, Detectors, Log, Text
+  Cameras, Detectors, Alerts, Ai, Agrigate, Devices, Language, Computer, Storage, Backup, Heartbeat, Recognising, Log, Text, About
 }
 
 /** Something that is changed on a page of its own, and the page that it is listed on. */
@@ -127,15 +125,24 @@ fun routeAt(address: String): Route? {
 
 /** The page with those that one comes by to it, for an address that somebody typed. */
 fun wayTo(route: Route): List<Route> = when (route) {
-  Route.Today, is Route.Setup -> listOf(route)
-  is Route.Setting -> wayTo(Route.Settings) + route
-  is Route.Edit -> wayTo(Route.Setting(route.what.page)) + route
-  else -> listOf(Route.Today, route)
-}
+  is Route.Site -> when (route.view) {
+    null -> emptyList()
+    is View.Moment -> listOf(Route.Recordings())
+    else -> listOf(Route.Site())
+  }
+  is Route.One -> listOf(Route.Search)
+  Route.Days -> listOf(Route.Recordings())
+  is Route.Setting -> listOf(Route.Settings)
+  is Route.Edit -> wayTo(Route.Setting(route.what.page))
+  else -> emptyList()
+} + route
 
 private inline fun <reified T : Enum<T>> named(name: String?) = enumValues<T>().find { it.name.equals(name, ignoreCase = true) }
 
-/** The pages that are open, each over the one before it. The first is what asks for a person. */
+/** Two pages of the same sort, of which one takes the place of the other. */
+private fun Route.isLike(other: Route) = this::class == other::class && (this as? Route.Site)?.view?.let { it::class } == (other as? Route.Site)?.view?.let { it::class }
+
+/** The pages that are open, each over the one it was opened from. The first is where one began. */
 @Stable
 class Pages(val open: SnapshotStateList<Route>) {
   val current get() = open.last()
@@ -158,25 +165,30 @@ class Pages(val open: SnapshotStateList<Route>) {
     }
   }
 
-  /** Opens a page over this one. Each of the parts is there once, so going from one to the other and
-   *  back does not pile them up. A search ends with what was found. */
+  /** Opens a page over this one. Each sort is there once, so going from one to the other and back does
+   *  not pile them up; the one where one began has nothing over it then. */
   fun go(route: Route) = leave {
     if (route == current) return@leave
-    if (route is Route.Part) open.removeAll { it::class == route::class || it == Route.Search }
+    if (route.isLike(open.first())) open.clear() else open.removeAll { it.isLike(route) || route is Route.Setting && it is Route.Edit }
     open += route
   }
 
-  /** Goes to one of the parts from which back leads to the first. */
-  fun start(route: Route.Part) = leave {
-    open.clear()
-    open += Route.Today
-    if (route != Route.Today) open += route
-  }
+  /** Begins somewhere else. */
+  fun start(route: Route) = leave { put(route) }
 
   /** Shows another page of the same sort instead of this one. */
   fun replace(route: Route) = leave { open[open.lastIndex] = route }
 
-  fun back() = leave { if (open.size > 1) open.removeAt(open.lastIndex) }
+  /** From where one began, back leads to what asks for a person. */
+  fun back() = leave { if (open.size > 1) open.removeAt(open.lastIndex) else put(Route.Today) }
+
+  /** Leaves a page that others can lie over. */
+  fun close(route: Route) = leave { open.remove(route) }
+
+  private fun put(route: Route) {
+    open.clear()
+    open += route
+  }
 
   /** Back, after what was on the page is saved. */
   fun done() {
@@ -187,8 +199,7 @@ class Pages(val open: SnapshotStateList<Route>) {
   /** Begins anew. */
   fun reset(route: Route) {
     unsaved = false
-    open.clear()
-    open += route
+    put(route)
   }
 }
 

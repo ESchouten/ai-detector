@@ -6,8 +6,8 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.imePadding
@@ -23,17 +23,13 @@ import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.focus.FocusRequester
-import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
@@ -52,11 +48,13 @@ import com.eschouten.aidetector.texts.capital
 import com.eschouten.aidetector.texts.t
 import com.eschouten.aidetector.ui.Empty
 import com.eschouten.aidetector.ui.Failed
+import com.eschouten.aidetector.ui.Glyph
 import com.eschouten.aidetector.ui.Icons
 import com.eschouten.aidetector.ui.Loaded
 import com.eschouten.aidetector.ui.LocalSession
 import com.eschouten.aidetector.ui.NameTag
 import com.eschouten.aidetector.ui.Note
+import com.eschouten.aidetector.ui.PageFrame
 import com.eschouten.aidetector.ui.PageWidth
 import com.eschouten.aidetector.ui.Picture
 import com.eschouten.aidetector.ui.Quiet
@@ -72,23 +70,16 @@ fun overview(kind: String): Loaded<Overview> {
   return loaded("individuals/$kind", session.revisions?.individuals) { session.api.overview(kind) }
 }
 
-/** Over the parts, for who wants to know where one of them is. */
-@Composable
-fun SearchPage() {
-  val pages = LocalPages.current
-  SearchPart(focused = true) { SideButton(t("Close"), pages::back, Modifier.height(76.dp)) }
-}
-
 /** Somebody who can be found, and [what] goes on with them now. */
 private class Found(val kind: Kind, val one: Individual, val what: String?, val now: Boolean)
 
 @Composable
-fun SearchPart(focused: Boolean = false, action: @Composable () -> Unit = {}) {
+fun SearchPart() {
   val session = LocalSession.current
   val pages = LocalPages.current
   var typed by rememberSaveable { mutableStateOf("") }
   val kinds = session.snapshot.shownKinds
-  val matters = attention().value?.run { now + earlier }.orEmpty().filter { it.goesOn }
+  val matters = LocalAttention.current.value?.run { now + earlier }.orEmpty().filter { it.goesOn }
   val overviews = kinds.map { it to overview(it.id) }
   val everyone = overviews.flatMap { (kind, overview) ->
     val here = overview.value?.cameras.orEmpty().flatMap { it.names }.toSet()
@@ -102,14 +93,13 @@ fun SearchPart(focused: Boolean = false, action: @Composable () -> Unit = {}) {
     compareByDescending<Found> { it.one.name.equals(part, ignoreCase = true) }.thenByDescending { it.what != null }.thenByDescending { it.now }
       .thenBy { it.one.name.toLongOrNull() ?: Long.MAX_VALUE }.thenBy { it.one.name.lowercase() },
   )
-  Box(Modifier.fillMaxSize().imePadding(), Alignment.TopCenter) {
-    Column(Modifier.widthIn(max = PageWidth.form + margin * 2).fillMaxWidth().padding(horizontal = margin).padding(top = 20.dp), Arrangement.spacedBy(14.dp)) {
-      if (everyone.isNotEmpty()) Row(horizontalArrangement = Arrangement.spacedBy(14.dp), verticalAlignment = Alignment.CenterVertically) {
+  PageFrame(kinds.singleOrNull()?.title ?: t("Names"), width = PageWidth.form + margin * 2) {
+    Column(Modifier.widthIn(max = PageWidth.form + margin * 2).imePadding().padding(horizontal = margin), Arrangement.spacedBy(Space.m)) {
+      if (everyone.isNotEmpty()) {
         val numbers = everyone.all { it.one.name.all(Char::isDigit) }
-        Large(typed, { typed = it }, numbers, focused, Modifier.weight(1f)) { shown.firstOrNull()?.takeIf { part.isNotEmpty() }?.let { pages.go(Route.One(it.kind.id, it.one.name)) } }
-        action()
-      } else Row(Modifier.fillMaxWidth(), Arrangement.End) { action() }
-      LazyColumn(Modifier.weight(1f)) {
+        Large(typed, { typed = it }, numbers) { shown.firstOrNull()?.takeIf { part.isNotEmpty() }?.let { pages.go(Route.One(it.kind.id, it.one.name)) } }
+      }
+      LazyColumn(Modifier.weight(1f), contentPadding = PaddingValues(bottom = Space.xl)) {
         overviews.forEach { (kind, overview) ->
           overview.problem?.let { item("problem/${kind.id}") { Failed(it, overview::reload) } }
           if (part.isEmpty()) overview.value?.let { value -> item("before/${kind.id}") { Before(kind, value) } }
@@ -123,22 +113,23 @@ fun SearchPart(focused: Boolean = false, action: @Composable () -> Unit = {}) {
 
 /** Large enough to type a number in with gloves on. */
 @Composable
-private fun Large(value: String, onChange: (String) -> Unit, numbers: Boolean, focused: Boolean, modifier: Modifier, onDone: () -> Unit) {
-  val focus = remember { FocusRequester() }
-  LaunchedEffect(Unit) { if (focused) focus.requestFocus() }
+private fun Large(value: String, onChange: (String) -> Unit, numbers: Boolean, onDone: () -> Unit) {
   val colors = MaterialTheme.colorScheme
-  val style = MaterialTheme.typography.displaySmall
+  val style = MaterialTheme.typography.titleLarge
   val hint = if (numbers) t("Number") else t("Name")
   BasicTextField(
     value, { onChange(it.take(40)) },
-    modifier.focusRequester(focus).height(76.dp).clip(MaterialTheme.shapes.large).background(colors.secondaryContainer).semantics { contentDescription = hint },
+    Modifier.fillMaxWidth().height(64.dp).clip(MaterialTheme.shapes.medium).background(colors.secondaryContainer).semantics { contentDescription = hint },
     textStyle = style.copy(colors.onSecondaryContainer), singleLine = true, cursorBrush = SolidColor(colors.onSecondaryContainer),
     keyboardOptions = KeyboardOptions(keyboardType = if (numbers) KeyboardType.Number else KeyboardType.Text, imeAction = ImeAction.Search),
     keyboardActions = KeyboardActions { onDone() },
   ) { typing ->
-    Box(Modifier.padding(horizontal = 22.dp), Alignment.CenterStart) {
-      if (value.isEmpty()) Text(hint, color = colors.onSurfaceVariant.copy(alpha = 0.6f), maxLines = 1, style = style)
-      typing()
+    Row(Modifier.padding(horizontal = 18.dp), Arrangement.spacedBy(Space.m), Alignment.CenterVertically) {
+      Glyph(Icons.Search)
+      Box {
+        if (value.isEmpty()) Text(hint, color = colors.onSurfaceVariant.copy(alpha = 0.6f), maxLines = 1, style = style)
+        typing()
+      }
     }
   }
 }

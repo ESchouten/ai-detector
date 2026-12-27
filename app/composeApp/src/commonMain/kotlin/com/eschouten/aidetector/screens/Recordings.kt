@@ -7,6 +7,7 @@ import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
@@ -49,7 +50,6 @@ import com.eschouten.aidetector.Route
 import com.eschouten.aidetector.View
 import com.eschouten.aidetector.api.Filter
 import com.eschouten.aidetector.api.Recording
-import com.eschouten.aidetector.api.Snapshot
 import com.eschouten.aidetector.api.Stage
 import com.eschouten.aidetector.app.Listed
 import com.eschouten.aidetector.texts.capital
@@ -70,6 +70,7 @@ import com.eschouten.aidetector.ui.LocalPlatform
 import com.eschouten.aidetector.ui.LocalScope
 import com.eschouten.aidetector.ui.LocalSession
 import com.eschouten.aidetector.ui.MainButton
+import com.eschouten.aidetector.ui.NameTag
 import com.eschouten.aidetector.ui.Note
 import com.eschouten.aidetector.ui.Over
 import com.eschouten.aidetector.ui.PageFrame
@@ -112,7 +113,10 @@ fun RecordingsPage(filter: Filter) {
   PageFrame(
     t("Recordings"),
     detail = listed.items?.let { counted(listed.total, "{count} recording", "{count} recordings") },
-    actions = { IconAction(Icons.Save, t("Save recordings"), { saving = true }, enabled = listed.total > 0) },
+    actions = {
+      IconAction(Icons.Time, t("The last days"), { pages.go(Route.Days) })
+      IconAction(Icons.Save, t("Save recordings"), { saving = true }, enabled = listed.total > 0)
+    },
   ) {
     Column(Modifier.fillMaxSize()) {
       Filters(filter, names) { pages.replace(Route.Recordings(it)) }
@@ -189,15 +193,6 @@ private fun Still(recording: Recording, modifier: Modifier = Modifier) {
 val Recording.picture: String? get() = "best.jpg".takeIf { it in media } ?: media.firstOrNull { it.endsWith(".jpg") }
 val Recording.clip: String? get() = media.firstOrNull { it.endsWith(".mp4") }
 
-private fun Snapshot.who(recording: Recording): String? =
-  recording.individuals.orEmpty().mapNotNull { called(recording.kind, it) }.joinToString().ifEmpty { null }
-
-@Composable
-private fun Small(text: String) = Text(
-  text, maxLines = 1, overflow = TextOverflow.Ellipsis,
-  color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodySmall.even,
-)
-
 /** Large enough to see what happens, and to say so at once. */
 @Composable
 private fun RecordingCard(recording: Recording, names: Map<String, String>, onClick: () -> Unit, onReviewed: (Recording) -> Unit) {
@@ -205,10 +200,16 @@ private fun RecordingCard(recording: Recording, names: Map<String, String>, onCl
   Column(Modifier.clip(MaterialTheme.shapes.large).clickable(onClick = onClick)) {
     Still(recording, Modifier.fillMaxWidth().aspectRatio(16f / 9).clip(MaterialTheme.shapes.large))
     Row(Modifier.padding(start = Space.xs), verticalAlignment = Alignment.CenterVertically) {
-      Column(Modifier.weight(1f).padding(vertical = Space.s), Arrangement.spacedBy(1.dp)) {
-        val who = snapshot.who(recording)
-        Text(listOfNotNull(snapshot.called(recording, names), who).joinToString(" · "), maxLines = 1, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.labelLarge)
-        Small(listOfNotNull(clock(recording.start.time), snapshot.cameraName(recording.camera)).joinToString(" · "))
+      Column(Modifier.weight(1f).padding(vertical = Space.s), Arrangement.spacedBy(Space.xs)) {
+        FlowRow(horizontalArrangement = Arrangement.spacedBy(Space.s), verticalArrangement = Arrangement.spacedBy(Space.xs), itemVerticalAlignment = Alignment.CenterVertically) {
+          val who = recording.individuals.orEmpty().filter { it.names.isNotEmpty() }
+          who.forEach { NameTag(it.names.joinToString(" / "), MaterialTheme.typography.titleMedium.fontSize, sure = it.name != null) }
+          Text(snapshot.called(recording, names), style = MaterialTheme.typography.labelLarge)
+        }
+        Text(
+          listOfNotNull(clock(recording.start.time), snapshot.cameraName(recording.camera)).joinToString(" · "),
+          color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.bodySmall.even,
+        )
       }
       ReviewButtons(recording, onReviewed)
     }

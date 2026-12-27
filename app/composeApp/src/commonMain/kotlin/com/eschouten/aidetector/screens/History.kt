@@ -116,7 +116,7 @@ private fun Line(title: String, history: History, camera: String, hours: Int) {
   )
   val seen = watched(its)
   val told = if (seen == Duration.ZERO) t("Not watched") else t("Watched {time}", "time" to duration(seen))
-  Row(Modifier.padding(bottom = Space.s), verticalAlignment = Alignment.CenterVertically) {
+  Row(Modifier.padding(bottom = Space.s), Arrangement.spacedBy(Space.m), Alignment.CenterVertically) {
     Text(title, Modifier.weight(1f), style = MaterialTheme.typography.labelLarge)
     Text(told, color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodySmall)
   }

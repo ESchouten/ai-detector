@@ -259,6 +259,7 @@ private fun matterAt(camera: Camera): Matter? = LocalAttention.current.value?.no
 @Composable
 private fun about(camera: Camera): String {
   val session = LocalSession.current
+  session.live.Look(camera.id, frames = camera.detectors.isNotEmpty(), pictures = false)
   val matter = matterAt(camera)
   if (matter != null) return listOf(matter.who.joinToString { it.name }, matter.called).filter { it.isNotEmpty() }.joinToString(": ")
   val (tone, words) = health(camera, session.status)

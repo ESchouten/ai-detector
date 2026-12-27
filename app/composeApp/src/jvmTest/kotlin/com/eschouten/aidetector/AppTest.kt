@@ -448,6 +448,7 @@ class AppTest {
       see("Follows 412, live")
       press("Back")
       press("The barn")
+      see("1 cow in view")
       press("Barn")
       pressOn("412", 0.2f, 1f / 3)
       see("Follows 412, live")

@@ -3,12 +3,14 @@ package com.eschouten.aidetector.ui
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.text.KeyboardOptions
@@ -167,7 +169,8 @@ fun <T> OneOf(options: List<Pair<T, String>>, chosen: T, onChoose: (T) -> Unit, 
         SegmentedButtonDefaults.itemShape(index, options.size),
         contentPadding = PaddingValues(Space.xs),
         icon = {},
-        label = { Text(text, maxLines = 1, overflow = TextOverflow.Ellipsis) },
+        // As wide as all its words, where the row by itself has room for the longest word only.
+        label = { Text(text, Modifier.width(IntrinsicSize.Max), maxLines = 1, overflow = TextOverflow.Ellipsis) },
       )
     }
   }

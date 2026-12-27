@@ -88,11 +88,9 @@ def freeze(target: Target, ref: str, channel: str) -> Path:
         "--collect-data=onvif",
         # The presets that come with it (aidetector.server.settings.presets).
         *("--add-data", f"{ROOT / 'config'}{os.pathsep}config"),
-        # Our exports use FP32/FP16. Exclude the unused reference evaluator and
-        # INT8 tools that import it during PyInstaller's Windows DLL scan.
+        # Our exports use FP32/FP16, without the INT8 tools.
         "--collect-data=onnx",
         "--copy-metadata=onnx",
-        "--exclude-module=onnx.reference",
         "--exclude-module=onnxruntime.quantization",
         # torchvision 0.29 loads its operators from _C_stable by file path, and the
         # upstream hook still names the former _C.

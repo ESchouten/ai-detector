@@ -1,12 +1,26 @@
 // The AI services that look at a recording before anybody hears of it.
 package com.eschouten.aidetector.screens
 
+import androidx.compose.foundation.border
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.unit.dp
 import com.eschouten.aidetector.Editable
 import com.eschouten.aidetector.LocalPages
 import com.eschouten.aidetector.Route
@@ -19,6 +33,7 @@ import com.eschouten.aidetector.ui.AskedButton
 import com.eschouten.aidetector.ui.Buttons
 import com.eschouten.aidetector.ui.Empty
 import com.eschouten.aidetector.ui.Field
+import com.eschouten.aidetector.ui.Glyph
 import com.eschouten.aidetector.ui.Group
 import com.eschouten.aidetector.ui.Icons
 import com.eschouten.aidetector.ui.Line
@@ -30,6 +45,7 @@ import com.eschouten.aidetector.ui.Page
 import com.eschouten.aidetector.ui.ProblemNote
 import com.eschouten.aidetector.ui.Quiet
 import com.eschouten.aidetector.ui.SideButton
+import com.eschouten.aidetector.ui.Space
 import com.eschouten.aidetector.ui.Step
 import com.eschouten.aidetector.ui.rememberWork
 
@@ -103,11 +119,15 @@ fun AiForm(connection: Connection?, onSaved: (String) -> Unit) {
 
   if (connection == null) OneOf(listOf(true to "Google Gemini", false to t("Another service")), google, { google = it })
   if (google) {
-    Step(1, t("Make a key at Google")) {
-      Quiet(t("It is free up to a limit. Google gets the pictures of what is found."))
+    Step(1, t("Open Google AI Studio and sign in with a Google account")) {
+      Quiet(t("The first time, accept the terms."))
       SideButton(t("Open Google AI Studio"), { platform.open("https://aistudio.google.com/apikey") }, icon = Icons.Link)
     }
-    Step(2, t("Fill in the key")) {
+    Step(2, t("Choose the copy icon to the right of your key")) {
+      KeyAtGoogle()
+      Quiet(t("No key in the list yet? First choose {create}, then {confirm}.", "create" to "Create API key", "confirm" to "Create key"))
+    }
+    Step(3, t("Paste the key")) {
       Field(t("Key"), key, { key = it }, secret = true, onDone = { if (ready) save() })
     }
   } else {
@@ -137,4 +157,18 @@ fun AiForm(connection: Connection?, onSaved: (String) -> Unit) {
       onSaved(connection.id)
     }
   }
+}
+
+/** A key as Google shows it, which is in English in every language, with a ring around what to choose. */
+@Composable
+private fun KeyAtGoogle() = Row(
+  Modifier.clearAndSetSemantics {}.widthIn(max = 320.dp).fillMaxWidth()
+    .border(1.dp, MaterialTheme.colorScheme.outlineVariant, MaterialTheme.shapes.medium).padding(horizontal = Space.l, vertical = Space.m),
+  verticalAlignment = Alignment.CenterVertically,
+) {
+  Column(Modifier.weight(1f)) {
+    Text("…a1B2", style = MaterialTheme.typography.labelLarge)
+    Text("Default Gemini API Key", color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodySmall)
+  }
+  Box(Modifier.border(2.dp, MaterialTheme.colorScheme.primary, CircleShape).padding(Space.s)) { Glyph(Icons.Copy) }
 }

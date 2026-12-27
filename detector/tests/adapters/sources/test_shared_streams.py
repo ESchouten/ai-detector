@@ -176,8 +176,10 @@ def test_a_viewer_gets_the_frames_it_wants_besides_a_detectors_samples(
 
 
 def test_one_camera_feeds_fast_and_slow_detectors_without_consuming_each_others_frames(
-    cameras,
+    cameras, monkeypatch
 ):
+    # A pause of the computer between two batches would leave out a frame.
+    monkeypatch.setattr("aidetector.adapters.sources.streams.monotonic", lambda: 0.0)
     streams = StreamPool()
     fast = streams.subscribe({"0": "0"}, width=1280, retention=2, interval=0)
     slow = streams.subscribe({"0": "0"}, width=1280, retention=3, interval=0)

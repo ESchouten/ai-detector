@@ -1277,10 +1277,6 @@ msgid "Connection name"
 msgstr "Nome della connessione"
 
 #: src/lib/components/ai-connection-editor.svelte
-msgid "Open Google AI Studio and copy or create an API key. <0>Open Google AI Studio<0/></0>"
-msgstr "Apri Google AI Studio e copia o crea una chiave API. <0>Apri Google AI Studio<0/></0>"
-
-#: src/lib/components/ai-connection-editor.svelte
 msgid "Paste the key below."
 msgstr "Incolla la chiave qui sotto."
 
@@ -1288,14 +1284,6 @@ msgstr "Incolla la chiave qui sotto."
 #: src/lib/components/ai-connection-editor.svelte
 msgid "API key"
 msgstr "Chiave API"
-
-#: src/lib/components/ai-connection-editor.svelte
-msgid "Kept on this computer. Clips of detected events are sent to Google to be checked."
-msgstr "Conservata su questo computer. Le clip degli eventi rilevati vengono inviate a Google per la verifica."
-
-#: src/lib/components/ai-connection-editor.svelte
-msgid "Google offers a limited free tier. Quotas and billing depend on your project. <0>Google’s pricing and data-use terms</0>."
-msgstr "Google offre un piano gratuito limitato. Quote e fatturazione dipendono dal tuo progetto. <0>Prezzi e condizioni d’uso dei dati di Google</0>."
 
 #: src/lib/components/ai-connection-editor.svelte
 msgid "This connection uses custom settings. You can edit these in Advanced."
@@ -3961,10 +3949,6 @@ msgstr "Le impostazioni Telegram in una preimpostazione escludono il destinatari
 msgid "The settings file is missing. Restore the last valid settings to continue."
 msgstr "Manca il file delle impostazioni. Ripristina le ultime impostazioni valide per continuare."
 
-#: src/lib/components/ai-connection-editor.svelte
-msgid "The key is checked with a test image before it is saved. Detectors waiting for an AI check start using this connection. You can turn it off for each detector."
-msgstr "La chiave viene verificata con un’immagine di prova prima del salvataggio. I rilevatori in attesa di una verifica IA iniziano a usare questa connessione. Puoi disattivarla per ogni rilevatore."
-
 #: src/lib/components/camera-add.svelte
 msgid "Give each camera a name you’ll recognize."
 msgstr "Dai a ogni telecamera un nome che riconosci."
@@ -4450,3 +4434,15 @@ msgstr "Sperimentale"
 #: src/lib/components/experimental-settings.svelte
 msgid "Still being tried out: it can make mistakes, and how it works can change."
 msgstr "Ancora in prova: può commettere errori e il funzionamento può cambiare."
+
+#: src/lib/components/ai-connection-editor.svelte
+msgid "Open Google AI Studio and sign in with a Google account. The first time, accept the terms. <0>Open Google AI Studio<0/></0>"
+msgstr "Apri Google AI Studio e accedi con un account Google. La prima volta, accetta i termini. <0>Apri Google AI Studio<0/></0>"
+
+#: src/lib/components/ai-connection-editor.svelte
+msgid "No key in the list yet? First choose <0>Create API key</0>, then <1>Create key</1>."
+msgstr "Non c’è ancora nessuna chiave nell’elenco? Scegli prima <0>Create API key</0>, poi <1>Create key</1>."
+
+#: src/lib/components/ai-connection-editor.svelte
+msgid "Choose the copy icon to the right of your key."
+msgstr "Scegli l’icona di copia a destra della tua chiave."

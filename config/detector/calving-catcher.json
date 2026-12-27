@@ -59,8 +59,22 @@
     },
     "vlm": [
         {
-            "prompt": "Does the footage show visible signs of a cow giving birth: a water bag, calf legs, head or body emerging, or a newly born calf beside the cow? Set detected to true only when such a sign is visible.",
-            "strategy": "VIDEO"
+            "classes": ["waterbag"],
+            "prompt": "Does the footage show the water bag of a cow giving birth: a shiny, fluid-filled sac, whitish, yellowish, reddish or bluish, that bulges or hangs out of her below the tail? Do not mistake her tail, udder or swollen vulva, manure, urine, slime or a wet floor for one. Set detected to true when a water bag is visible, and also when part of a calf is coming out of her instead.",
+            "strategy": "VIDEO",
+            "crop_padding": 3
+        },
+        {
+            "classes": ["legs", "head", "body"],
+            "prompt": "Does the footage show part of a calf coming out of a cow: its legs or hooves, its head or its body, perhaps still inside a membrane? Do not mistake the cow's own legs, tail or udder, manure, or another cow behind her for it. Set detected to true when any part of a calf is coming out of her, and also when a water bag is, or when the calf was just born.",
+            "strategy": "VIDEO",
+            "crop_padding": 3
+        },
+        {
+            "classes": ["calf"],
+            "prompt": "Does the footage show a newly born calf, on the ground near a cow or still partly inside her? A calf is much smaller than a cow. Do not mistake a grown cow for a calf when she lies down, is farther away or is only partly visible. Set detected to true only when a newly born calf is visible.",
+            "strategy": "VIDEO",
+            "crop_padding": 1
         },
         {
             "classes": ["tail_up"],

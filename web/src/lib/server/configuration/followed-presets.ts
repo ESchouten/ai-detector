@@ -224,6 +224,32 @@ export function withPresetTelegram(
 	return { ...detector, exporters: { ...exporters, telegram } };
 }
 
+/** What Calving Catcher asked about every sign of a birth, before each had a question of its own. */
+const FORMER_QUESTION =
+	'Does the footage show visible signs of a cow giving birth: a water bag, calf legs, head or body emerging, or a newly born calf beside the cow? Set detected to true only when such a sign is visible.';
+
+/**
+ * The questions of a detector as they were saved, with those of its preset for classes that are
+ * new to it and in place of the former question.
+ */
+function questions(detector: DetectorConfig, preset: DetectorConfig) {
+	const { vlm } = detector;
+	const known = detectorClasses(detector);
+	const about = (concerns: (name: string) => boolean) =>
+		preset.vlm.filter(({ classes }) => classes?.some(concerns));
+	const own = vlm.flatMap(({ classes }) => classes ?? []);
+	const former = about((name) => known.includes(name) && !own.includes(name));
+	const added = about((name) => !known.includes(name));
+	return [
+		...vlm.flatMap((asked) =>
+			asked.prompt === FORMER_QUESTION && former.length
+				? former.map((question) => ({ ...question, ...asked, prompt: question.prompt }))
+				: [asked]
+		),
+		...added.map((question) => ({ ...question, connection: vlm[0]?.connection }))
+	];
+}
+
 /**
  * The detector with the current detection and Telegram settings of the preset it follows, unless
  * a person switched that off for it. Its name, cameras, recipients, other delivery, AI check and
@@ -233,21 +259,13 @@ export function withPresetTelegram(
 function updated(detector: DetectorConfig, presets: DetectorPreset[]): DetectorConfig {
 	const preset = followedPreset(detector, presets);
 	if (!detector.preset || !preset || detector.preset.auto_update === false) return detector;
-	const { name, cameras, vlm, exporters } = detector;
-	const known = detectorClasses(detector);
-	const added = detectorClasses(preset.detector).filter((name) => !known.includes(name));
-	const questions = preset.detector.vlm.filter(({ classes }) =>
-		classes?.some((name) => added.includes(name))
-	);
+	const { name, cameras, exporters } = detector;
 	const next = withPresetTelegram(
 		{
 			...lookingAs(detector, preset.detector),
 			name,
 			cameras,
-			vlm: [
-				...vlm,
-				...questions.map((question) => ({ ...question, connection: vlm[0]?.connection }))
-			],
+			vlm: questions(detector, preset.detector),
 			exporters,
 			preset: { ...detector.preset, version: presetVersion(preset.detector) }
 		},

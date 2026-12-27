@@ -141,6 +141,40 @@ def test_a_class_can_have_a_question_of_its_own(event, monkeypatch):
     assert only.validate(event).status is ValidationStatus.UNVALIDATED
 
 
+def test_one_confirmed_sign_is_enough(event, monkeypatch):
+    [best] = event.observations
+    signs = {"waterbag": 0.7, "legs": 0.8, "head": 0.7}
+    birth = replace(event, observations=(replace(best, confidence=signs),))
+    questions = (
+        asking("openai/bag", classes=["waterbag"]),
+        asking("openai/bag-backup", classes=["waterbag"], attempts=1),
+        asking("openai/calf", classes=["calf"]),
+        asking("openai/coming", classes=["legs", "head"]),
+        asking("openai/general"),
+    )
+    validator = VlmValidator(questions, EventMedia())
+
+    asked = replying(monkeypatch, NO, YES)
+    assert validator.validate(birth).status is ValidationStatus.APPROVED
+    assert models(asked) == ["bag", "coming"]
+    asked = replying(monkeypatch, NO)
+    assert validator.validate(birth).status is ValidationStatus.REJECTED
+    assert models(asked) == ["bag", "coming"]
+    # Without an answer about each sign, nobody can say that it is a false alarm.
+    asked = replying(monkeypatch, NO, (401, {}))
+    with pytest.raises(VlmUnavailable, match=Failure.KEY):
+        validator.validate(birth)
+
+    # A class without a question of its own is asked about as before.
+    other = replace(best, confidence={"waterbag": 0.7, "cow": 0.9})
+    asked = replying(monkeypatch, NO, YES)
+    assert (
+        validator.validate(replace(event, observations=(other,))).status
+        is ValidationStatus.APPROVED
+    )
+    assert models(asked) == ["bag", "general"]
+
+
 def test_a_question_can_go_with_a_video(event, monkeypatch):
     asked = replying(monkeypatch, YES)
     answer = VlmValidator((asking(strategy="VIDEO"),), EventMedia()).validate(event)

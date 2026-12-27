@@ -64,12 +64,15 @@ def test_the_bundled_detector_presets_are_read_as_they_are_and_get_their_kind(pr
     found = presets.detectors.all()
     assert with_modes(found) == {
         "calving-catcher": ["low-power"],
-        "cow-catcher": [],
+        "cow-catcher": ["high-power"],
         "general": [],
     }
     for id, preset in found.items():
         # Version 1.0 reads these files too and refuses one that says its kind.
-        assert "kind" not in raw("detector", id)
+        file = raw("detector", id)
+        assert "kind" not in file
+        # It skips the file of a mode for a `yolo` without a model.
+        assert ("model" in file["yolo"]) == ("." not in id)
         assert preset.kind == (None if id == "general" else "cow")
     # Its file says too what an alert tells of a cow.
     assert found["cow-catcher"].facts == ("fertility", "inseminated", "production")

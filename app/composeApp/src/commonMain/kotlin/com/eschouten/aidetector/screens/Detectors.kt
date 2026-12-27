@@ -79,11 +79,17 @@ private fun modeName(mode: String?): String = when (mode) {
   else -> capital(mode)
 }
 
+private fun whatFor(mode: String): String? = when (mode) {
+  "low-power" -> t("Lighter is for a computer that cannot keep up. It misses a little more.")
+  "high-power" -> t("Heavier is for a fast computer. It misses a little less.")
+  else -> null
+}
+
 /** How much a computer has to do for a preset, when that can be chosen. */
 @Composable
 fun ModeChoice(modes: List<String>, preset: PresetChoice, onChange: (PresetChoice) -> Unit) {
-  if (modes.isNotEmpty()) Section(t("Load on the computer"), t("Lighter is for a computer that cannot keep up. It misses a little more.")) {
-    val all = knownModes.filter { it == null || it in modes } + (modes - knownModes.toSet())
+  val all = knownModes.filter { it == null || it in modes } + (modes - knownModes.toSet())
+  if (modes.isNotEmpty()) Section(t("Load on the computer"), all.filterNotNull().mapNotNull(::whatFor).joinToString(" ").ifEmpty { null }) {
     OneOf(all.map { it to modeName(it) }, preset.mode, { onChange(preset.copy(mode = it)) })
   }
   Group {

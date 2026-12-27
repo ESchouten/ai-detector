@@ -1,7 +1,11 @@
 {
+    "detection": {
+        "interval": 0.2
+    },
     "yolo": {
         "model": "https://github.com/CowCatcherAI/CowCatcherAI/releases/download/model-V16/cowcatcherV17.2.pt",
         "confidence": 0.88,
+        "frames_min": 3,
         "timeout": 6,
         "time_max": 50
     },

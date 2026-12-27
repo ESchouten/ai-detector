@@ -87,6 +87,8 @@ def watch(places, minutes, start=0):
 def unmarked(kept=None):
     provider = Robot()
     saved = (kept or {}).get("Robot 1")
+    if saved is not None and saved.exit is not None:
+        return [ProviderPlace("Robot 1", provider, DEPARTURE, saved.exit)]
     finder = ExitFinder("Robot 1", provider, FINDING, DEPARTURE.early_max, saved)
     return [ProviderPlace("Robot 1", provider, DEPARTURE, None, finder)]
 
@@ -106,6 +108,8 @@ def test_a_place_nobody_marked_finds_where_its_cows_come_out_and_names_them():
     # The middle of the cells around the gate.
     assert place.exit == (14.5 / 32, 9.5 / 24)
     assert place.finding.exit == place.exit
+    # What each let-out counted is kept no longer.
+    assert place.finding.let_outs == []
 
 
 def test_tally_starts_once_an_auto_found_exit_is_discovered():
@@ -262,26 +266,10 @@ def test_what_was_counted_goes_on_in_the_next_run_and_a_found_exit_is_kept():
     assert watch(third, [minute(16)], start=16) == {16: (60 * 16 + 33, "16")}
 
 
-def test_an_exit_moves_once_it_is_found_elsewhere_and_not_before():
-    def found(before, minutes):
-        kept = Finding(columns=32, rows=24, exit=before)
-        places = unmarked(kept={"Robot 1": kept})
-        watch(places, minutes)
-        return places[0].exit
-
-    beside, close = (0.55, 0.45), (0.47, 0.42)
-    seen = [minute(visit) for visit in range(13)]
-    assert found(beside, seen[:12]) == beside
-    assert found(beside, seen) == (14.5 / 32, 9.5 / 24)
-    # Not for a cell more or less, nor while nobody is seen coming out.
-    assert found(close, seen) == close
-    assert found(beside, [minute(visit, out=None) for visit in range(40)]) == beside
-
-
 def test_what_was_counted_on_another_grid_is_counted_anew():
-    kept = Finding(columns=4, rows=3, exit=GATE, let_outs=[LetOut(hits=[5])] * 40)
+    kept = Finding(columns=4, rows=3, let_outs=[LetOut(hits=[5])] * 40)
     [place] = unmarked(kept={"Robot 1": kept})
-    assert place.finding.let_outs == [] and place.exit == GATE
+    assert place.finding.let_outs == []
 
 
 def test_no_exit_is_found_between_two_spots_where_cows_are_first_seen():

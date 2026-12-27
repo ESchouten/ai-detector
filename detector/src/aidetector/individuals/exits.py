@@ -37,10 +37,9 @@ class LettingOut(Protocol):
 
 
 class ExitFinder:
-    """Counts for one place on one camera, also once its exit is found: what
-    the camera showed by then, as in the dark, may have been a little beside
-    it. What was seen is counted `late` seconds after the place could first
-    speak of it: the place may say a little later that it let one out."""
+    """Counts for one place on one camera until its exit is found. What was
+    seen is counted `late` seconds after the place could first speak of it:
+    the place may say a little later that it let one out."""
 
     def __init__(
         self,
@@ -53,9 +52,8 @@ class ExitFinder:
         self.place = place
         self.provider = provider
         self.rules = rules
-        kept = kept or Finding()
-        if (kept.columns, kept.rows) != (rules.columns, rules.rows):
-            kept = Finding(columns=rules.columns, rows=rules.rows, exit=kept.exit)
+        if kept is None or (kept.columns, kept.rows) != (rules.columns, rules.rows):
+            kept = Finding(columns=rules.columns, rows=rules.rows)
         # What is kept of it: a new record each time the place let one out.
         self.finding = kept
         self._settled = timedelta(seconds=max(rules.before, rules.lived_min) + late)
@@ -113,7 +111,7 @@ class ExitFinder:
         ]
 
     def watch(self, now: datetime) -> Point | None:
-        """Count the picture taken at `now`; the exit, as last found."""
+        """Count the picture taken at `now`; the exit, once it is found."""
         if self._last is None:
             # A time that had begun before the camera was watched is not one.
             self._counted = now + timedelta(seconds=self.rules.before)
@@ -125,7 +123,7 @@ class ExitFinder:
         horizon = now - self._settled
         self._count(horizon)
         for out, *_ in self.provider.left(self.place, self._counted):
-            if self._until(out) > horizon:
+            if self._until(out) > horizon or self.finding.exit is not None:
                 break
             self._counted = out
             self._counting.hits = sorted(self._seen.pop(out, ()))
@@ -138,28 +136,25 @@ class ExitFinder:
         it is found about where it was the time before, often enough in a
         row: where tracks happen to be first seen in the times a place lets
         one out that the camera does not see, a point shows once and is gone
-        or elsewhere the next time. One found before stays until it is found
-        elsewhere."""
+        or elsewhere the next time."""
         rules, before = self.rules, self.finding
         let_outs = [*before.let_outs, let_out][-rules.recent_max :]
         seen = _exit(let_outs, rules)
-
-        def there(point: Point | None) -> bool:
-            return (
-                seen is not None
-                and point is not None
-                and hypot(seen[0] - point[0], seen[1] - point[1]) <= rules.moved_max
-            )
-
-        times = 0 if seen is None else before.times + 1 if there(before.seen) else 1
-        moved = times >= rules.found_min and not there(before.exit)
+        steady = (
+            seen is not None
+            and before.seen is not None
+            and hypot(seen[0] - before.seen[0], seen[1] - before.seen[1])
+            <= rules.moved_max
+        )
+        times = 0 if seen is None else before.times + 1 if steady else 1
+        found = times >= rules.found_min
         self.finding = Finding(
             columns=rules.columns,
             rows=rules.rows,
-            exit=seen if moved else before.exit,
+            exit=seen if found else None,
             seen=seen,
             times=times,
-            let_outs=let_outs,
+            let_outs=[] if found else let_outs,
         )
 
     def _count(self, horizon: datetime) -> None:

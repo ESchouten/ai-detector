@@ -328,7 +328,7 @@ export interface Finding {
 	 */
 	times: number;
 	/**
-	 * The last times the place let one out, oldest first.
+	 * The last times the place let one out, oldest first, until it is found.
 	 */
 	let_outs: LetOut[];
 }

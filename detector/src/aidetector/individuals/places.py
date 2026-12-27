@@ -130,10 +130,10 @@ class ProviderPlace[T: Hashable]:
         others: Collection[str] = (),
     ):
         self.name = name
+        self.exit = exit
         self._finder = finder
         # What is counted to find the exit, to keep whenever it is another.
         self.finding = None if finder is None else finder.finding
-        self.exit = exit if finder is None else finder.finding.exit
         self.provider = provider
         self.rules = rules
         self._others = [other for other in others if other != name]
@@ -155,17 +155,17 @@ class ProviderPlace[T: Hashable]:
         a box is not the individual."""
         self._since = self._since or now
         if self._finder is not None:
-            found = self._finder.watch(now)
+            self.exit = self._finder.watch(now)
             self.finding = self._finder.finding
-            if found is not None and found != self.exit:
-                self.exit = found
+            if self.exit is not None:
                 self._since = now
                 self._named = []
                 logger.info(
                     "Found where an individual comes out of %s: %.2f, %.2f",
                     self.name,
-                    *found,
+                    *self.exit,
                 )
+                self._finder = None
         exit = self.exit
         over = {
             track

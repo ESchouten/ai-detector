@@ -570,7 +570,7 @@ export interface FindingConfig {
 	 */
 	found_min: number;
 	/**
-	 * And it lies at most this far from where it was found the time before, as a fraction of the picture's width and height. An exit that counts moves when it is found farther from there than this.
+	 * And it lies at most this far from where it was found the time before, as a fraction of the picture's width and height.
 	 */
 	moved_max: number;
 }

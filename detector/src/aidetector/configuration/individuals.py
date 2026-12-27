@@ -192,8 +192,7 @@ class FindingConfig(ConfigModel):
     )
     moved_max: Probability = Field(
         description="And it lies at most this far from where it was found the "
-        "time before, as a fraction of the picture's width and height. An exit "
-        "that counts moves when it is found farther from there than this."
+        "time before, as a fraction of the picture's width and height."
     )
 
 

@@ -68,7 +68,7 @@
     "detector": {
         "detection": { "interval": 0.1, "frame_retention": 1 },
         "yolo": {
-            "model": "https://github.com/ESchouten/ai-detector/releases/download/cow-model-1/yolo26n-seg-cow-1.pt",
+            "model": "https://github.com/ESchouten/ai-detector/releases/download/cowtrackerV1/cowtrackerV1.pt",
             "task": "segment",
             "tracking": true,
             "confidence": { "cow": 0.3 }

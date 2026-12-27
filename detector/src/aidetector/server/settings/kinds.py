@@ -63,6 +63,8 @@ class KindWords(FileModel):
     """What the detector presets that setup offers detect, by preset."""
     now: dict[str, str] = {}
     """What one is when such a preset finds her, by preset: in heat."""
+    classes: dict[str, str] = {}
+    """What the classes of those presets' models are called: a raised tail."""
     texts: dict[str, str] = {}
     """What there is to tell of one, with fields in it."""
     values: dict[str, dict[str, str]] = {}
@@ -93,6 +95,9 @@ class Kind(FileModel):
     alerts tell of one that is recognised."""
     go: frozenset[str] = frozenset()
     """Those for which somebody has to go and look at once, also at night."""
+    hints: frozenset[str] = frozenset()
+    """The classes that only hint at what a preset is about, as a raised tail at
+    a calving. An event of nothing else is not that yet."""
     best: dict[str, tuple[float, float]] = {}
     """When it is best to do something about what a preset finds: from and until
     so many hours after it began."""

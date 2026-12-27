@@ -53,7 +53,7 @@ fun words(problem: Problem): String {
     "detector_name_taken" -> t("There already is a detector with this name.")
     "detector_of_identities" -> t("This detector belongs to recognition. Change or stop it there.")
     "choose_a_camera" -> t("Choose a camera.")
-    "choose_a_preset" -> t("Choose what to look for.")
+    "choose_a_preset", "choose_what_to_look_for" -> t("Choose what to look for.")
     "nothing_to_monitor" -> t("Nothing was chosen to look for yet.")
     "pause_first" -> t("Pause watching first.")
 

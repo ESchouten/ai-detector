@@ -234,6 +234,23 @@ def test_what_nobody_knows_is_apart_by_camera_and_by_the_hour(farm):
     assert [len(matter["recordings"]) for matter in farm.now()] == [1, 1, 2]
 
 
+def test_what_only_hints_at_a_calving_is_not_one_yet(farm, local):
+    pen = add_detector(local, farm.camera, "calving-catcher")
+
+    def sees(hours_ago, *classes):
+        seen = dict.fromkeys(classes, 0.8)
+        farm.happens(hours_ago, "87", detector=pen, confidences=seen)
+
+    sees(4, "tail_up")
+    sees(3, "tail_up")
+    [tail] = farm.now()
+    assert (names(tail), tail["called"], tail["go"]) == (["87"], "Raised tail", False)
+    assert len(tail["recordings"]) == 2
+    sees(1, "waterbag", "tail_up")
+    first, _ = farm.now()
+    assert (names(first), first["called"], first["go"]) == (["87"], "Calving", True)
+
+
 def test_what_the_ai_held_back_and_what_passed_asks_nothing(farm, local):
     farm.happens(2, "412", folder="rejected")
     farm.happens(30, "87")

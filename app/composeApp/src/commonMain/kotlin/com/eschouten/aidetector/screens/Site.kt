@@ -58,7 +58,6 @@ import com.eschouten.aidetector.api.LiveIdentity
 import com.eschouten.aidetector.api.Matter
 import com.eschouten.aidetector.api.Snapshot
 import com.eschouten.aidetector.api.Task
-import com.eschouten.aidetector.api.TaskChoice
 import com.eschouten.aidetector.app.Listed
 import com.eschouten.aidetector.texts.brief
 import com.eschouten.aidetector.texts.counted
@@ -216,8 +215,7 @@ private fun LooksFor(camera: Camera) = Card {
   val pages = LocalPages.current
   val work = rememberWork()
   fun set(task: Task, on: Boolean) = work.start {
-    val cameras = if (on) task.cameras + camera.id else task.cameras - camera.id
-    session.take(session.api.choose(listOf(TaskChoice(task.preset, task.recognises, cameras))))
+    session.take(session.api.choose(listOf(task.copy(cameras = if (on) task.cameras + camera.id else task.cameras - camera.id))))
   }
   Inside {
     Text(t("What does this camera look for?"), Modifier.semantics { heading() }, style = MaterialTheme.typography.titleMedium)
@@ -286,7 +284,7 @@ private fun Strip(view: View, listed: Listed) {
     itemsIndexed(items, { _, it -> it.id }) { index, recording ->
       LaunchedEffect(Unit) { if (index > items.size - 6) listed.more() }
       val who = recording.individuals.orEmpty().mapNotNull { it.label }.joinToString().ifEmpty { null }
-      Thing(brief(recording.start), who ?: names.of(recording), index == chosen, { pages.go(Route.Site(View.Moment(recording.id))) }) {
+      Thing(brief(recording.start), who ?: session.snapshot.called(recording, names), index == chosen, { pages.go(Route.Site(View.Moment(recording.id))) }) {
         Picture(recording.picture?.let { file -> session.api.media(recording, file) }, null, it)
       }
     }

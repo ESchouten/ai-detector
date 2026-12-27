@@ -86,6 +86,8 @@ class PresetExporters(ConfigModel):
 class PresetDetector(ConfigModel):
     kind: Id | None = None
     facts: tuple[NonEmptyString, ...] = ()
+    classes_off: tuple[NonEmptyString, ...] = ()
+    """What a detector does not look for at first; then a person chooses."""
     detection: DetectionConfig = DetectionConfig()
     yolo: YoloConfig | None = None
     dino: DinoConfig | None = None
@@ -121,6 +123,15 @@ def detection_version(detector: DetectorConfig | PresetDetector) -> str:
     """Names those settings. A detector keeps the version it was given, which
     tells later whether it still has them and whether the preset moved on."""
     return version(detection_of(detector))
+
+
+def classes_of(detector: DetectorConfig | PresetDetector) -> tuple[str, ...]:
+    """The classes that start its events, as far as its settings name them: a
+    model has them all without a confidence per class."""
+    yolo = detector.yolo
+    if not yolo or yolo.tracking is True or not isinstance(yolo.confidence, dict):
+        return ()
+    return tuple(name for name in yolo.confidence if name not in yolo.followed)
 
 
 # ---- identities -------------------------------------------------------------------------
@@ -195,6 +206,13 @@ def detects(kinds: Mapping[str, Kind], preset: str, language: str | None) -> str
         if task := kind.called(language).tasks.get(preset):
             return task
     return name_of(preset)
+
+
+def class_name(kind: Kind | None, name: str, language: str | None) -> str:
+    """What a person calls a class of a detector that is about this kind."""
+    words = (kind.called(language), kind.words["en"]) if kind else ()
+    found = (its.classes[name] for its in words if name in its.classes)
+    return next(found, name_of(name))
 
 
 # ---- reading the files ------------------------------------------------------------------

@@ -309,7 +309,7 @@ private fun Recorded(kind: String, name: String) {
           Arrangement.spacedBy(14.dp), Alignment.CenterVertically,
         ) {
           Column(Modifier.weight(1f)) {
-            Text(names.of(recording), maxLines = 1, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.bodyMedium)
+            Text(session.snapshot.called(recording, names), maxLines = 1, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.bodyMedium)
             Text(
               listOfNotNull(capital(moment(recording.start)), session.snapshot.cameraName(recording.camera)).joinToString(", "),
               maxLines = 1, overflow = TextOverflow.Ellipsis, color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodySmall.even,

@@ -1,12 +1,16 @@
 // What a person can set, and the pages of it that are short.
 package com.eschouten.aidetector.screens
 
+import androidx.compose.material3.Switch
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.input.KeyboardType
 import com.eschouten.aidetector.Editable
 import com.eschouten.aidetector.LocalElsewhere
@@ -155,14 +159,32 @@ fun SettingsList() {
       SettingsPage.Alerts,
       SettingsPage.Agrigate.takeIf { snapshot.agrigated != null },
       SettingsPage.Devices,
-      SettingsPage.Recognising.takeIf { snapshot.recognisable.isNotEmpty() },
       SettingsPage.Ai,
       SettingsPage.Language,
     )
     Pages(t("This computer"), SettingsPage.Computer.takeIf { computer != null }, SettingsPage.Storage, SettingsPage.Backup, SettingsPage.Heartbeat, SettingsPage.About)
+    if (snapshot.recognisable.isNotEmpty()) Experimental()
     Pages(t("More"), SettingsPage.Cameras, SettingsPage.Detectors, SettingsPage.Log, SettingsPage.Text)
     Quiet(t("What a camera looks for is set at that camera."))
   }
+}
+
+/** Off until a person turns it on, which is choosing who and where. The rest of the app speaks of it
+ *  only from then on. */
+@Composable
+private fun Experimental() = Group(t("Experimental"), t("Still being tried out: it can make mistakes, and how it works can change.")) {
+  val pages = LocalPages.current
+  val told = LocalSession.current.snapshot.shownKinds
+  val work = rememberWork()
+  var stopping by remember { mutableStateOf(false) }
+  val page = SettingsPage.Recognising
+  val title = page.title
+  val open = { pages.go(Route.Setting(page)) }
+  Line(title, page.now(), page.icon, onClick = open) {
+    Switch(told.isNotEmpty(), { if (it) open() else stopping = true }, Modifier.semantics { contentDescription = title }, enabled = !work.busy)
+  }
+  if (work.problem != null) Block { ProblemNote(work.problem) }
+  if (stopping) StopRecognising(told, work) { stopping = false }
 }
 
 // ---- the short ones ---------------------------------------------------------------------

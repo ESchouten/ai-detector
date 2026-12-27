@@ -27,8 +27,8 @@ fun free(name: String, taken: Collection<String>): String =
 
 val Kind.title: String get() = capital(many)
 
-/** The kinds that are told apart, or of which there still are names. */
-val Snapshot.shownKinds: List<Kind> get() = kinds.filter { it.recognition != null || it.kept }
+/** The kinds that are told apart. Only then the app speaks of who is who. */
+val Snapshot.shownKinds: List<Kind> get() = kinds.filter { it.recognition != null }
 
 /** What the part of the app with the cameras is called: the place where they are who are watched. */
 val Snapshot.site: String get() = detectors.map { kind(it.kind)?.place }.distinct().singleOrNull() ?: t("Cameras")
@@ -61,7 +61,12 @@ fun categoryNames(): Map<String, String> {
   }
 }
 
-fun Map<String, String>.of(recording: Recording): String = this[recording.category] ?: capital(recording.category)
+/** What a recording is called, by those [categories]; or by what is seen in it when that only hints
+ *  at what its detector is about. */
+fun Snapshot.called(recording: Recording, categories: Map<String, String>): String {
+  val seen = detector(recording.detector)?.classes.orEmpty().filter { it.id in recording.confidences }
+  return if (seen.isNotEmpty() && seen.all { it.hint }) seen.joinToString { it.name } else categories[recording.category] ?: capital(recording.category)
+}
 
 fun words(stage: Stage): String = when (stage) {
   Stage.Right -> t("Correct")

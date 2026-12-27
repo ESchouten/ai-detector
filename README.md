@@ -19,8 +19,10 @@ The downloads are not signed with an Apple or Windows publisher certificate, so 
 Open **AI Detector**. Setup opens in its window, in English, Dutch, German, French, Spanish, Italian, Portuguese, Polish, Russian, Ukrainian, Turkish or Chinese.
 
 1. **Which cameras are there?** The cameras on your network are found by themselves. A login that they ask for is asked once for all of them. You see a picture of each, and give it a name.
-2. **What should it look for?** Tick it under each camera, such as heat or calving, or recognising cows.
-3. **Who gets the alerts?** Connect Telegram, or an alarm that rings a phone loudly. When cows are recognised, connect [Agrigate](https://github.com/ESchouten/agrigate) here too: it knows who is at a milking robot or a gate, so cows get their name automatically. **Start watching** opens the app once the cameras are really being watched.
+2. **What should it look for?** Tick it under each camera, such as heat or calving.
+3. **Who gets the alerts?** Connect Telegram, or an alarm that rings a phone loudly. **Start watching** opens the app once the cameras are really being watched.
+
+Recognising cows is experimental and off until you switch it on under **Settings → Experimental**. [Agrigate](https://github.com/ESchouten/agrigate), which knows who comes out of a milking robot or a gate, can then give them their numbers; one on your network is found automatically.
 
 Watching goes on when you close the window: AI Detector stays beside the clock. While it watches, the computer does not go to sleep by itself. Closing a laptop's lid still puts it to sleep, and so can a Windows laptop on its battery. The [app guide](app/README.md) describes everything after setup.
 

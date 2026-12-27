@@ -44,7 +44,6 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.eschouten.aidetector.LocalPages
 import com.eschouten.aidetector.Route
-import com.eschouten.aidetector.SettingsPage
 import com.eschouten.aidetector.api.Individual
 import com.eschouten.aidetector.api.Kind
 import com.eschouten.aidetector.api.Overview
@@ -164,19 +163,13 @@ private fun Result(found: Found, onClick: () -> Unit) = Column {
 @Composable
 private fun Before(kind: Kind, overview: Overview) {
   val pages = LocalPages.current
-  val recognition = kind.recognition
+  val recognises = kind.recognition?.recognises == true
   if (overview.individuals.isEmpty()) {
-    val how = when {
-      recognition == null -> t("Recognition is off. Turn it on in the settings.")
-      recognition.recognises -> t("Tap {a} on a camera and say who it is. From then on it is recognised.", "a" to kind.a)
-      else -> t("Tap {a} on a camera and say who it is.", "a" to kind.a)
-    }
-    return Empty(Icons.Names, t("No names yet."), how) {
-      if (recognition == null) SideButton(t("How they are recognised"), { pages.go(Route.Setting(SettingsPage.Recognising)) })
-      else SideButton(t("Look at the cameras"), { pages.go(Route.Site()) }, icon = Icons.Live)
-    }
+    val how = if (recognises) t("Tap {a} on a camera and say who it is. From then on it is recognised.", "a" to kind.a)
+    else t("Tap {a} on a camera and say who it is.", "a" to kind.a)
+    return Empty(Icons.Names, t("No names yet."), how) { SideButton(t("Look at the cameras"), { pages.go(Route.Site()) }, icon = Icons.Live) }
   }
-  if (recognition?.recognises == true) overview.onlySuggested?.let { Note(suggested(it, kind), modifier = Modifier.padding(bottom = Space.s)) }
+  if (recognises) overview.onlySuggested?.let { Note(suggested(it, kind), modifier = Modifier.padding(bottom = Space.s)) }
 }
 
 private fun suggested(on: Overview.When, kind: Kind): String {

@@ -32,6 +32,7 @@ from aidetector.server.settings.model import (
 from aidetector.server.settings.presets import (
     IdentityPreset,
     PresetDetector,
+    classes_of,
     detection_of,
     detection_version,
     identity_version,
@@ -67,11 +68,28 @@ def _file(followed: PresetConfig | None) -> str | None:
 def asked_through(
     questions: tuple[VLMConfig, ...], connection: str | None
 ) -> tuple[VLMConfig, ...]:
-    """The first question, which decides, asked through this connection."""
-    if not questions:
-        return ()
-    first, *others = questions
-    return (changed(first, connection=connection), *others)
+    """The first question about the same classes, which decides, asked through
+    this connection."""
+    first = {question.classes: question for question in reversed(questions)}
+    return tuple(
+        changed(question, connection=connection)
+        if question is first[question.classes]
+        else question
+        for question in questions
+    )
+
+
+def _still_off(present: DetectorConfig, preset: PresetDetector) -> tuple[str, ...]:
+    """The classes that a detector does not look for with the settings of this
+    preset: those it did not look for before. A class that is new to it begins
+    as the preset has it."""
+    known, classes = classes_of(present), classes_of(preset)
+    off = tuple(
+        name
+        for name in classes
+        if name in (present if name in known else preset).classes_off
+    )
+    return off if len(off) < len(classes) else preset.classes_off
 
 
 def _looking(
@@ -104,20 +122,23 @@ def delivering(
 def from_preset(
     choice: Choice,
     preset: PresetDetector,
+    present: DetectorConfig | None = None,
     *,
     name: str,
     cameras: Watched,
     exporters: Json,
     questions: tuple[VLMConfig, ...] | None = None,
 ) -> DetectorConfig:
-    """The detector a preset makes with what a person chose. `questions` are
-    those it had already."""
+    """The detector a preset makes with what a person chose, or `present` with
+    its settings. `questions` are those it asks in place of the preset's."""
     questions = preset.vlm if questions is None else questions
+    off = _still_off(present, preset) if present else preset.classes_off
     return DetectorConfig.model_validate(
         {
             **written(preset),
             "name": name,
             "cameras": {id: written(watched) for id, watched in cameras.items()},
+            "classes_off": off,
             "vlm": [written(question) for question in questions],
             "exporters": exporters,
             "preset": {
@@ -146,7 +167,8 @@ def look_as_preset(
 
 def _moved_on(detector: DetectorConfig, presets: DetectorPresets) -> DetectorConfig:
     """The detector with what its preset gives now, unless a person switched
-    that off. What a person chose stays. The same one when nothing is newer."""
+    that off. What a person chose stays, and a class that is new to it brings
+    its question. The same one when nothing is newer."""
     followed = detector.preset
     preset = presets.get(_file(followed) or "")
     if not followed or not preset or not followed.auto_update:
@@ -156,13 +178,21 @@ def _moved_on(detector: DetectorConfig, presets: DetectorPresets) -> DetectorCon
         preset.kind,
         preset.facts,
     ):
+        new = set(classes_of(preset)) - set(classes_of(detector))
+        connection = detector.vlm[0].connection if detector.vlm else None
+        brought = tuple(
+            changed(question, connection=connection)
+            for question in preset.vlm
+            if new.intersection(question.classes)
+        )
         detector = from_preset(
             Choice(followed.id, followed.mode),
             preset,
+            detector,
             name=called(detector),
             cameras=detector.cameras,
             exporters=written(detector.exporters),
-            questions=detector.vlm,
+            questions=(*detector.vlm, *brought),
         )
     return look_as_preset(detector, presets)
 

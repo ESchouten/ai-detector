@@ -61,6 +61,10 @@ The web app of version 1.0 is replaced by an app for the computer, the browser a
 - **Docker**: the image holds no Node any more. `PORT` is read as before. A Compose file that runs its own `command` or `entrypoint` runs `/app/server` instead of `node /app/node-server.mjs`.
 - **From source**: the server's packages are the extra `server`, so `uv sync --extra default --extra server`; a detector that runs without the server needs only an inference extra.
 
+## Calving Catcher and the raised tail
+
+Calving Catcher now looks for a raised tail too, once **Raised tail** is switched on in the detector's settings, so the separate preset for it is gone. A detector made from that preset goes on with the settings it has, but gets no newer model. To replace it, add a second Calving Catcher with only **Raised tail** on. In one detector with the signs of a birth, a raised tail rings the same phone alarm.
+
 ## AI services
 
 An AI model is asked directly instead of through LiteLLM. Google's Gemini and every service that takes chat completions as OpenAI does go on working; the [detector guide](README.md#verification) names them. One that LiteLLM translated for, such as `anthropic/`, `azure/`, `bedrock/` or `vertex_ai/`, does not: use its model through OpenRouter, or give the `url` at which the service takes chat completions.

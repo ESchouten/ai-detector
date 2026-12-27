@@ -93,7 +93,7 @@ fun MomentView(id: String, listed: Listed) {
     recording.Show(Modifier.padding(horizontal = margin)) { shown ->
       Head(
         session.snapshot.cameraName(shown.camera) ?: t("Recording"),
-        listOf(categoryNames().of(shown), capital(moment(shown.start))).joinToString(" · "),
+        listOf(session.snapshot.called(shown, categoryNames()), capital(moment(shown.start))).joinToString(" · "),
       ) {
         Row {
           IconAction(Icons.Previous, t("Newer recording"), { go(newer) }, enabled = newer != null)

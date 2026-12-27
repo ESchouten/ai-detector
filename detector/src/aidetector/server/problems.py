@@ -45,6 +45,7 @@ Code = Literal[
     # Detectors.
     "choose_a_camera",
     "choose_a_preset",
+    "choose_what_to_look_for",
     "detector_gone",
     "detector_name_taken",
     "detector_of_identities",

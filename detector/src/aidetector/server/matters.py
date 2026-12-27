@@ -22,6 +22,7 @@ from aidetector.server.individuals import natural
 from aidetector.server.recordings import Event, NameOf, Someone
 from aidetector.server.settings.kinds import Kind
 from aidetector.server.settings.model import Settings, called
+from aidetector.server.settings.presets import class_name
 
 LASTS = timedelta(hours=24)
 """So long after its last event a matter still asks for a person, and an event
@@ -45,7 +46,8 @@ class Asked:
     task: str
     """What those of other detectors have too when they ask for the same."""
     called: str
-    """What one is that it finds: in heat."""
+    """What one is that it finds: in heat. Or what is seen, when that only
+    hints at it: a raised tail."""
     kind: str | None = None
     facts: tuple[str, ...] = ()
     """What there is to know of one, as its alerts tell it."""
@@ -71,6 +73,15 @@ def asked(
         if not kind or not words or preset not in words.now:
             task = preset or event.detector or ""
             return Asked(task, called(detector), detector.kind, detector.facts)
+        if event.classes and kind.hints.issuperset(event.classes):
+            seen = (class_name(kind, name, language) for name in event.classes)
+            return Asked(
+                task=preset,
+                called=", ".join(seen),
+                kind=detector.kind,
+                facts=detector.facts,
+                lasts=True,
+            )
         return Asked(
             task=preset,
             called=words.now[preset],

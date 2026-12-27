@@ -63,7 +63,6 @@ def test_the_bundled_detector_presets_are_read_as_they_are_and_get_their_kind(pr
     found = presets.detectors.all()
     assert with_modes(found) == {
         "calving-catcher": ["low-power"],
-        "calving-catcher-tailup": [],
         "cow-catcher": [],
         "general": [],
     }
@@ -300,6 +299,42 @@ async def test_a_detector_moves_on_once_the_new_model_is_here(
     assert await after(httpx.Response(200, content=b"model")) == NEW_MODEL["model"]
     [model] = installation.paths.models.rglob("*.pt")
     assert model.read_bytes() == b"model"
+
+
+def test_a_class_that_a_preset_gets_begins_as_the_preset_has_it_with_its_question(
+    settings, presets
+):
+    settings, ai = save_connection(settings, None, AiConnectionConfig(model=("m",)))
+    calving = presets.detectors.get("calving-catcher")
+    general, tail = calving.vlm
+    # As it was before it could look for a raised tail.
+    before = written(calving)
+    del before["classes_off"], before["yolo"]["confidence"]["tail_up"]
+    presets.detectors.newer = {"calving-catcher": PresetDetector.model_validate(before)}
+    settings = watching(
+        settings, presets, "calving-catcher", connection=ai, classes_off=["calf"]
+    )
+    own = written(settings)
+    own["detectors"]["detector-1"]["vlm"] = [{"prompt": "My own?", "connection": ai}]
+    settings = read(own)
+
+    presets.detectors.newer = {}
+    [followed] = follow(settings, presets.detectors.all(), {}).detectors.values()
+    assert followed.yolo == calving.yolo
+    assert followed.classes_off == ("tail_up", "calf")
+    [mine, brought] = followed.vlm
+    assert (mine.prompt, brought.prompt) == ("My own?", tail.prompt)
+    assert (mine.connection, brought.connection) == (ai, ai)
+
+    # What a person then switches on, or no longer asks, is not brought back.
+    own["detectors"]["detector-1"] = {
+        **written(followed),
+        "classes_off": [],
+        "vlm": [written(general)],
+    }
+    looking = read(own)
+    assert follow(looking, presets.detectors.all(), {}) == looking
+    assert let_go(looking) == looking
 
 
 def test_a_detector_gets_the_facts_that_its_preset_has_alerts_tell(settings, presets):

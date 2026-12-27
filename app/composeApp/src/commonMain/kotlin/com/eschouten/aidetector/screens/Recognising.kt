@@ -20,6 +20,7 @@ import com.eschouten.aidetector.api.Watched
 import com.eschouten.aidetector.texts.capital
 import com.eschouten.aidetector.texts.counted
 import com.eschouten.aidetector.texts.t
+import com.eschouten.aidetector.ui.Ask
 import com.eschouten.aidetector.ui.AskedButton
 import com.eschouten.aidetector.ui.Block
 import com.eschouten.aidetector.ui.Buttons
@@ -37,6 +38,7 @@ import com.eschouten.aidetector.ui.Quiet
 import com.eschouten.aidetector.ui.Section
 import com.eschouten.aidetector.ui.SideButton
 import com.eschouten.aidetector.ui.Tone
+import com.eschouten.aidetector.ui.Work
 import com.eschouten.aidetector.ui.rememberWork
 
 @Composable
@@ -67,19 +69,28 @@ private fun RecognitionOf(kind: Kind) {
   if (recognition != null) {
     recognition.reading?.let { ReadingChoice(kind, recognition, it) }
     val work = rememberWork()
+    var stopping by remember { mutableStateOf(false) }
     ProblemNote(work.problem)
-    AskedButton(
-      t("Stop recognising"),
-      t("Stop recognising {many}?", "many" to kind.many),
-      t("The names and pictures are kept, for when you turn it on again."),
-      t("Stop"),
-      work,
-      aside = false,
-    ) {
-      session.take(session.api.stopRecognising(kind.id))
-    }
+    SideButton(t("Stop recognising"), { stopping = true }, busy = work.busy, tone = Tone.Bad)
+    if (stopping) StopRecognising(listOf(kind), work) { stopping = false }
   }
   if (kind.kept) Names(kind)
+}
+
+/** Asks first, as these get no name any more from then on. */
+@Composable
+fun StopRecognising(kinds: List<Kind>, work: Work, onAnswer: () -> Unit) {
+  val session = LocalSession.current
+  Ask(
+    t("Stop recognising {many}?", "many" to kinds.joinToString { it.many }),
+    t("The names and pictures are kept, for when you turn it on again."),
+    t("Stop"),
+    onYes = {
+      onAnswer()
+      work.start { kinds.forEach { session.take(session.api.stopRecognising(it.id)) } }
+    },
+    onNo = onAnswer,
+  )
 }
 
 /** Everybody's names and pictures at once, to train a model with or to be rid of. */

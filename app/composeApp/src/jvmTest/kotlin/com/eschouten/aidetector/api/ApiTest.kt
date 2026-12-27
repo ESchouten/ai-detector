@@ -83,7 +83,7 @@ class ApiTest {
   private fun Api.files() = listOf(
     checkPicture("1"),
     picture("cow", "sighting"),
-    media(Recording("cows/approved/1", "cows", Stage.Right, LocalDateTime(2026, 12, 23, 14, 5), 1.0, 1.0, media = emptyList()), "best.jpg"),
+    media(Recording("cows/approved/1", "cows", Stage.Right, LocalDateTime(2026, 12, 23, 14, 5), 1.0, 1.0, emptyMap(), media = emptyList()), "best.jpg"),
     picture(Floor("cow", "map.webp", 1.0, 1.0, 1.0, 1.0, 1.0, emptyMap())),
     export(Filter(), photosOnly = true),
     namedPictures,
@@ -113,11 +113,11 @@ class ApiTest {
     history(24)
 
     val watched = mapOf("barn" to Watched(), "pen" to Watched(listOf(Point(0.0, 0.0), Point(1.0, 0.0), Point(1.0, 1.0))))
-    val detector = DetectorChange("Heat", PresetChoice("cow-catcher", "low-power", false), watched, listOf("me"), true, "ai")
+    val detector = DetectorChange("Heat", PresetChoice("cow-catcher", "low-power", false), watched, listOf("me"), true, "ai", setOf("calf"))
     save(detector, null)
     save(detector, "heat")
     removeDetector("heat")
-    choose(listOf(TaskChoice("cow-catcher", true, listOf("barn"))))
+    choose(listOf(Task("cow", "cow-catcher", listOf("barn")), Task("cow", null, emptyList())))
     recognise(RecognitionChange(PresetChoice("cow"), watched))
     readOn("cow", listOf("barn"))
     stopRecognising("cow")

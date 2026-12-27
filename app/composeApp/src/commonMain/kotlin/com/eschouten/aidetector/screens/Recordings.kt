@@ -160,7 +160,7 @@ private fun Recorded(listed: Listed, names: Map<String, String>) {
         Text(capital(day(date)), Modifier.padding(top = Space.m, bottom = Space.xs).semantics { heading() }, style = MaterialTheme.typography.titleSmall)
       }
       items(recordings, { it.id }) { recording ->
-        RecordingCard(recording, names.of(recording), { pages.go(Route.Site(View.Moment(recording.id))) }, listed::take)
+        RecordingCard(recording, names, { pages.go(Route.Site(View.Moment(recording.id))) }, listed::take)
       }
     }
   }
@@ -200,14 +200,14 @@ private fun Small(text: String) = Text(
 
 /** Large enough to see what happens, and to say so at once. */
 @Composable
-private fun RecordingCard(recording: Recording, name: String, onClick: () -> Unit, onReviewed: (Recording) -> Unit) {
+private fun RecordingCard(recording: Recording, names: Map<String, String>, onClick: () -> Unit, onReviewed: (Recording) -> Unit) {
   val snapshot = LocalSession.current.snapshot
   Column(Modifier.clip(MaterialTheme.shapes.large).clickable(onClick = onClick)) {
     Still(recording, Modifier.fillMaxWidth().aspectRatio(16f / 9).clip(MaterialTheme.shapes.large))
     Row(Modifier.padding(start = Space.xs), verticalAlignment = Alignment.CenterVertically) {
       Column(Modifier.weight(1f).padding(vertical = Space.s), Arrangement.spacedBy(1.dp)) {
         val who = snapshot.who(recording)
-        Text(listOfNotNull(name, who).joinToString(" · "), maxLines = 1, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.labelLarge)
+        Text(listOfNotNull(snapshot.called(recording, names), who).joinToString(" · "), maxLines = 1, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.labelLarge)
         Small(listOfNotNull(clock(recording.start.time), snapshot.cameraName(recording.camera)).joinToString(" · "))
       }
       ReviewButtons(recording, onReviewed)

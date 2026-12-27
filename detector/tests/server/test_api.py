@@ -220,7 +220,7 @@ def test_a_preset_whose_model_cannot_be_had_is_not_taken(local, outside):
     outside.replies["github.com"] = lambda request: httpx.Response(404)
     choice = {"preset": {"id": "cow-catcher"}, "cameras": {camera: {}}}
     problem(local.post("/detectors", json=choice), 503, "model_unavailable")
-    task = {"preset": "cow-catcher", "cameras": [camera]}
+    task = {"kind": "cow", "preset": "cow-catcher", "cameras": [camera]}
     problem(local.put("/tasks", json=[task]), 503, "model_unavailable")
     assert ok(local.get("/snapshot"))["detectors"] == []
 
@@ -256,29 +256,49 @@ def test_setup_asks_per_camera_what_to_look_for_in_the_words_of_the_kind(local):
     assert words == ("koe", "een koe", "koeien", "De stal")
     assert cow["tag"].startswith("M")
     assert cow["recognition"] is None
-    offered = [(task["preset"], task["recognises"]) for task in snapshot["tasks"]]
-    assert offered == [
-        ("cow-catcher", False),
-        ("calving-catcher", False),
-        ("cow", True),
-    ]
+    heat, calving = snapshot["tasks"]
+    assert heat == {"kind": "cow", "preset": "cow-catcher", "cameras": []}
+    assert calving["preset"] == "calving-catcher"
     names = {preset["id"]: preset["name"] for preset in snapshot["detector_presets"]}
     assert names["calving-catcher"] == "Afkalven"
 
-    choice = [
-        {"preset": "cow-catcher", "cameras": [barn, yard]},
-        {"preset": "cow", "recognises": True, "cameras": [barn]},
-    ]
+    choice = [{**heat, "cameras": [barn, yard]}, calving]
     snapshot = ok(local.put("/tasks", json=choice))["snapshot"]
-    assert [task["cameras"] for task in snapshot["tasks"]] == [[barn, yard], [], [barn]]
+    assert [task["cameras"] for task in snapshot["tasks"]] == [[barn, yard], []]
+    assert [d["name"] for d in snapshot["detectors"]] == ["Tochtigheid"]
+
+
+def test_a_camera_is_asked_to_recognise_them_once_a_person_turned_that_on(local):
+    barn, yard = add_camera(local), add_camera(local, "Yard", "rtsp://10.0.0.2/live")
+    recognise = {"kind": "cow", "preset": None, "cameras": [barn]}
+    problem(local.put("/tasks", json=[recognise]), 404, "kind_gone")
+    on = {"preset": {"id": "cow"}, "cameras": {yard: {}}}
+    snapshot = ok(local.put("/recognition", json=on))["snapshot"]
+    assert snapshot["tasks"][-1] == {**recognise, "cameras": [yard]}
+    snapshot = ok(local.put("/tasks", json=[recognise]))["snapshot"]
     assert snapshot["kinds"][0]["recognition"]["recognises"] is True
-    [brought] = [d for d in snapshot["detectors"] if d["brought"]]
-    names = [d["name"] for d in snapshot["detectors"] if not d["brought"]]
-    assert names == ["Tochtigheid"]
+    assert snapshot["kinds"][0]["recognition"]["cameras"] == [barn]
+    [brought] = snapshot["detectors"]
     problem(local.delete(f"/detectors/{brought['id']}"), 409, "detector_of_identities")
-    off = [{"preset": "cow", "recognises": True, "cameras": []}]
-    snapshot = ok(local.put("/tasks", json=off))["snapshot"]
+    nowhere = {**recognise, "cameras": []}
+    snapshot = ok(local.put("/tasks", json=[nowhere]))["snapshot"]
     assert snapshot["kinds"][0]["recognition"] is None
+    assert nowhere not in snapshot["tasks"]
+
+
+def test_what_a_detector_can_look_for_is_told_in_words_and_chosen(local):
+    camera = add_camera(local)
+    snapshot = ok(local.get("/snapshot"))
+    presets = {preset["id"]: preset for preset in snapshot["detector_presets"]}
+    tail, bag = presets["calving-catcher"]["classes"][:2]
+    assert tail == {"id": "tail_up", "name": "Raised tail", "on": False, "hint": True}
+    assert bag == {"id": "waterbag", "name": "Water bag", "on": True, "hint": False}
+    assert presets["cow-catcher"]["classes"] == []
+    choice = {"preset": {"id": "calving-catcher"}, "cameras": {camera: {}}}
+    new = {**choice, "classes_off": ["calf"]}
+    [detector] = ok(local.post("/detectors", json=new))["snapshot"]["detectors"]
+    off = [each["name"] for each in detector["classes"] if not each["on"]]
+    assert off == ["Calf"]
 
 
 # ---- who is told ------------------------------------------------------------------------
@@ -357,8 +377,8 @@ def farm(local, outside):
 
     outside.replies["farm"] = agrigate
     camera = add_camera(local)
-    task = {"preset": "cow", "recognises": True, "cameras": [camera]}
-    ok(local.put("/tasks", json=[task]))
+    on = {"preset": {"id": "cow"}, "cameras": {camera: {}}}
+    ok(local.put("/recognition", json=on))
     ok(local.put("/agrigate", json={"url": "http://farm", "token": TOKEN}))
     return camera
 

@@ -174,7 +174,7 @@ class Api(private val server: Server, private val language: String? = null) : Au
 
   suspend fun save(detector: DetectorChange, id: String?): Changed = save("detectors", id, told(detector))
   suspend fun removeDetector(id: String): Changed = ask(Delete, "detectors", id)
-  suspend fun choose(tasks: List<TaskChoice>): Changed = ask(Put, "tasks", body = told(tasks))
+  suspend fun choose(tasks: List<Task>): Changed = ask(Put, "tasks", body = told(tasks))
 
   suspend fun recognise(change: RecognitionChange): Changed = ask(Put, "recognition", body = told(change))
   suspend fun stopRecognising(kind: String): Changed = ask(Delete, "recognition", kind)

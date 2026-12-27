@@ -1,4 +1,4 @@
 {
     "detection": { "interval": 5 },
-    "yolo": { "frames_min": 5 }
+    "yolo": { "frames_min": { "waterbag": 5, "legs": 5, "head": 5, "body": 5, "calf": 5 } }
 }

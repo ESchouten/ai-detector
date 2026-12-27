@@ -7,7 +7,7 @@ from typing import Literal
 
 from aidetector.configuration.common import Point
 from aidetector.configuration.detectors import WatchedConfig
-from aidetector.server.problems import Problem
+from aidetector.server.problems import Problem, gone
 from aidetector.server.settings.cameras import camera
 from aidetector.server.settings.following import (
     Choice,
@@ -49,21 +49,19 @@ def save_following(
     return follow_kind(settings, choice, preset, watched)
 
 
-def recognise_on(
-    settings: Settings, id: str, preset: IdentityPreset, chosen: Sequence[str]
-) -> Settings:
-    """Recognises a kind on these cameras and no others, as setup asks."""
-    for name in chosen:
-        camera(settings, name)
-    if not chosen:
-        return stop_following(settings, preset.kind)
-    brought = brought_detector(settings, preset.kind)
-    present = settings.detectors[brought].cameras if brought else {}
-    watched = {name: present.get(name, WatchedConfig()) for name in chosen}
+def recognise_on(settings: Settings, kind: str, chosen: Sequence[str]) -> Settings:
+    """Follows a kind on these cameras and no others, once it is followed."""
+    for id in chosen:
+        camera(settings, id)
+    brought = brought_detector(settings, kind)
     if not brought:
-        return follow_kind(settings, Choice(id), preset, watched)
-    detector = changed(settings.detectors[brought], cameras=watched)
-    return settings.having(detectors={**settings.detectors, brought: detector})
+        raise gone("kind_gone")
+    if not chosen:
+        return stop_following(settings, kind)
+    detector = settings.detectors[brought]
+    watched = {id: detector.cameras.get(id, WatchedConfig()) for id in chosen}
+    detectors = {**settings.detectors, brought: changed(detector, cameras=watched)}
+    return settings.having(detectors=detectors)
 
 
 # ---- the places of an outside system ----------------------------------------------------

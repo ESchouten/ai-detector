@@ -39,7 +39,6 @@ import com.eschouten.aidetector.SetupStep
 import com.eschouten.aidetector.api.Snapshot
 import com.eschouten.aidetector.api.Status
 import com.eschouten.aidetector.api.Task
-import com.eschouten.aidetector.api.TaskChoice
 import com.eschouten.aidetector.texts.LANGUAGES
 import com.eschouten.aidetector.texts.t
 import com.eschouten.aidetector.texts.words
@@ -131,7 +130,7 @@ private fun CamerasStep() {
 }
 
 /** What a task is called, which is what its detector is called then. */
-fun Snapshot.called(task: Task): String = if (task.recognises) recognising(task.kind) else preset(task.preset)?.name ?: task.preset
+fun Snapshot.called(task: Task): String = task.preset?.let { preset(it)?.name ?: it } ?: recognising(task.kind)
 
 @Composable
 private fun TasksStep() {
@@ -148,8 +147,7 @@ private fun TasksStep() {
       Buttons {
         MainButton(t("Next"), {
           work.start {
-            val choices = snapshot.tasks.zip(chosen) { task, cameras -> TaskChoice(task.preset, task.recognises, cameras.toList()) }
-            session.take(session.api.choose(choices))
+            session.take(session.api.choose(snapshot.tasks.zip(chosen) { task, cameras -> task.copy(cameras = cameras.toList()) }))
             pages.reset(Route.Setup(SetupStep.Alerts))
           }
         }, busy = work.busy)

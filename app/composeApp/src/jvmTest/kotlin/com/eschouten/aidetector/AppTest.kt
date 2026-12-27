@@ -7,7 +7,9 @@ import androidx.compose.ui.test.ComposeUiTest
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.SemanticsNodeInteraction
+import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.assertIsOff
+import androidx.compose.ui.test.assertIsOn
 import androidx.compose.ui.test.click
 import androidx.compose.ui.test.hasAnyAncestor
 import androidx.compose.ui.test.hasClickAction
@@ -38,6 +40,7 @@ import com.eschouten.aidetector.api.Category
 import com.eschouten.aidetector.api.Changed
 import com.eschouten.aidetector.api.Check
 import com.eschouten.aidetector.api.Detector
+import com.eschouten.aidetector.api.DetectorChange
 import com.eschouten.aidetector.api.DetectorPreset
 import com.eschouten.aidetector.api.Doing
 import com.eschouten.aidetector.api.Fact
@@ -55,6 +58,7 @@ import com.eschouten.aidetector.api.LiveBox
 import com.eschouten.aidetector.api.LiveFrame
 import com.eschouten.aidetector.api.LiveIdentity
 import com.eschouten.aidetector.api.LiveImage
+import com.eschouten.aidetector.api.LookedFor
 import com.eschouten.aidetector.api.MapCamera
 import com.eschouten.aidetector.api.Matter
 import com.eschouten.aidetector.api.Milestone
@@ -75,6 +79,7 @@ import com.eschouten.aidetector.api.Problem
 import com.eschouten.aidetector.api.Recipient
 import com.eschouten.aidetector.api.RecipientChange
 import com.eschouten.aidetector.api.Recognition
+import com.eschouten.aidetector.api.RecognitionChange
 import com.eschouten.aidetector.api.Recording
 import com.eschouten.aidetector.api.Recovery
 import com.eschouten.aidetector.api.Review
@@ -84,7 +89,6 @@ import com.eschouten.aidetector.api.Stage
 import com.eschouten.aidetector.api.Status
 import com.eschouten.aidetector.api.StatusTold
 import com.eschouten.aidetector.api.Task
-import com.eschouten.aidetector.api.TaskChoice
 import com.eschouten.aidetector.api.Trouble
 import com.eschouten.aidetector.api.Upstream
 import com.eschouten.aidetector.api.Watched
@@ -124,8 +128,11 @@ class AppTest {
 
   private val barn = Camera("barn", "Barn", "rtsp://admin:secret@192.168.1.20/stream", null, listOf("heat"))
   private val heat = Detector(
-    "heat", "Heat", "cow", PresetChoice("cow-catcher"), brought = false, mapOf("barn" to Watched()), emptyList(), alarm = false, connection = null, asks = false,
+    "heat", "Heat", "cow", PresetChoice("cow-catcher"), brought = false, mapOf("barn" to Watched()), classes = emptyList(), recipients = emptyList(),
+    alarm = false, connection = null, asks = false,
   )
+
+  private val mounting = DetectorPreset("cow-catcher", "Heat", emptyList(), "cow", classes = emptyList(), asks = false)
 
   private val cow = Kind("cow", "cow", "a cow", "cows", "The barn", null, Recognition(PresetChoice("cow"), recognises = true, listOf("barn"), null), kept = true, agrigate = true)
 
@@ -174,7 +181,7 @@ class AppTest {
   private fun inView(who: LiveIdentity) = LiveFrame("barn", "heat", 60.0, LiveImage(1000, 600), listOf(LiveBox(100, 100, 300, 300, "cow", 0.9, 1, emptyList(), who)))
 
   private fun recording(id: Int, stage: Stage = Stage.Unchecked, at: LocalDateTime = LocalDateTime(2026, 12, 23, 14, id)) =
-    Recording("mounts/unvalidated/$id", "mounts", stage, at, 5.0, 0.8, camera = "barn", media = emptyList())
+    Recording("mounts/unvalidated/$id", "mounts", stage, at, 5.0, 0.8, emptyMap(), camera = "barn", media = emptyList())
 
   @Test
   fun aPhoneGetsInWithACodeAndKeepsItsKey() {
@@ -517,19 +524,97 @@ class AppTest {
   @Test
   fun whatACameraLooksForIsChosenAtThatCamera() {
     server.watches()
-    val tasks = listOf(Task("cow", "cow-catcher", recognises = false, listOf("barn")), Task("cow", "cow", recognises = true, emptyList()))
-    server.snapshot = server.snapshot.copy(
-      detectorPresets = listOf(DetectorPreset("cow-catcher", "Heat", emptyList(), "cow", asks = false)), kinds = listOf(cow.copy(recognition = null)), tasks = tasks,
-    )
+    val tasks = listOf(Task("cow", "cow-catcher", listOf("barn")), Task("cow", null, listOf("pen")))
+    server.snapshot = server.snapshot.copy(detectorPresets = listOf(mounting), kinds = listOf(cow), tasks = tasks)
     server.answer("PUT tasks") {
-      server.snapshot = server.snapshot.copy(kinds = listOf(cow), tasks = tasks.map { it.copy(cameras = listOf("barn")) })
+      server.snapshot = server.snapshot.copy(tasks = listOf(tasks.first(), Task("cow", null, listOf("pen", "barn"))))
       Changed(null, server.snapshot)
     }
     shown {
       press("Looks for: Heat")
       find(hasText("Recognise cows") and isToggleable()).assertIsOff().performClick()
-      assertEquals(listOf(TaskChoice("cow", true, listOf("barn"))), sent("PUT tasks"))
+      assertEquals(listOf(Task("cow", null, listOf("pen", "barn"))), sent("PUT tasks"))
       find(hasText("Recognise cows") and isToggleable() and isOn())
+    }
+  }
+
+  @Test
+  fun whatADetectorLooksForIsChosenFromWhatItsModelKnows() {
+    server.watches()
+    val tail = LookedFor("tail_up", "Raised tail", on = false, hint = true)
+    val known = listOf(tail, LookedFor("calf", "Calf", on = true, hint = false), LookedFor("legs", "Legs of the calf", on = false, hint = false))
+    val calving = Detector(
+      "calving", "Calving", "cow", PresetChoice("calving-catcher"), brought = false, mapOf("barn" to Watched()), known, emptyList(), alarm = false, connection = null, asks = false,
+    )
+    server.snapshot = server.snapshot.copy(
+      detectors = listOf(calving), detectorPresets = listOf(mounting, DetectorPreset("calving-catcher", "Calving", listOf("low-power"), "cow", known, asks = false)),
+    )
+    val night = recording(1).copy(detector = "calving", confidences = mapOf("tail_up" to 0.8))
+    server.answer("GET recordings/categories") { listOf(Category("mounts", listOf("calving"))) }
+    server.answer("GET recordings") { Page(listOf(night, recording(2).copy(detector = "calving", confidences = mapOf("tail_up" to 0.8, "calf" to 0.9))), 2, null, 0) }
+    val pages = Pages(mutableStateListOf(Route.Today, Route.Recordings(Filter()), Route.Edit(Editable.Detector, "calving")))
+    shown(app = { App(device, Server(server.address), pages) }) {
+      // It looks for one of them at least.
+      find(hasText("Calf") and isToggleable()).assertIsOn().assertIsNotEnabled()
+      press("Raised tail")
+      press("Calf")
+      press("Lighter")
+      press("Save")
+      val saved = sent<DetectorChange>("PUT detectors/calving")
+      assertEquals(PresetChoice("calving-catcher", "low-power") to setOf("calf", "legs"), saved.preset to saved.classesOff)
+      // Only a raised tail is no calving yet.
+      waitUntil("the recordings", 20_000) { pages.current is Route.Recordings }
+      see("Raised tail")
+      see("Calving")
+    }
+  }
+
+  @Test
+  fun recognisingIsTriedOutByWhoTurnsItOnInTheSettings() {
+    server.watches()
+    val off = cow.copy(recognition = null)
+    server.snapshot = server.snapshot.copy(kinds = listOf(off), identityPresets = listOf(IdentityPreset("cow", "cow", emptyList(), watches = true)))
+    server.answer("PUT recognition") {
+      server.snapshot = server.snapshot.copy(kinds = listOf(cow))
+      Changed(null, server.snapshot)
+    }
+    server.answer("DELETE recognition/cow") {
+      server.snapshot = server.snapshot.copy(kinds = listOf(off))
+      Changed(null, server.snapshot)
+    }
+    server.answer("POST agrigate/search") { listOf(FoundAgrigate("http://192.168.1.30:8099", token = false)) }
+    server.answer("PUT agrigate") {
+      server.snapshot = server.snapshot.copy(agrigate = AgrigateAt("http://192.168.1.30:8099"))
+      Changed(null, server.snapshot)
+    }
+    server.answer("GET agrigate") { AgrigateState(null, emptyList(), listOf(Place("Robot 1", "Milking robot", null, connected = true, last = null, cameras = emptyMap()))) }
+    val switch = hasContentDescription("Recognise cows") and isToggleable()
+    shown {
+      see("All is quiet")
+      isGone("Find a cow")
+      press("Settings")
+      see("Still being tried out")
+      isGone("Agrigate")
+      find(switch).assertIsOff().performClick()
+      press("Start recognising")
+      assertEquals(RecognitionChange(PresetChoice("cow"), mapOf("barn" to Watched())), sent("PUT recognition"))
+      see("Stop recognising")
+      press("Back")
+
+      press("Agrigate")
+      see("Found: 192.168.1.30")
+      press("Connect")
+      assertEquals(AgrigateAt("http://192.168.1.30:8099"), sent("PUT agrigate"))
+      press("Robot 1")
+      see("On which cameras can they be seen coming out of here?")
+      press("Close")
+      press("Back")
+
+      find(switch).assertIsOn().performClick()
+      see("Stop recognising cows?")
+      press("Stop")
+      isGone("Agrigate")
+      find(switch).assertIsOff()
     }
   }
 
@@ -629,9 +714,7 @@ class AppTest {
   @Test
   fun theFirstTimeEndsWithADetectorThatWatches() {
     server.snapshot = server.snapshot.copy(
-      detectorPresets = listOf(DetectorPreset("cow-catcher", "Heat", emptyList(), "cow", asks = false)),
-      kinds = listOf(cow.copy(recognition = null)),
-      tasks = listOf(Task("cow", "cow-catcher", recognises = false, emptyList()), Task("cow", "cow", recognises = true, emptyList())),
+      detectorPresets = listOf(mounting), kinds = listOf(cow.copy(recognition = null)), tasks = listOf(Task("cow", "cow-catcher", emptyList())),
     )
     server.answer("POST cameras/search") { FoundCameras(listOf(FoundCamera("http://192.168.1.20/onvif/device_service", "Bullet")), complete = true) }
     server.refuse("POST cameras/connect", Problem.CAMERA_LOGIN_REFUSED)
@@ -641,15 +724,9 @@ class AppTest {
       Changed("barn", server.snapshot)
     }
     server.answer("PUT tasks") {
-      server.snapshot = server.snapshot.copy(cameras = listOf(barn), detectors = listOf(heat), kinds = listOf(cow))
+      server.snapshot = server.snapshot.copy(cameras = listOf(barn), detectors = listOf(heat))
       Changed(null, server.snapshot)
     }
-    server.answer("POST agrigate/search") { listOf(FoundAgrigate("http://192.168.1.30:8099", token = false)) }
-    server.answer("PUT agrigate") {
-      server.snapshot = server.snapshot.copy(agrigate = AgrigateAt("http://192.168.1.30:8099"))
-      Changed(null, server.snapshot)
-    }
-    server.answer("GET agrigate") { AgrigateState(null, emptyList(), listOf(Place("Robot 1", "Milking robot", null, connected = true, last = null, cameras = emptyMap()))) }
     server.answer("POST monitoring/start") { watching }
     shown {
       see("Welcome. Which cameras are there?")
@@ -668,16 +745,8 @@ class AppTest {
       press("Next")
       see("What should it look for?")
       press("Heat")
-      press("Recognise cows")
       press("Next")
-      assertEquals(listOf(TaskChoice("cow-catcher", false, listOf("barn")), TaskChoice("cow", true, listOf("barn"))), sent("PUT tasks"))
-      see("Identity providers")
-      see("Found: 192.168.1.30")
-      press("Connect")
-      assertEquals(AgrigateAt("http://192.168.1.30:8099"), sent("PUT agrigate"))
-      press("Robot 1")
-      see("On which cameras can they be seen coming out of here?")
-      press("Close")
+      assertEquals(listOf(Task("cow", "cow-catcher", listOf("barn"))), sent("PUT tasks"))
       press("Start watching")
       see("All is quiet")
     }

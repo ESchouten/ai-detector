@@ -8,7 +8,7 @@ from fastapi import APIRouter
 from pydantic import BaseModel, Field
 
 from aidetector.configuration.detectors import WatchedConfig
-from aidetector.server.api.snapshot import Changed, Edit, PresetChoice
+from aidetector.server.api.snapshot import Changed, Edit, PresetChoice, Task
 from aidetector.server.settings.detectors import (
     Chosen,
     cameras_detecting,
@@ -17,7 +17,6 @@ from aidetector.server.settings.detectors import (
     remove_detector,
     save_detector,
 )
-from aidetector.server.settings.following import brought_detector
 from aidetector.server.settings.model import Settings
 from aidetector.server.settings.presets import detector_models
 from aidetector.server.settings.recognition import recognise_on
@@ -34,6 +33,9 @@ class DetectorChange(BaseModel):
     recipients: list[str] = []
     alarm: bool = False
     connection: str | None = None
+    classes_off: list[str] | None = None
+    """Those of its classes that it does not look for; None leaves that as it
+    is, or to the preset of a new one."""
 
 
 async def _save(edit: Edit, id: str | None, body: DetectorChange) -> Changed:
@@ -53,6 +55,7 @@ async def _save(edit: Edit, id: str | None, body: DetectorChange) -> Changed:
         recipients=body.recipients,
         alarm=body.alarm,
         connection=body.connection,
+        classes_off=body.classes_off,
     )
     presets = server.presets.detectors.valid()
     return await edit.save(lambda s: save_detector(s, id, chosen, presets))
@@ -76,44 +79,28 @@ async def remove(id: str, edit: Edit) -> Changed:
 # ---- what is asked of the cameras -------------------------------------------------------
 
 
-class TaskChoice(BaseModel):
-    preset: str
-    recognises: bool = False
-    cameras: list[str]
-
-
 @router.put("/tasks")
-async def save_tasks(body: list[TaskChoice], edit: Edit) -> Changed:
+async def save_tasks(body: list[Task], edit: Edit) -> Changed:
     """On which cameras each of these is done. What is not among them stays."""
     server = edit.server
     settings = await server.read()
-    changes = []
+    wanted = {task.preset for task in body if task.preset}
+    presets = {id: server.presets.detectors.get(id) for id in wanted}
     for task in body:
-        if task.recognises:
-            identity = server.presets.identities.get(task.preset)
-            models = identity.models
-            already = brought_detector(settings, identity.kind) is not None
+        if (
+            task.preset
+            and task.cameras
+            and not cameras_detecting(settings, task.preset)
+        ):
+            await server.models.need(detector_models(presets[task.preset]))
 
-            def change(s: Settings, task=task, identity=identity) -> Settings:
-                return recognise_on(s, task.preset, identity, task.cameras)
-
-        else:
-            preset = server.presets.detectors.get(task.preset)
-            models = detector_models(preset)
-            already = bool(cameras_detecting(settings, task.preset))
-
-            name = edit.detects(task.preset)
-
-            def change(s: Settings, task=task, preset=preset, name=name) -> Settings:
-                return detect_on(s, task.preset, preset, task.cameras, name)
-
-        if task.cameras and not already:
-            await server.models.need(models)
-        changes.append(change)
-
-    def all_of_them(settings: Settings) -> Settings:
-        for change in changes:
-            settings = change(settings)
+    def on_these_cameras(settings: Settings) -> Settings:
+        for task in body:
+            if task.preset:
+                preset, name = presets[task.preset], edit.detects(task.preset)
+                settings = detect_on(settings, task.preset, preset, task.cameras, name)
+            else:
+                settings = recognise_on(settings, task.kind, task.cameras)
         return settings
 
-    return await edit.change(all_of_them)
+    return await edit.change(on_these_cameras)

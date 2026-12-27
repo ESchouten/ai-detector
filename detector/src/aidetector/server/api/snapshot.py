@@ -11,7 +11,7 @@ from pydantic import BaseModel
 from starlette.requests import HTTPConnection
 
 from aidetector.configuration.common import PresetConfig
-from aidetector.configuration.detectors import WatchedConfig
+from aidetector.configuration.detectors import DetectorConfig, WatchedConfig
 from aidetector.configuration.services import (
     AgrigateConfig,
     AiConnectionConfig,
@@ -31,7 +31,14 @@ from aidetector.server.settings.following import (
     brought_for,
 )
 from aidetector.server.settings.model import Settings, called
-from aidetector.server.settings.presets import Presets, detects, with_modes
+from aidetector.server.settings.presets import (
+    PresetDetector,
+    Presets,
+    class_name,
+    classes_of,
+    detects,
+    with_modes,
+)
 from aidetector.server.settings.recognition import (
     cameras_following,
     cameras_reading,
@@ -65,6 +72,16 @@ class Camera(BaseModel):
     detectors: list[str]
 
 
+class LookedFor(BaseModel):
+    """A class that a detector can look for."""
+
+    id: str
+    name: str
+    on: bool
+    hint: bool
+    """It only hints at what the detector is about."""
+
+
 class Detector(BaseModel):
     id: str
     name: str
@@ -74,6 +91,8 @@ class Detector(BaseModel):
     brought: bool
     """It came with recognising a kind, and is changed with that."""
     cameras: dict[str, WatchedConfig]
+    classes: list[LookedFor]
+    """As far as its settings name them."""
     recipients: list[str]
     alarm: bool
     connection: str | None
@@ -142,6 +161,8 @@ class DetectorPreset(BaseModel):
     name: str
     modes: list[str]
     kind: str | None
+    classes: list[LookedFor]
+    """As a detector begins."""
     asks: bool
     """Whether it has a question for an AI."""
 
@@ -158,9 +179,9 @@ class Task(BaseModel):
     """What can be asked of a camera."""
 
     kind: str
-    preset: str
-    recognises: bool
-    """To tell them apart, by an identity preset; else to detect something."""
+    preset: str | None
+    """To detect what this detector preset is for; None to tell them apart, for
+    who turned that on."""
     cameras: list[str]
     """Where it is done now."""
 
@@ -184,7 +205,7 @@ class Snapshot(BaseModel):
     """What is wrong with a preset of one's own."""
 
 
-def _detector(settings: Settings, id: str) -> Detector:
+def _detector(settings: Settings, id: str, presets: _Presets) -> Detector:
     detector, brought = settings.detectors[id], brought_for(settings, id)
     return Detector(
         id=id,
@@ -193,6 +214,7 @@ def _detector(settings: Settings, id: str) -> Detector:
         preset=PresetChoice.of(detector.preset),
         brought=brought is not None,
         cameras=dict(detector.cameras),
+        classes=presets.classes(detector),
         recipients=[alert.recipient for alert in detector.exporters.telegram],
         alarm=detector.exporters.alarm,
         connection=detector.vlm[0].connection if detector.vlm else None,
@@ -220,6 +242,18 @@ class _Presets:
         self.detectors = presets.detectors.valid()
         self.identities = presets.identities.valid()
 
+    def classes(self, detector: DetectorConfig | PresetDetector) -> list[LookedFor]:
+        kind = self.kinds.get(detector.kind or "")
+        return [
+            LookedFor(
+                id=id,
+                name=class_name(kind, id, self.language),
+                on=id not in detector.classes_off,
+                hint=kind is not None and id in kind.hints,
+            )
+            for id in classes_of(detector)
+        ]
+
     def of_detectors(self) -> list[DetectorPreset]:
         return [
             DetectorPreset(
@@ -227,6 +261,7 @@ class _Presets:
                 name=detects(self.kinds, id, self.language),
                 modes=modes,
                 kind=self.detectors[id].kind,
+                classes=self.classes(self.detectors[id]),
                 asks=bool(self.detectors[id].vlm),
             )
             for id, modes in with_modes(self.detectors).items()
@@ -244,32 +279,17 @@ class _Presets:
         ]
 
     def tasks(self, settings: Settings) -> list[Task]:
-        """What setup offers for each kind: to detect what its presets are for,
-        and to tell them apart by its first preset that can."""
+        """What is offered for each kind: to detect what its presets are for,
+        and once a person turned that on, to tell them apart."""
         found = []
         for kind, known in self.kinds.items():
             for preset in known.called(self.language).tasks:
                 if preset in self.detectors:
                     cameras = cameras_detecting(settings, preset)
-                    found.append(
-                        Task(
-                            kind=kind, preset=preset, recognises=False, cameras=cameras
-                        )
-                    )
-            for identity in self.of_identities():
-                if identity.kind == kind and identity.watches:
-                    brought = brought_detector(settings, kind)
-                    cameras = (
-                        list(settings.detectors[brought].cameras) if brought else []
-                    )
-                    recognises = Task(
-                        kind=kind,
-                        preset=identity.id,
-                        recognises=True,
-                        cameras=cameras,
-                    )
-                    found.append(recognises)
-                    break
+                    found.append(Task(kind=kind, preset=preset, cameras=cameras))
+            if brought := brought_detector(settings, kind):
+                cameras = list(settings.detectors[brought].cameras)
+                found.append(Task(kind=kind, preset=None, cameras=cameras))
         return found
 
 
@@ -326,7 +346,7 @@ def snapshot(server: Installation, asked: str) -> Snapshot:
             )
             for id, camera in settings.cameras.items()
         ],
-        detectors=[_detector(settings, id) for id in settings.detectors],
+        detectors=[_detector(settings, id, presets) for id in settings.detectors],
         recipients=[
             Recipient(id=id, name=called(r), token=r.token, chat=r.chat, quiet=r.quiet)
             for id, r in settings.recipients.items()

@@ -267,19 +267,32 @@ class YoloDetector:
         cameras: tuple[str, ...],
         areas: Mapping[str, Area] | None = None,
         kinds: Collection[Sequence[str]] = (),
+        off: Collection[str] = (),
     ):
         self.model = model
         self.tracking = bool(config.tracking)
         self.areas = areas or {}
-        self.classes = resolve_classes(model.names, config.confidence)
-        self.labels = frozenset(name for name, _ in self.classes.values())
-        per_class = (config.frames_min, config.time_max, config.timeout)
+        selected = resolve_classes(model.names, config.confidence)
+        per_class = (
+            config.frames_min,
+            config.frames_interval,
+            config.time_max,
+            config.timeout,
+        )
         _check_known(
             config.followed.union(
                 *(value for value in per_class if isinstance(value, dict))
             ),
-            self.labels,
+            [name for name, _ in selected.values()],
         )
+        self.classes = {
+            index: (name, threshold)
+            for index, (name, threshold) in selected.items()
+            if name not in off or name in config.followed
+        }
+        if not self.classes:
+            raise ValueError("Every class that it can look for is off")
+        self.labels = frozenset(name for name, _ in self.classes.values())
         followed = [
             index
             for index, (name, _) in self.classes.items()
@@ -495,12 +508,13 @@ def open_detector(
     report_status: ReportStatus = ignore_status,
     areas: Mapping[str, Area] | None = None,
     kinds: Collection[Sequence[str]] = (),
+    off: Collection[str] = (),
 ) -> Generator[YoloDetector]:
     """Prepare inference and own its model and tracking state until shutdown.
 
     `kinds` has the classes of each kind of individual. Tracked boxes of those
     carry their outline when the model segments, and have the first class of
-    their kind.
+    their kind. A class that is `off` is not looked for, unless it is followed.
     """
     with open_model(config, len(cameras), runtime, report_status) as model:
-        yield YoloDetector(model, config, cameras, areas, kinds)
+        yield YoloDetector(model, config, cameras, areas, kinds, off)

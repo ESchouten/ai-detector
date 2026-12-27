@@ -13,6 +13,8 @@ import com.eschouten.aidetector.SettingsPage
 import com.eschouten.aidetector.Unsaved
 import com.eschouten.aidetector.api.Detector
 import com.eschouten.aidetector.api.DetectorChange
+import com.eschouten.aidetector.api.DetectorPreset
+import com.eschouten.aidetector.api.LookedFor
 import com.eschouten.aidetector.api.PresetChoice
 import com.eschouten.aidetector.api.Watched
 import com.eschouten.aidetector.texts.capital
@@ -96,17 +98,24 @@ private fun DetectorForm(detector: Detector?) {
   val pages = LocalPages.current
   val work = rememberWork()
   val opened = remember {
-    if (detector != null) DetectorChange(detector.name, detector.preset, detector.cameras, detector.recipients, detector.alarm, detector.connection)
-    else DetectorChange(
+    if (detector != null) DetectorChange(
+      detector.name, detector.preset, detector.cameras, detector.recipients, detector.alarm, detector.connection, detector.classes.off,
+    ) else DetectorChange(
       cameras = snapshot.cameras.singleOrNull()?.let { mapOf(it.id to Watched()) }.orEmpty(),
       recipients = snapshot.recipients.map { it.id },
       alarm = snapshot.alarm != null,
       connection = snapshot.connections.singleOrNull()?.id,
+      classesOff = emptySet(),
     )
   }
   var draft by remember { mutableStateOf(opened) }
   Unsaved(draft != opened)
   val preset = snapshot.preset(draft.preset?.id)
+  /** What it can look for with another preset begins as it was, or else as the preset has it. */
+  fun classes(preset: DetectorPreset?): List<LookedFor> {
+    val own = detector?.classes.orEmpty()
+    return if (preset?.id == detector?.preset?.id) own else preset?.classes.orEmpty().map { each -> own.find { it.id == each.id } ?: each }
+  }
   Page(detector?.name ?: t("Add something to look for")) {
     if (detector != null && draft.preset == null) Note(t("This detector has its own settings. A choice below replaces them."))
     Group(t("What to look for")) {
@@ -114,10 +123,11 @@ private fun DetectorForm(detector: Detector?) {
         ChoiceLine(each.name, each.id == draft.preset?.id, {
           // It is called after what it looks for, as long as nobody named it.
           val named = draft.name.isNotEmpty() && draft.name != preset?.name
-          draft = draft.copy(name = if (named) draft.name else each.name, preset = PresetChoice(each.id))
+          draft = draft.copy(name = if (named) draft.name else each.name, preset = PresetChoice(each.id), classesOff = classes(each).off)
         })
       }
     }
+    ClassChoice(classes(preset), draft.classesOff) { draft = draft.copy(classesOff = it) }
     draft.preset?.let { chosen -> ModeChoice(preset?.modes.orEmpty(), chosen) { draft = draft.copy(preset = it) } }
     CameraChoice(t("On which cameras."), draft.cameras) { draft = draft.copy(cameras = it) }
     AlertChoice(draft) { draft = it }
@@ -147,6 +157,18 @@ private fun DetectorForm(detector: Detector?) {
         pages.done()
       }
     }
+  }
+}
+
+private val List<LookedFor>.off get() = filterNot { it.on }.map { it.id }.toSet()
+
+/** What it records and tells of, where its model knows more than one thing. The last of them stays
+ *  on: a detector that looks for nothing is none. */
+@Composable
+private fun ClassChoice(classes: List<LookedFor>, off: Set<String>, onChange: (Set<String>) -> Unit) {
+  if (classes.size > 1) Group(t("What counts"), t("What you turn off is not recorded and gives no alerts.")) {
+    val last = classes.singleOrNull { it.id !in off }
+    classes.forEach { each -> CheckLine(each.name, each.id !in off, { onChange(if (it) off - each.id else off + each.id) }, enabled = each != last) }
   }
 }
 

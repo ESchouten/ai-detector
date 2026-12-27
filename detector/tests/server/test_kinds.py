@@ -8,7 +8,11 @@ import pytest
 from pydantic import ValidationError
 
 from aidetector.server.settings.kinds import Fact, Kind, Milestone, Teller
-from aidetector.server.settings.presets import bundled_directory
+from aidetector.server.settings.presets import (
+    Presets,
+    bundled_directory,
+    classes_of,
+)
 from aidetector.server.texts import LANGUAGES
 
 TODAY = date(2026, 12, 24)
@@ -57,7 +61,9 @@ def of_truck(language, **fields):
 
 
 @pytest.mark.parametrize("kind", FILES)
-def test_a_kind_that_comes_with_the_app_has_all_its_words_in_every_language(kind):
+def test_a_kind_that_comes_with_the_app_has_all_its_words_in_every_language(
+    kind, tmp_path
+):
     def shape(words):
         """Its keys, and the fields that each of its texts takes in."""
         if isinstance(words, str):
@@ -70,6 +76,10 @@ def test_a_kind_that_comes_with_the_app_has_all_its_words_in_every_language(kind
         assert shape(words) == shape(file["words"]["en"]), language
     told = {fact for facts in file["presets"].values() for fact in facts}
     assert told <= set(file["facts"])
+    # A person chooses which of these a detector looks for.
+    found = Presets(tmp_path, preview=True).detectors.all().values()
+    chosen = {name for d in found if d.kind == kind for name in classes_of(d)}
+    assert set(file["hints"]) <= chosen == set(file["words"]["en"]["classes"])
 
 
 @pytest.mark.parametrize(

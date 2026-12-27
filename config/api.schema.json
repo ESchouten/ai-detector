@@ -583,7 +583,7 @@
             "application/json": {
               "schema": {
                 "items": {
-                  "$ref": "#/components/schemas/TaskChoice"
+                  "$ref": "#/components/schemas/Task"
                 },
                 "type": "array",
                 "title": "Body"
@@ -3992,6 +3992,13 @@
             "type": "object",
             "title": "Cameras"
           },
+          "classes": {
+            "items": {
+              "$ref": "#/components/schemas/LookedFor"
+            },
+            "type": "array",
+            "title": "Classes"
+          },
           "recipients": {
             "items": {
               "type": "string"
@@ -4027,6 +4034,7 @@
           "preset",
           "brought",
           "cameras",
+          "classes",
           "recipients",
           "alarm",
           "connection",
@@ -4082,6 +4090,20 @@
               }
             ],
             "title": "Connection"
+          },
+          "classes_off": {
+            "anyOf": [
+              {
+                "items": {
+                  "type": "string"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Classes Off"
           }
         },
         "type": "object",
@@ -4118,6 +4140,13 @@
             ],
             "title": "Kind"
           },
+          "classes": {
+            "items": {
+              "$ref": "#/components/schemas/LookedFor"
+            },
+            "type": "array",
+            "title": "Classes"
+          },
           "asks": {
             "type": "boolean",
             "title": "Asks"
@@ -4129,6 +4158,7 @@
           "name",
           "modes",
           "kind",
+          "classes",
           "asks"
         ],
         "title": "DetectorPreset"
@@ -5018,6 +5048,35 @@
           "at"
         ],
         "title": "Last"
+      },
+      "LookedFor": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "title": "Id"
+          },
+          "name": {
+            "type": "string",
+            "title": "Name"
+          },
+          "on": {
+            "type": "boolean",
+            "title": "On"
+          },
+          "hint": {
+            "type": "boolean",
+            "title": "Hint"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "name",
+          "on",
+          "hint"
+        ],
+        "title": "LookedFor",
+        "description": "A class that a detector can look for."
       },
       "ManualReview": {
         "properties": {
@@ -6826,12 +6885,15 @@
             "title": "Kind"
           },
           "preset": {
-            "type": "string",
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
             "title": "Preset"
-          },
-          "recognises": {
-            "type": "boolean",
-            "title": "Recognises"
           },
           "cameras": {
             "items": {
@@ -6845,37 +6907,10 @@
         "required": [
           "kind",
           "preset",
-          "recognises",
           "cameras"
         ],
         "title": "Task",
         "description": "What can be asked of a camera."
-      },
-      "TaskChoice": {
-        "properties": {
-          "preset": {
-            "type": "string",
-            "title": "Preset"
-          },
-          "recognises": {
-            "type": "boolean",
-            "title": "Recognises",
-            "default": false
-          },
-          "cameras": {
-            "items": {
-              "type": "string"
-            },
-            "type": "array",
-            "title": "Cameras"
-          }
-        },
-        "type": "object",
-        "required": [
-          "preset",
-          "cameras"
-        ],
-        "title": "TaskChoice"
       },
       "TestMessage": {
         "properties": {
@@ -6940,6 +6975,7 @@
               "camera_stream_unsupported",
               "choose_a_camera",
               "choose_a_preset",
+              "choose_what_to_look_for",
               "detector_gone",
               "detector_name_taken",
               "detector_of_identities",

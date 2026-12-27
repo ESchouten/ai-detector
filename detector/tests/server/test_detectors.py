@@ -26,7 +26,7 @@ from aidetector.server.settings.detectors import (
     remove_detector,
     save_detector,
 )
-from aidetector.server.settings.following import Choice, brought_detector
+from aidetector.server.settings.following import Choice, brought_detector, let_go
 from aidetector.server.settings.model import checked, read, written
 from aidetector.server.settings.presets import Presets
 from aidetector.server.settings.recognition import (
@@ -64,6 +64,11 @@ def settings():
 def detecting(settings, presets, id, cameras):
     preset = presets.detectors.get(id)
     return checked(detect_on(settings, id, preset, cameras, "Heat"))
+
+
+def following(settings, presets, watched):
+    preset = presets.identities.get("cow")
+    return checked(save_following(settings, Choice("cow"), preset, watched))
 
 
 # ---- detectors --------------------------------------------------------------------------
@@ -108,6 +113,33 @@ def test_another_preset_changes_what_a_detector_looks_for_and_not_whom_it_tells(
     assert "birth" in detector.vlm[0].prompt and detector.vlm[0].connection == ai
     settings, _ = saving(settings, id, "calving-catcher")
     assert settings.detectors[id].vlm[0].connection is None
+
+
+def test_a_person_chooses_which_classes_of_its_model_a_detector_looks_for(
+    settings, presets
+):
+    found = presets.detectors.all()
+
+    def saving(settings, id, mode=None, off=None, preset="calving-catcher"):
+        chosen = Chosen("Pen", Choice(preset, mode), {"pen": WHOLE}, classes_off=off)
+        settings, id = save_detector(settings, id, chosen, found)
+        return checked(settings), settings.detectors[id]
+
+    # It begins as its preset has it.
+    settings, detector = saving(settings, None)
+    assert detector.classes_off == ("tail_up",)
+    settings, detector = saving(settings, "detector-1", off=["calf"])
+    assert detector.classes_off == ("calf",)
+    # The choice is no part of what the preset gives, and stays in another mode.
+    assert let_go(settings) == settings
+    settings, detector = saving(settings, "detector-1", mode="low-power")
+    assert detector.classes_off == ("calf",)
+    everything = list(detector.yolo.confidence)
+    with pytest.raises(Problem, match="choose_what_to_look_for"):
+        saving(settings, "detector-1", mode="low-power", off=everything)
+    # Another model has other classes, and this one names none.
+    _, detector = saving(settings, "detector-1", off=["calf"], preset="cow-catcher")
+    assert detector.classes_off == ()
 
 
 def test_a_detector_with_settings_of_its_own_keeps_them(presets):
@@ -223,7 +255,9 @@ def test_the_first_ai_connection_is_asked_what_waited_for_one(settings, presets)
     settings = detecting(settings, presets, "calving-catcher", ["pen"])
 
     def asked(settings):
-        return settings.detectors["detector-1"].vlm[0].connection
+        """Each of its questions is about other classes, so all are asked."""
+        [connection] = {q.connection for q in settings.detectors["detector-1"].vlm}
+        return connection
 
     settings, first = save_connection(settings, None, MODEL)
     assert asked(settings) == first
@@ -244,26 +278,27 @@ def test_the_first_ai_connection_is_asked_what_waited_for_one(settings, presets)
 def test_recognising_brings_the_detector_of_its_preset_to_the_chosen_cameras(
     settings, presets
 ):
-    cow = presets.identities.get("cow")
-    settings = checked(recognise_on(settings, "cow", cow, ["barn"]))
+    with pytest.raises(Problem, match="kind_gone"):
+        recognise_on(settings, "cow", ["barn"])
+    settings = following(settings, presets, {"barn": PART})
     id = brought_detector(settings, "cow")
     assert settings.detectors[id].name == "Cow"
-    settings = checked(recognise_on(settings, "cow", cow, ["barn", "robot"]))
+    settings = checked(recognise_on(settings, "cow", ["barn", "robot"]))
+    assert settings.detectors[id].cameras == {"barn": PART, "robot": WHOLE}
     assert cameras_following(settings, "cow") == ["barn", "robot"]
     # It is changed where its kind is, not among the detectors.
     with pytest.raises(Problem, match="detector_of_identities"):
         remove_detector(settings, id)
     alone = remove_camera(remove_camera(settings, "barn"), "robot")
     assert not alone.individuals and not alone.detectors
-    settings = recognise_on(settings, "cow", cow, [])
+    settings = recognise_on(settings, "cow", [])
     assert not settings.individuals and not settings.detectors
 
 
 def test_a_kind_that_does_not_move_on_with_its_preset_keeps_what_it_has(
     settings, presets
 ):
-    cow = presets.identities.get("cow")
-    settings = recognise_on(settings, "cow", cow, ["barn"])
+    settings = following(settings, presets, {"barn": WHOLE})
     before = settings.individuals["cow"].preset.version
     newer = presets.identities.get("cow.low-power")
     held = Choice("cow", auto_update=False)
@@ -280,8 +315,7 @@ def test_readers_read_the_followed_cameras_a_person_switches_on(settings, preset
     assert cameras_reading(settings, "cow") is None
     with pytest.raises(Problem, match="no_reader"):
         read_on(settings, "cow", ["barn"])
-    cow = presets.identities.get("cow")
-    settings = recognise_on(settings, "cow", cow, ["barn", "robot"])
+    settings = following(settings, presets, {"barn": WHOLE, "robot": WHOLE})
     assert cameras_reading(settings, "cow") == []
     settings = checked(read_on(settings, "cow", ["robot", "pen"]))
     # The calving pen is not followed, so nothing reads there.

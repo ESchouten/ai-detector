@@ -82,6 +82,16 @@ data class Check(val id: String)
 
 // ---- detectors --------------------------------------------------------------------------
 
+/** One of the things that the model of a detector knows, such as a raised tail. */
+@Serializable
+data class LookedFor(
+  val id: String,
+  val name: String,
+  val on: Boolean,
+  /** It only hints at what the detector is about, as a raised tail does at a calving. */
+  val hint: Boolean,
+)
+
 @Serializable
 data class Detector(
   val id: String,
@@ -92,6 +102,8 @@ data class Detector(
   /** It came with recognising a kind, and goes with it. */
   val brought: Boolean,
   val cameras: Map<String, Watched>,
+  /** What there is to choose from; nothing when its settings do not say. */
+  val classes: List<LookedFor>,
   val recipients: List<String>,
   val alarm: Boolean,
   val connection: String?,
@@ -120,6 +132,8 @@ data class DetectorChange(
   val recipients: List<String> = emptyList(),
   val alarm: Boolean = false,
   val connection: String? = null,
+  /** What it does not look for, of the things that its model knows. */
+  @SerialName("classes_off") val classesOff: Set<String>,
 )
 
 @Serializable
@@ -128,16 +142,16 @@ data class DetectorPreset(
   val name: String,
   val modes: List<String>,
   val kind: String?,
+  /** What its model knows, as a new detector begins with it. */
+  val classes: List<LookedFor>,
   /** It has a question for an AI. */
   val asks: Boolean,
 )
 
-/** Something to look for that setup offers, and the cameras it is looked for on. */
+/** Something that is offered for a camera, and the cameras that do it: what a [preset] detects, or
+ *  without one to tell the individuals of a kind apart. */
 @Serializable
-data class Task(val kind: String, val preset: String, val recognises: Boolean, val cameras: List<String>)
-
-@Serializable
-data class TaskChoice(val preset: String, val recognises: Boolean = false, val cameras: List<String>)
+data class Task(val kind: String, val preset: String?, val cameras: List<String>)
 
 // ---- who is told ------------------------------------------------------------------------
 

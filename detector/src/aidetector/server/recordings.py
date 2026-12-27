@@ -149,6 +149,8 @@ class Event(Located):
     detector: str | None
     kind: str | None
     camera: str | None
+    classes: tuple[str, ...]
+    """What the detector's model saw in it."""
     start: datetime
     end: datetime
     individuals: tuple[Someone, ...]
@@ -164,6 +166,7 @@ class Event(Located):
             detector=event.detector and intern(event.detector),
             kind=event.kind and intern(event.kind),
             camera=event.camera and intern(event.camera),
+            classes=tuple(map(intern, event.confidences)),
             start=moment(event.start),
             end=moment(event.end),
             individuals=tuple(map(Someone.of, event.individuals or [])),

@@ -111,7 +111,7 @@ private fun Parts(pages: Pages, onMonitoring: () -> Unit) {
   fun Part(part: Route.Part, modifier: Modifier = Modifier) = Box(modifier.fillMaxHeight()) {
     // What it was opened from is not always beside it, nor in the bar.
     val from = pages.open.getOrNull(pages.open.indexOf(part) - 1)
-    val back = from != null && (from !is Route.Part || part is Route.One && !room.wide)
+    val back = from != null && (from !is Route.Part || part is Route.One && !(room.wide && names))
     CompositionLocalProvider(LocalBack provides if (back) pages::back else null) {
       kept.SaveableStateProvider(if (part is Route.Site) "site" else part.address()) {
         when (part) {
@@ -133,9 +133,10 @@ private fun Parts(pages: Pages, onMonitoring: () -> Unit) {
         Part(Route.Today, Modifier.width(392.dp))
         VerticalDivider()
         Part(site, Modifier.weight(1f))
-        if (names) {
+        val one = parts.filterIsInstance<Route.One>().lastOrNull() ?: if (names) first() else null
+        if (names || one != null) {
           VerticalDivider()
-          Box(Modifier.width(384.dp)) { (parts.filterIsInstance<Route.One>().lastOrNull() ?: first())?.let { Part(it) } ?: SearchPart() }
+          Box(Modifier.width(384.dp)) { one?.let { Part(it) } ?: SearchPart() }
         }
       }
       else -> Row {

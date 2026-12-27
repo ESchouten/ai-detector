@@ -298,6 +298,7 @@ def _event_policy(settings: YoloConfig) -> PolicyOf:
             inactivity_timeout=_per_class(
                 settings.timeout, label, base.inactivity_timeout
             ),
+            interval=_per_class(settings.frames_interval, label, base.interval),
         )
 
     return policy
@@ -453,6 +454,7 @@ def _open_worker(run: _Run, name: str) -> DetectorWorker:
                     if watched.area is not None
                 },
                 kinds=[rules.labels for rules in config.individuals.values()],
+                off=settings.classes_off,
             )
         )
         detector = opened

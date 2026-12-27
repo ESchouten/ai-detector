@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from collections.abc import Mapping, Sequence
+from collections.abc import Collection, Mapping, Sequence
 from dataclasses import dataclass
 
 from aidetector.configuration.detectors import (
@@ -29,7 +29,7 @@ from aidetector.server.settings.model import (
     without,
     written,
 )
-from aidetector.server.settings.presets import PresetDetector
+from aidetector.server.settings.presets import PresetDetector, classes_of
 
 
 @dataclass(frozen=True)
@@ -44,6 +44,9 @@ class Chosen:
     alarm: bool = False
     connection: str | None = None
     """The AI connection its question is asked through; none to not ask it."""
+    classes_off: Collection[str] | None = None
+    """What it does not look for; None for what its preset leaves out, or what
+    it did not look for before."""
 
 
 def detector(settings: Settings, id: str) -> DetectorConfig:
@@ -93,8 +96,25 @@ def _made(
         # A person may have set up webhooks; its recordings go where the preset says.
         exporters["webhook"] = [written(w) for w in present.exporters.webhook]
     return from_preset(
-        chosen.preset, preset, name=name, cameras=chosen.cameras, exporters=exporters
+        chosen.preset,
+        preset,
+        present,
+        name=name,
+        cameras=chosen.cameras,
+        exporters=exporters,
     )
+
+
+def _without(detector: DetectorConfig, off: Collection[str] | None) -> DetectorConfig:
+    """The detector that looks for all of its classes but these, where there is
+    something to choose; None leaves that as it is."""
+    classes = classes_of(detector)
+    if off is None or not classes:
+        return detector
+    left_out = tuple(name for name in classes if name in off)
+    if left_out == classes:
+        raise Problem("choose_what_to_look_for")
+    return changed(detector, classes_off=left_out)
 
 
 def _follows(detector: DetectorConfig, choice: Choice) -> bool:
@@ -138,7 +158,7 @@ def save_detector(
     }
     if choice and saved.preset:
         changes["preset"] = changed(saved.preset, auto_update=choice.auto_update)
-    saved = changed(saved, **changes)
+    saved = _without(changed(saved, **changes), chosen.classes_off)
     saved = ringing(alerting(saved, chosen.recipients), chosen.alarm)
     id = id or new_id("detector", settings.detectors)
     detectors = {**settings.detectors, id: look_as_preset(saved, presets)}

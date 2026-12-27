@@ -24,6 +24,8 @@ data class Recording(
   val start: LocalDateTime,
   val duration: Double,
   val confidence: Double,
+  /** What was seen, and how sure the detector was of each. */
+  val confidences: Map<String, Double>,
   val kind: String? = null,
   val detector: String? = null,
   val camera: String? = null,

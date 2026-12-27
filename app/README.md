@@ -12,7 +12,7 @@ Another device needs a code once, which that same page shows, also as a QR code.
 
 ## The three parts
 
-**Today**, **The barn** and one **Cow** are beside each other on a computer. A tablet shows two of them, and a phone one at a time, with the way to the others at the bottom. The words for who is watched and where come from [their kind](../config/README.md#kinds).
+**Today**, **The barn** and, once cows are [recognised](#settings), one **Cow** are beside each other on a computer. A tablet shows two of them, and a phone one at a time, with the way to the others at the bottom. The words for who is watched and where come from [their kind](../config/README.md#kinds).
 
 ### Today
 
@@ -53,17 +53,17 @@ Type a number or name to find her. Her page has a picture that follows her while
 What a camera looks for is set at that camera. The rest is behind the gear on **Today**:
 
 - **Who gets the alerts** connects phones, groups and channels on Telegram, with quiet hours in which messages come without sound. Under an alert are buttons to review it. The **phone alarm** rings loudly, also at night, with the free ntfy app. Whoever knows the name of the alarm can hear it, so keep it to yourself.
-- **Agrigate** knows who is somewhere, so cows get their name as they leave a milking robot or a feeding station. The exit is found automatically, or tap it in the picture. The page also shows whether the systems that Agrigate reads still answer, such as T4C. Once one is gone for five minutes, for example because its password was changed, **Today** says so.
+- **Agrigate**, there once cows are recognised, knows who is somewhere, so they get their name as they leave a milking robot or a feeding station. The exit is found automatically, or tap it in the picture. The page also shows whether the systems that Agrigate reads still answer, such as T4C. Once one is gone for five minutes, for example because its password was changed, **Today** says so.
 - **Phones and computers** connects them.
-- **Recognise cows** turns recognising on for cameras that show them well, and has them named by the number on their ear tag. It says so when the picture of a camera is too small to read that in.
 - **Check by an AI** connects a service that looks at a recording before anybody gets an alert.
 - **Language and appearance** sets the language for every device and the alerts, and light or dark for this one.
 - **Updates and starting up**, only on the computer itself, has new versions and opening at sign-in. **Previews too** also offers previews; turned off, a computer on a preview waits for the next official release.
 - **Storage** shows what takes space, and removes old recordings and unused models.
 - **Backup** saves all settings in one file, with the passwords of the cameras in it, and without recordings and names. It also restores one, also of version 1.0, which the first step of setup offers too.
 - **Warning when it stops** has a service such as Healthchecks.io or Uptime Kuma warn you when it hears nothing any more. Nothing else can warn you when the computer is off.
+- **Experimental** has **Recognise cows**, which can make mistakes and can still change, so it is off until you switch it on and choose cameras that show them well. From then on the app speaks of single cows. They can also get their name by the number on their ear tag; the app says so when the picture of a camera is too small to read that in. Switching it off keeps the names and pictures.
 - **Cameras** adds, renames and removes them. For a new address you see its picture first.
-- **What to look for** has every detector: on which cameras, in the whole picture or a part of it, who is told, and whether an AI checks it first. **Load on the computer** chooses a lighter or heavier variant. With **Use better models automatically**, it gets a newer model within a day.
+- **What to look for** has every detector: on which cameras, in the whole picture or a part of it, who is told, and whether an AI checks it first. **What counts** switches off what you do not want to hear of, such as the calf after a calving: it is then not recorded and gives no alerts, also with a newer model. For calvings a raised tail can be switched on, often the first sign. A tail can stay up for hours after the calving too, and each ten minutes of it can give an alert, so it begins off, and the app does not call it a calving. **Load on the computer** chooses a lighter or heavier variant. With **Use better models automatically**, it gets a newer model within a day.
 - **Log and diagnostics** shows what the detector writes, and saves a file for whoever helps you, without passwords and keys.
 - **Settings as text** has everything, also what has no page of its own.
 

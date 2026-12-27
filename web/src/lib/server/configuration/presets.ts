@@ -102,7 +102,8 @@ async function fetchPresets(signal: AbortSignal): Promise<void> {
 
 /**
  * Detectors that follow a preset take its newest settings, such as a newer model, and identities
- * whose saved settings this version cannot read take those of their preset again. When the
+ * whose saved settings this version cannot read take those of their preset again. The AI check
+ * goes along with the models of this version, unless a person chose others. When the
  * published presets cannot be fetched, or the new model cannot be downloaded, they keep the
  * settings they have.
  */
@@ -112,6 +113,8 @@ async function updateFollowedPresets(quit: AbortSignal): Promise<void> {
 			webLog.info(
 				'The saved identity settings did not fit this version; identities have the settings of their preset again.'
 			);
+		if (await configuration.renewModels())
+			webLog.info('The AI check now asks the present models of Google Gemini.');
 		await fetchPresets(AbortSignal.timeout(10_000));
 		const ready: DetectorPreset[] = [];
 		for (const preset of newerPresets(await configuration.read(), await readPresets())) {

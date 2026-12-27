@@ -87,7 +87,7 @@ class _Request(NamedTuple):
     url: str
     authorization: dict[str, str]
     body: dict[str, Any]
-    reply: type[_Generated | _Completion]
+    reply: type[_Generated | _Decision | _Completion]
 
 
 def ask(
@@ -121,8 +121,7 @@ def ask(
     if not response.ok:
         raise NoAnswer(_refused(response))
     try:
-        reply = request.reply.model_validate_json(response.content)
-        return _Answer.model_validate_json(reply.text).detected
+        return request.reply.model_validate_json(response.content).detected
     except ValidationError:
         raise NoAnswer(Failure.ANSWER) from None
 
@@ -155,18 +154,49 @@ class _Generated(BaseModel):
     candidates: Annotated[list[_Candidate], Field(min_length=1)]
 
     @property
-    def text(self) -> str:
+    def detected(self) -> bool:
         parts = self.candidates[0].content.parts
-        return "".join(part.text for part in parts if not part.thought)
+        text = "".join(part.text for part in parts if not part.thought)
+        return _Answer.model_validate_json(text).detected
+
+
+class _Probability(BaseModel):
+    noul: Annotated[float, Field(ge=0, le=1)]
+
+
+class _Decisions(BaseModel):
+    detected: _Probability
+
+
+class _Decision(BaseModel):
+    answers: _Decisions
+
+    @property
+    def detected(self) -> bool:
+        return self.answers.detected.noul >= 0.5
 
 
 def _gemini(
     address: str, key: str | None, model: str, question: str, media: Media
 ) -> _Request:
     data = b64encode(media.content).decode("ascii")
+    authorization = {"x-goog-api-key": key} if key else {}
+    if model.startswith("gemini-decision"):
+        # These write no text: they give the probability of a yes.
+        shown = "video" if media.type == MP4 else "image"
+        return _Request(
+            f"{address}/decisions",
+            authorization,
+            {
+                "model": model,
+                "input": [{"type": shown, "data": data, "mime_type": media.type}],
+                "questions": {"detected": {"type": "noul", "instructions": question}},
+            },
+            _Decision,
+        )
     return _Request(
         f"{address}/models/{model}:generateContent",
-        {"x-goog-api-key": key} if key else {},
+        authorization,
         {
             "contents": [
                 {
@@ -201,8 +231,8 @@ class _Completion(BaseModel):
     choices: Annotated[list[_Choice], Field(min_length=1)]
 
     @property
-    def text(self) -> str:
-        return self.choices[0].message.content
+    def detected(self) -> bool:
+        return _Answer.model_validate_json(self.choices[0].message.content).detected
 
 
 def _openai(

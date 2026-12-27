@@ -20,7 +20,7 @@ import type { CameraDevice, Config, DetectorPreset, IdentityPreset } from '../..
 import { UserError } from '../../user-error.ts';
 import type { CameraMove } from '../cameras/identity.ts';
 import { serialQueue } from '../serial.ts';
-import { deleteConnection, saveConnection } from './ai-connections.ts';
+import { deleteConnection, renewModels, saveConnection } from './ai-connections.ts';
 import { deleteAlarm, deleteRecipient, saveAlarm, saveRecipient } from './alerts.ts';
 import {
 	relocateCameras,
@@ -258,6 +258,11 @@ export class ConfigurationStore {
 
 	deleteConnection(id: string): Promise<void> {
 		return this.update((config) => deleteConnection(config, id));
+	}
+
+	/** Connections whose models nobody chose take the present ones; says whether any did. */
+	renewModels(): Promise<boolean> {
+		return this.update(renewModels);
 	}
 
 	/** `presets` give the Telegram settings of a detector that follows one. */

@@ -15,6 +15,12 @@ def generated(text):
     return {"candidates": [{"content": {"role": "model", "parts": [{"text": text}]}}]}
 
 
+def decided(probability):
+    """And as Gemini Decision does."""
+    answer = {"type": "noul", "noul": probability}
+    return {"answers": {"detected": answer}}
+
+
 def replying(monkeypatch, *replies):
     """Have services reply in turn, the last from then on: each a reply, or an
     HTTP status or an exception. What is asked, by address."""

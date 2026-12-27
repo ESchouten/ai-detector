@@ -1,10 +1,12 @@
 import type { DetectorConfig } from './schema.ts';
 
-export const GEMINI_MODELS = [
+/** Google's models with a free limit of their own, best first. */
+export const GEMINI_MODELS: [string, ...string[]] = [
+	'gemini/gemini-decision-2',
+	'gemini/gemini-helium',
+	'gemini/gemini-4-hydrogen',
 	'gemini/gemini-3.8-flash',
-	'gemini/gemini-3.7-flash',
 	'gemini/gemini-3.6-flash',
-	'gemini/gemini-3.5-flash',
 	'gemini/gemini-3.5-flash-lite',
 	'gemini/gemini-3.1-flash-lite'
 ];

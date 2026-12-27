@@ -4,8 +4,9 @@ A place is somewhere such as a milking robot's box where something other than
 the camera knows which individual is: it read a responder there. Its exit is
 marked as one point where an individual comes out: the track first seen there
 whose outline comes over that point is the individual the place says it let
-out. When a place's exit on a camera is set to `"auto"`, that point is found
-by itself (`exits.py`).
+out. So is one that was followed in the place, as it walks out of where it
+stood during the visit. When a place's exit on a camera is set to `"auto"`,
+that point is found by itself (`exits.py`).
 """
 
 from __future__ import annotations
@@ -33,6 +34,10 @@ logger = logging.getLogger(__name__)
 # since it came over the exit to have come out, and which word of the provider is
 # about it, are `individuals.places.departure` in the configuration.
 FORGOTTEN = 600.0
+# Seconds a track must stand still for it to have been in a place, and seconds
+# without its box after which one found elsewhere did not walk there from it.
+STOOD = 10.0
+LOST = 2.0
 # Seconds in which one that walks through a place, such as a selection gate,
 # is at its exit. Its word is too old after that: it was about one that the
 # camera missed, and would go to the next, whose word would go to the one after.
@@ -56,9 +61,20 @@ class Provider(Protocol):
 
 
 @dataclass
+class _Spot:
+    """Where a track stood still, since when and until when."""
+
+    box: Place
+    since: datetime
+    until: datetime
+
+
+@dataclass
 class _Stay:
     first: datetime
     seen: datetime
+    # Where it stands now.
+    spot: _Spot
     # Whether the track may have come from the place, when its outline came
     # over the exit, and whether it is known what came of it.
     near: bool = False
@@ -66,6 +82,27 @@ class _Stay:
     left: bool = False
     # Where it was first seen, until that is counted to find the exit.
     born: Point | None = None
+    # Where it stood before, for one that was followed in there.
+    stood: _Spot | None = None
+
+    @classmethod
+    def begin(cls, now: datetime, box: Place, stood: _Spot | None = None) -> _Stay:
+        return cls(now, now, _Spot(box, now, now), born=_middle(box), stood=stood)
+
+    def goes_on(self, now: datetime, box: Place) -> _Stay:
+        """Take in where it is now. One that stood still and walks clear of that
+        spot is as one first seen then: it may have stood in the place."""
+        spot = self.spot
+        if _within(_middle(box), spot.box):
+            spot.until = now
+        elif (now - self.seen).total_seconds() > LOST or (
+            spot.until - spot.since
+        ).total_seconds() < STOOD:
+            self.spot = _Spot(box, now, now)
+        elif _clear(box, spot.box):
+            return _Stay.begin(now, box, spot)
+        self.seen = now
+        return self
 
 
 @dataclass
@@ -152,19 +189,16 @@ class ProviderPlace[T: Hashable]:
         """Whether a box lies over the exit."""
         if self.exit is None:
             return False
-        (x, y), (left, top, right, bottom) = self.exit, box
-        return left <= x <= right and top <= y <= bottom
+        return _within(self.exit, box)
 
     def _watch(self, now: datetime, boxes: Mapping[T, Place], over: set[T]) -> None:
         for track, stay in list(self._stays.items()):
             if (now - stay.seen).total_seconds() >= FORGOTTEN:
                 del self._stays[track]
-        for track, (left, top, right, bottom) in boxes.items():
+        for track, box in boxes.items():
             stay = self._stays.get(track)
-            if stay is None:
-                middle = (left + right) / 2, (top + bottom) / 2
-                stay = self._stays[track] = _Stay(now, now, born=middle)
-            stay.seen = now
+            stay = _Stay.begin(now, box) if stay is None else stay.goes_on(now, box)
+            self._stays[track] = stay
             if (
                 self._finder is not None
                 and stay.born is not None
@@ -174,15 +208,17 @@ class ProviderPlace[T: Hashable]:
                 stay.born = None
             if stay.came is not None or self.exit is None:
                 continue
-            if not self.over((left, top, right, bottom)):
+            if not self.over(box):
                 # One that has gone on from the exit is a passer-by, not who
                 # the place lets out much later.
                 stay.near = False
                 continue
-            if (now - stay.first).total_seconds() <= self.rules.appeared_max:
+            within = self.rules.appeared_max if stay.stood is None else 0
+            if (now - stay.first).total_seconds() <= within:
                 # One first seen over the exit, or just beside it a moment
                 # before, may have come from the place unseen, even while bars
-                # keep its outline off the exit.
+                # keep its outline off the exit. One that was followed before
+                # must walk straight from where it stood to the exit.
                 stay.near = True
             if track in over:
                 stay.came = now
@@ -219,6 +255,9 @@ class ProviderPlace[T: Hashable]:
             logger.info("One came out of %s, which let nobody out", self.name)
             return None
         at, name, kind = out
+        if stay.stood is not None and not self._served(at, stay.stood):
+            logger.info("One that stood elsewhere came by the exit of %s", self.name)
+            return None
         self._named_until = at
         self._refused = None
         logger.info(
@@ -259,6 +298,18 @@ class ProviderPlace[T: Hashable]:
                 name,
             )
         return next((out for out in outs if came < out[0] <= late), None)
+
+    def _served(self, at: datetime, stood: _Spot) -> bool:
+        """Whether one stood still for most of the time from the place
+        identifying the one it let out at `at` until then."""
+        outs = [out for out, *_ in self.provider.left(self.name, datetime.min)]
+        before = max((out for out in outs if out < at), default=datetime.min)
+        began = self.provider.identified(self.name, before)
+        return (
+            began is not None
+            and began < at
+            and 2 * (min(stood.until, at) - max(stood.since, began)) >= at - began
+        )
 
     def _passed(self, out: Out) -> bool:
         """Whether it walked through: let out the moment it was identified."""
@@ -316,3 +367,23 @@ class ProviderPlace[T: Hashable]:
             left = left[:-1]
         self._named = [at for at in self._named if left and at >= left[0]]
         return len(left), min(len(left), len(self._named))
+
+
+def _middle(box: Place) -> Point:
+    left, top, right, bottom = box
+    return (left + right) / 2, (top + bottom) / 2
+
+
+def _within(point: Point, box: Place) -> bool:
+    (x, y), (left, top, right, bottom) = point, box
+    return left <= x <= right and top <= y <= bottom
+
+
+def _clear(one: Place, other: Place) -> bool:
+    """Whether two boxes have nothing in common."""
+    return (
+        one[2] <= other[0]
+        or other[2] <= one[0]
+        or one[3] <= other[1]
+        or other[3] <= one[1]
+    )

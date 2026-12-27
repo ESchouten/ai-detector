@@ -27,11 +27,12 @@ from aidetector.individuals.names import Word
 Out = tuple[datetime, str, str]
 
 logger = logging.getLogger(__name__)
-# Seconds without its box after which a track near a place is forgotten. How
-# long it must be followed since it came over the exit to have come out, and
-# which word of the provider is about it, are `individuals.places.departure` in the
-# configuration.
-FORGOTTEN = 30.0
+# Seconds without its box after which a track near a place is forgotten. One that
+# is back sooner is not first seen then: when a tracker's number turns out to be
+# on another individual, that one's track goes on. How long it must be followed
+# since it came over the exit to have come out, and which word of the provider is
+# about it, are `individuals.places.departure` in the configuration.
+FORGOTTEN = 600.0
 # Seconds in which one that walks through a place, such as a selection gate,
 # is at its exit. Its word is too old after that: it was about one that the
 # camera missed, and would go to the next, whose word would go to the one after.

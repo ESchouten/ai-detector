@@ -112,6 +112,39 @@ def remove_alarm(settings: Settings) -> Settings:
 
 # ---- AI connections ---------------------------------------------------------------------
 
+GOOGLE_MODELS = (
+    "gemini/gemini-decision-2",
+    "gemini/gemini-helium",
+    "gemini/gemini-4-hydrogen",
+    "gemini/gemini-3.8-flash",
+    "gemini/gemini-3.6-flash",
+    "gemini/gemini-3.5-flash-lite",
+    "gemini/gemini-3.1-flash-lite",
+)
+"""Google's models with a free limit of their own, best first."""
+_FORMER_GOOGLE_MODELS = (
+    "gemini/gemini-3.8-flash",
+    "gemini/gemini-3.7-flash",
+    "gemini/gemini-3.6-flash",
+    "gemini/gemini-3.5-flash",
+    "gemini/gemini-3.5-flash-lite",
+    "gemini/gemini-3.1-flash-lite",
+)
+"""What `GOOGLE_MODELS` was in version 1.0."""
+
+
+def renew_models(settings: Settings) -> Settings:
+    """Connections that still have the former models of Google go on with the
+    present ones; whoever chose others keeps those."""
+    return settings.having(
+        ai_connections={
+            id: changed(connection, model=GOOGLE_MODELS)
+            if connection.model == _FORMER_GOOGLE_MODELS
+            else connection
+            for id, connection in settings.ai_connections.items()
+        }
+    )
+
 
 def save_connection(
     settings: Settings, id: str | None, connection: AiConnectionConfig

@@ -58,7 +58,7 @@ class MadeUp : AutoCloseable {
   @Volatile
   var snapshot = Snapshot(
     language = "en", chosen = true, cameras = emptyList(), detectors = emptyList(), recipients = emptyList(), alarm = null,
-    connections = emptyList(), kinds = emptyList(), agrigate = null, heartbeat = null, detectorPresets = emptyList(),
+    connections = emptyList(), googleModels = listOf("gemini/best", "gemini/next"), kinds = emptyList(), agrigate = null, heartbeat = null, detectorPresets = emptyList(),
     identityPresets = emptyList(), tasks = emptyList(), trouble = null,
   )
 
@@ -150,8 +150,8 @@ class MadeUp : AutoCloseable {
       val (status, text) = made(request)
       return call.respondText(text, ContentType.Application.Json, status)
     }
-    val described = Described.operation(call.request.httpMethod.value, call.request.path())?.answer
-      ?: return call.respond(HttpStatusCode.NotFound)
+    val operation = Described.operation(call.request.httpMethod.value, call.request.path()) ?: return call.respond(HttpStatusCode.NotFound)
+    val described = operation.answer ?: return call.respond(HttpStatusCode.NoContent)
     val changed = described["\$ref"].toString().endsWith("/Changed\"")
     call.respondText(
       if (changed) json.encodeToString(Changed(null, snapshot)) else Described.example(described, 0).toString(), ContentType.Application.Json,

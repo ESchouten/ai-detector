@@ -57,6 +57,7 @@ from aidetector.server.problems import Problem
 from aidetector.server.providers import following as outside
 from aidetector.server.providers.provider import Individual
 from aidetector.server.recordings import Archive, Event
+from aidetector.server.settings.alerts import renew_models
 from aidetector.server.settings.cameras import Move, move, remember_device
 from aidetector.server.settings.following import follow, newer
 from aidetector.server.settings.kinds import Fields, Teller
@@ -185,6 +186,12 @@ class Installation(Around):
             if refitted := await self.store.refit():
                 logger.info("They follow their presets as those are now")
                 self._go_on_with(refitted)
+        if renew_models(self.settings) != self.settings:
+            try:
+                await self.change(renew_models)
+                logger.info("The AI check asks the present models of Google")
+            except OSError:
+                logger.exception("The AI check keeps the former models of Google")
 
     # ---- around the detector -------------------------------------------------------------
 

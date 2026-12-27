@@ -36,8 +36,12 @@ class Robot:
 
     def named(self, place, after, until):
         assert place == "Robot 1"
-        names = [name for moment, name in self.said if after < moment <= until]
+        said = [*self.said, *((moment, name) for moment, name, _ in self.out if name)]
+        names = [name for moment, name in sorted(said) if after < moment <= until]
         return names[-1] if names else None
+
+    def identified(self, place, after):
+        return next((moment for moment, _ in self.said if moment > after), None)
 
     def serving(self, place, at):
         return any(start <= at < end for start, end in self.visits)
@@ -141,6 +145,12 @@ def test_whom_a_place_let_out_is_not_who_comes_out_once_it_has_named_the_next():
     # 412 is refused and comes out as the place says so.
     robot.out.append((at(23), "412", "refused"))
     assert walk(place, [{2: COMING}] * 4, start=22) == {2: (24, "412")}
+
+
+def test_one_may_stand_in_a_place_for_minutes_after_it_let_her_out():
+    visit = Robot(named=[(0, "73")], visits=[(5, 300)], out=[(300, "73")])
+    place = ProviderPlace("Robot 1", visit, RULES, EXIT)
+    assert walk(place, [{1: COMING}] * 3, start=500) == {1: (502, "73")}
 
 
 def test_one_the_camera_missed_at_a_gate_does_not_shift_the_names_after_it():
@@ -269,6 +279,9 @@ class Robots:
             for second, name, kind in self.out.get(place, ())
             if at(second) > after
         ]
+
+    def identified(self, place, after):
+        return None
 
 
 def test_one_that_was_at_another_watched_place_since_is_not_who_comes_out():

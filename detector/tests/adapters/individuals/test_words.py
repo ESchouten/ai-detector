@@ -77,6 +77,7 @@ def test_a_track_that_leaves_a_robot_has_the_name_and_its_pictures_are_kept(tmp_
 
 
 def test_a_track_that_is_still_known_holds_no_pictures_once_they_are_saved(tmp_path):
+    gc.collect()  # What other tests left.
     register = register_of(tmp_path)
     robot = Robot()
     follower = at_robot(register, robot)

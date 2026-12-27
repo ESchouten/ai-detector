@@ -18,6 +18,7 @@ from aidetector.adapters.ai import Failure
 from aidetector.server.api.app import create_app, openapi
 from aidetector.server.problems import Code
 from aidetector.server.providers import following
+from tests.server.fakes import FORMER_GOOGLE_MODELS
 from tests.server.test_individuals import id as sighting_id
 from tests.server.test_individuals import sighting
 from tests.server.test_providers import FARM, TOKEN
@@ -355,6 +356,22 @@ def test_an_ai_is_tried_by_the_detector_and_then_asked_by_those_that_waited_for_
     assert added["snapshot"]["detectors"][0]["connection"] == added["id"]
     left = ok(local.delete(f"/connections/{added['id']}"))["snapshot"]
     assert left["connections"] == [] and left["detectors"][0]["connection"] is None
+
+
+def test_a_connection_goes_along_with_newer_models_of_google_unless_others_were_chosen(
+    installation, request
+):
+    google = {"name": "Google Gemini", "key": "secret", "model": FORMER_GOOGLE_MODELS}
+    own = {"name": "Mine", "key": "secret", "model": FORMER_GOOGLE_MODELS[:-1]}
+    config = installation.paths.config
+    connections = {"google": google, "own": own}
+    config.write_text(json.dumps({"cameras": {}, "ai_connections": connections}))
+    snapshot = ok(request.getfixturevalue("local").get("/snapshot"))
+    newest = snapshot["google_models"]
+    assert [each["model"] for each in snapshot["connections"]] == [newest, own["model"]]
+    # The detector reads them from the file.
+    saved = json.loads(config.read_text())["ai_connections"]
+    assert saved == {"google": {**google, "model": newest}, "own": own}
 
 
 def test_the_app_has_words_for_every_way_an_ai_can_fail():

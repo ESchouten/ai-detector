@@ -6,6 +6,18 @@ import httpx
 from distlib.scripts import ScriptMaker
 
 PROGRAMS = Path(__file__).parent / "programs"
+FORMER_GOOGLE_MODELS = [
+    f"gemini/gemini-{name}"
+    for name in (
+        "3.8-flash",
+        "3.7-flash",
+        "3.6-flash",
+        "3.5-flash",
+        "3.5-flash-lite",
+        "3.1-flash-lite",
+    )
+]
+"""What version 1.0 saved in a connection to Google."""
 
 
 def program(directory: Path, name: str) -> Path:

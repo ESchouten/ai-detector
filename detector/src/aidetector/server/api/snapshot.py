@@ -24,6 +24,7 @@ from aidetector.server.monitoring.status import Trouble
 from aidetector.server.ntfy import subscribe_link
 from aidetector.server.problems import Problem
 from aidetector.server.providers.agrigate import Agrigate
+from aidetector.server.settings.alerts import GOOGLE_MODELS
 from aidetector.server.settings.detectors import cameras_detecting
 from aidetector.server.settings.following import (
     Choice,
@@ -195,6 +196,8 @@ class Snapshot(BaseModel):
     recipients: list[Recipient]
     alarm: Alarm | None
     connections: list[Connection]
+    google_models: list[str]
+    """What a new connection to Google asks, in this order."""
     kinds: list[KindOf]
     agrigate: AgrigateConfig | None
     heartbeat: Heartbeat | None
@@ -360,6 +363,7 @@ def snapshot(server: Installation, asked: str) -> Snapshot:
             Connection(id=id, **connection.model_dump())
             for id, connection in settings.ai_connections.items()
         ],
+        google_models=list(GOOGLE_MODELS),
         kinds=_kinds(server, presets, language),
         agrigate=settings.providers.agrigate,
         heartbeat=Heartbeat(url=health.url, interval=health.interval)

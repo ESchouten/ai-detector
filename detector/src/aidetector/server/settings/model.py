@@ -27,7 +27,7 @@ type Json = dict[str, Any]
 SCHEMA_URL = "https://raw.githubusercontent.com/ESchouten/ai-detector/main/config/config.schema.json"
 
 
-def changed[T: ConfigModel](model: T, **values: Any) -> T:
+def changed[T: ConfigModel](model: T, /, **values: Any) -> T:
     """A copy with these values. A value that is the default is left out of
     the file."""
     copy = model.model_copy(update=values)

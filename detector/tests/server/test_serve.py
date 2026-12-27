@@ -13,7 +13,7 @@ import psutil
 import pytest
 
 from aidetector.server.main import CANNOT_LISTEN, PORTS, listen
-from tests.server.fakes import program
+from tests.server.fakes import FORMER_GOOGLE_MODELS, program
 from tests.server.test_api import until
 
 
@@ -90,7 +90,11 @@ def test_a_disk_without_room_does_not_keep_monitoring_off(serve, tmp_path, port)
 
     barn = {"name": "Barn", "source": "rtsp://camera.local/live"}
     heat = {"name": "Heat", "cameras": {"barn": {}}}
-    settings = {"cameras": {"barn": barn}, "detectors": {"detector-1": heat}}
+    settings = {
+        "cameras": {"barn": barn},
+        "detectors": {"detector-1": heat},
+        "ai_connections": {"google": {"model": FORMER_GOOGLE_MODELS}},
+    }
     (tmp_path / "config.json").write_text(json.dumps(settings))
     (tmp_path / "app.json").write_text(json.dumps({"monitoring": True}))
     ended = datetime.now().astimezone() - timedelta(hours=1)

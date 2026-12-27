@@ -6578,6 +6578,13 @@
             "type": "array",
             "title": "Connections"
           },
+          "google_models": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Google Models"
+          },
           "kinds": {
             "items": {
               "$ref": "#/components/schemas/KindOf"
@@ -6646,6 +6653,7 @@
           "recipients",
           "alarm",
           "connections",
+          "google_models",
           "kinds",
           "agrigate",
           "heartbeat",

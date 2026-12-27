@@ -146,7 +146,7 @@ An entry of `ai_connections` has a `model`, or an ordered list of them, the serv
 
 A model's name begins with its service: `gemini/`, or one that takes chat completions as OpenAI does: `openai/`, `openrouter/`, `mistral/`, `groq/`, `xai/`, `ollama/`, `lm_studio/` or `hosted_vllm/`. Any other service that does needs a `url`, up to and without `/chat/completions`. Only Gemini, OpenRouter and vLLM are known to take a video; ask the others with `strategy` `"IMAGE"`.
 
-The answer must be exactly one Boolean field, `detected`; a valid negative answer is final. Transient failures retry, invalid answers and permanent errors move to the next model, and a media encoding failure moves to the next entry. Media sent for verification has no overlays.
+The answer must be exactly one Boolean field, `detected`; a valid negative answer is final. Google's `gemini/gemini-decision-…` models give a probability instead, and at least 0.5 is a yes. Transient failures retry, invalid answers and permanent errors move to the next model, and a media encoding failure moves to the next entry. Media sent for verification has no overlays.
 
 The outcomes are **approved**, **rejected**, **unvalidated** (no final verdict) and **failed** (no verifier could answer). A failed verification sends no notification; disk can keep it under `unvalidated` with `validation_error`.
 

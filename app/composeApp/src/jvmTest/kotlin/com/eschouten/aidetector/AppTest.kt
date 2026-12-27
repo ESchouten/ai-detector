@@ -64,6 +64,7 @@ import com.eschouten.aidetector.api.Matter
 import com.eschouten.aidetector.api.Milestone
 import com.eschouten.aidetector.api.Named
 import com.eschouten.aidetector.api.Naming
+import com.eschouten.aidetector.api.NewConnection
 import com.eschouten.aidetector.api.NewRecipient
 import com.eschouten.aidetector.api.OutOfReach
 import com.eschouten.aidetector.api.Overview
@@ -615,6 +616,19 @@ class AppTest {
       press("Stop")
       isGone("Agrigate")
       find(switch).assertIsOff()
+    }
+  }
+
+  @Test
+  fun googleIsAskedThroughTheModelsThatTheServerKnows() {
+    server.watches()
+    server.answer("POST connections") { Changed("google", server.snapshot) }
+    shown(app = { App(device, Server(server.address), Pages(mutableStateListOf(Route.Today, Route.Edit(Editable.Ai)))) }) {
+      type("Key", "secret")
+      press("Try it and save")
+      val google = NewConnection("Google Gemini", server.snapshot.googleModels, "secret")
+      assertEquals(google, sent("POST connections/test"))
+      assertEquals(google, sent("POST connections"))
     }
   }
 

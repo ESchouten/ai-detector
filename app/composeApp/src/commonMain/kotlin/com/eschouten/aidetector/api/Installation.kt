@@ -16,6 +16,8 @@ data class Snapshot(
   val recipients: List<Recipient>,
   val alarm: Alarm?,
   val connections: List<Connection>,
+  /** What a new connection to Google asks: the first, and the others when it does not answer, as each has a limit of its own. */
+  @SerialName("google_models") val googleModels: List<String>,
   val kinds: List<Kind>,
   val agrigate: AgrigateAt?,
   val heartbeat: Heartbeat?,

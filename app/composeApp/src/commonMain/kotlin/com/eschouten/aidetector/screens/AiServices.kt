@@ -35,10 +35,6 @@ import com.eschouten.aidetector.ui.rememberWork
 
 private const val GOOGLE = "gemini/"
 
-/** The first is asked; the others when it does not answer, as each has a limit of its own. */
-private val GOOGLE_MODELS = listOf("3.8-flash", "3.7-flash", "3.6-flash", "3.5-flash", "3.5-flash-lite", "3.1-flash-lite")
-  .map { "${GOOGLE}gemini-$it" }
-
 val Connection.title: String get() = name ?: model.first()
 
 @Composable
@@ -89,7 +85,7 @@ fun AiForm(connection: Connection?, onSaved: (String) -> Unit) {
       val first = if (google) "Google Gemini" else asked.firstOrNull().orEmpty()
       generateSequence(2) { it + 1 }.map { "$first $it" }.let { sequenceOf(first) + it }.first { it !in taken }
     },
-    model = if (google && connection == null) GOOGLE_MODELS else asked,
+    model = if (google && connection == null) session.snapshot.googleModels else asked,
     key = key.trim().ifEmpty { null },
     url = address.trim().ifEmpty { null }.takeUnless { google },
     headers = connection?.headers.orEmpty(),

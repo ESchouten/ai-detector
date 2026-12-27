@@ -7,7 +7,7 @@ import requests
 
 from aidetector.adapters.ai import JPEG, MP4, Failure, Media, NoAnswer, ask
 from aidetector.configuration.services import AiConnectionConfig
-from tests.support.ai import generated, replying, said
+from tests.support.ai import decided, generated, replying, said
 
 PICTURE, CLIP = Media(JPEG, b"a picture"), Media(MP4, b"a clip")
 SCHEMA = {
@@ -51,6 +51,23 @@ def test_gemini_is_asked_in_its_own_way_with_the_video(monkeypatch):
         "generationConfig": {
             "responseMimeType": "application/json",
             "responseJsonSchema": SCHEMA,
+        },
+    }
+
+
+@pytest.mark.parametrize(("media", "kind"), [(PICTURE, "image"), (CLIP, "video")])
+def test_gemini_decision_is_asked_for_a_probability(monkeypatch, media, kind):
+    requests_ = replying(monkeypatch, decided(0.93), decided(0.5), decided(0.49))
+    model = "gemini/gemini-decision-x"
+    assert [asked(model, media, key="farm") for _ in range(3)] == [True, True, False]
+    url, request = requests_[0]
+    assert url == "https://generativelanguage.googleapis.com/v1beta/decisions"
+    assert request["headers"] == {"x-goog-api-key": "farm"}
+    assert request["json"] == {
+        "model": "gemini-decision-x",
+        "input": [{"type": kind, "data": encoded(media), "mime_type": media.type}],
+        "questions": {
+            "detected": {"type": "noul", "instructions": "Is a cow there?"},
         },
     }
 
@@ -145,9 +162,10 @@ def test_only_one_boolean_is_an_answer(monkeypatch, model, text):
 
 
 @pytest.mark.parametrize(
-    "reply", [{}, {"candidates": []}, {"choices": []}, [], "<html>"]
+    "reply",
+    [{}, {"candidates": []}, {"choices": []}, {"answers": {}}, decided(None), [], "<"],
 )
-@pytest.mark.parametrize("model", ["gemini/x", "openai/x"])
+@pytest.mark.parametrize("model", ["gemini/x", "gemini/gemini-decision-x", "openai/x"])
 def test_a_reply_without_an_answer_is_none(monkeypatch, model, reply):
     replying(monkeypatch, reply)
     with pytest.raises(NoAnswer, match=Failure.ANSWER):

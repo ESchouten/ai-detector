@@ -3,8 +3,9 @@ tracker_type: ultralytics-tracker
 # Tells neighbours apart by what the detection model itself sees of them.
 with_reid: true
 track_low_thresh: 0.1
-# How sure a detection has to be to get a track, 0.55 by itself: with that,
-# what is only just detected gets a new track again and again.
+# How sure a detection has to be to get a track. At 0.55, which it comes with,
+# what is only just detected gets a new track again and again; at 0.85 a track
+# goes over to another cow more often.
 new_track_thresh: 0.75
 # Seconds without a detection after which a track ends.
 max_age: 10.0

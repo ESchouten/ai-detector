@@ -85,13 +85,15 @@ test('a detector that follows a preset takes its new model and keeps what the pe
 test('a class that a preset gets begins as the preset has it, with its own question', async (t) => {
 	const { store } = await settingsStore(t);
 	await store.saveConnection({ connection: { model: 'gemini/gemini-3.5-flash', key: 'key' } });
+	const general = { prompt: 'Is she calving?' };
+	const tail = { classes: ['tail_up'], prompt: 'Is her tail raised?' };
 	const presets = await readTestPresets();
 	const calving = presets.find(({ id }) => id === 'calving-catcher')!.detector;
-	const tail = calving.vlm.find(({ classes }) => classes?.includes('tail_up'));
+	calving.vlm = [general, tail];
 	// As it was before it could look for a raised tail.
 	const { classes_off: _, ...before } = structuredClone(calving);
 	delete (before.yolo!.confidence as Record<string, number>).tail_up;
-	const asked = { prompt: 'Own question?', connection: 'connection-1' };
+	const asked = { ...general, prompt: 'Own question?', connection: 'connection-1' };
 	const barnCamera = await store.saveCamera(barn);
 	await store.saveDetector({
 		detector: {
@@ -117,35 +119,20 @@ test('a class that a preset gets begins as the preset has it, with its own quest
 	assert.deepEqual(await saved(store), looking);
 });
 
-test('the question that Calving Catcher asked about every sign gets its larger cut-out, and one about a calf beside it', async (t) => {
+test('AI is no longer asked when the preset has no question any more', async (t) => {
 	const { store } = await settingsStore(t);
-	for (const name of ['Gemini', 'Own computer'])
-		await store.saveConnection({
-			connection: { name, model: 'gemini/gemini-3.5-flash', key: 'key' }
-		});
+	await store.saveConnection({ connection: { model: 'gemini/gemini-3.5-flash', key: 'key' } });
 	await addMonitoredCamera(store, pen, 'calving-catcher');
 	const { preset } = await saved(store);
+	const vlm = [{ prompt: 'Is she calving?', connection: 'connection-1' }];
 	const presets = await readTestPresets();
-	const [shared, calf, tail] = presets.find(({ id }) => id === 'calving-catcher')!.detector.vlm;
-	const { crop_padding, ...former } = { ...shared, strategy: 'IMAGE' as const };
-	const [first, second] = [{ connection: 'connection-1' }, { connection: 'connection-2' }];
-	await change(store, { preset, vlm: [{ ...former, ...first }, { ...former, ...second }, tail] });
+	await change(store, { vlm, preset: { ...preset!, auto_update: false } });
+	assert.deepEqual(await store.followPresets(presets), []);
 
+	await change(store, { vlm, preset });
 	assert.deepEqual(await store.followPresets(presets), ['Calving pen']);
-	const { vlm } = await saved(store);
-	assert.deepEqual(vlm, [
-		{ ...former, crop_padding, ...first },
-		{ ...former, crop_padding, ...second },
-		tail,
-		{ ...calf, strategy: 'IMAGE', ...first },
-		{ ...calf, strategy: 'IMAGE', ...second }
-	]);
+	assert.deepEqual((await saved(store)).vlm, []);
 	assert.deepEqual(await store.followPresets(presets), []);
-
-	// What a person then no longer asks, or cuts out otherwise, stays so.
-	const own = await change(store, { preset, vlm: [{ ...former, crop_padding: 1 }] });
-	assert.deepEqual(await store.followPresets(presets), []);
-	assert.deepEqual((await saved(store)).vlm, own.vlm);
 });
 
 test('a detector in one of its preset’s modes follows that mode', async (t) => {

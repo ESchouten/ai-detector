@@ -133,15 +133,13 @@ In `metadata.json`, `dino.source` says whether the `model` or the camera's `revi
 
 `vlm` takes one question or an ordered list. Only those with a `connection` are asked. The local check follows its preset independently.
 
-Questions with the same `classes` stand in for each other: the next is asked only when one gets no answer. An event that shows classes of different questions, such as a water bag and legs, is asked about each in turn until one is confirmed, and is rejected only when none is.
-
 | Field | Default | Meaning |
 | --- | --- | --- |
 | `prompt` | required | The question |
 | `classes` | `[]` | Asks it only about an event with one of these classes, instead of the questions that name none |
 | `connection` | `null` | Whom to ask: the ID of one of `ai_connections` |
 | `strategy` | `"VIDEO"` | `"VIDEO"` sends the event clip, `"IMAGE"` the best cropped frame |
-| `crop_padding` | `0.1` | Extra margin on each side of the detection, as a share of its size: a small one, such as a water bag, needs `3` to show the cow too |
+| `crop_padding` | `0.1` | Extra crop margin |
 | `timeout`, `attempts` | `30`, `3` | Request timeout in seconds, and attempts per model for transient failures |
 
 An entry of `ai_connections` has a `model`, or an ordered list of them, the service's `key`, left out for one that asks for none, and optionally its `url` and extra request `headers`. Keys in the environment are never used.

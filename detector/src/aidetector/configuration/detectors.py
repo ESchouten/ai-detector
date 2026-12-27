@@ -125,8 +125,7 @@ class VLMConfig(ConfigModel):
     classes: tuple[NonEmptyString, ...] = Field(
         default=(),
         description="Asked only about an event with one of these classes, instead "
-        "of the questions that name none. An event with classes of several "
-        "questions counts when one of them is answered with yes.",
+        "of the questions that name none.",
     )
     strategy: Literal["IMAGE", "VIDEO"] = "VIDEO"
     crop_padding: PaddingRatio = 0.1

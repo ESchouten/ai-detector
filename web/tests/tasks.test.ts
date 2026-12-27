@@ -108,7 +108,7 @@ test('a detector that is added while the ticks are open is ticked too, and stays
 });
 
 test('a detector added in the setup alerts everyone there is to alert, as its preset says', async (t) => {
-	const { store, pen, calving } = await setup(t);
+	const { store, pen, heat } = await setup(t);
 	const recipient = await store.saveRecipient({
 		recipient: { name: 'Phone', token: 'token', chat: '1' },
 		received: true
@@ -117,13 +117,13 @@ test('a detector added in the setup alerts everyone there is to alert, as its pr
 	const connection = await store.saveConnection({
 		connection: { name: 'Gemini', model: [...GEMINI_MODELS], key: 'key' }
 	});
-	await store.saveTasks([{ preset: calving, cameras: [pen] }]);
+	await store.saveTasks([{ preset: heat, cameras: [pen] }]);
 	const { exporters, vlm } = (await store.read()).detectors['detector-1'];
 	assert.equal(vlm[0].connection, connection);
-	assert.deepEqual(exporters.telegram, [{ recipient, ...calving.telegram }]);
+	assert.deepEqual(exporters.telegram, [{ recipient, ...heat.telegram }]);
 	assert.equal(exporters.alarm, true);
 	await assert.rejects(
-		store.saveTasks([{ preset: calving, cameras: ['gone'] }]),
+		store.saveTasks([{ preset: heat, cameras: ['gone'] }]),
 		/camera no longer exists/
 	);
 });

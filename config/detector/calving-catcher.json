@@ -56,23 +56,5 @@
             "include_video": false,
             "include_plot": true
         }
-    },
-    "vlm": [
-        {
-            "prompt": "Does the footage show visible signs of a cow giving birth: a water bag, calf legs, head or body emerging, or a newly born calf beside the cow? Set detected to true only when such a sign is visible.",
-            "strategy": "VIDEO",
-            "crop_padding": 3
-        },
-        {
-            "classes": ["calf"],
-            "prompt": "Does the footage show a cow that has just given birth: a newly born calf on the ground beside her, or still partly inside her? A calf is much smaller than a cow. Do not mistake a grown cow for a calf when she lies down, is farther away or is only partly visible, and do not count an older calf or a calf without a cow beside it. Set detected to true only when a newly born calf and the cow are both visible.",
-            "strategy": "VIDEO",
-            "crop_padding": 1
-        },
-        {
-            "classes": ["tail_up"],
-            "prompt": "Does the footage show a cow with its tail clearly raised away from its body? Ignore a hanging tail or a brief sideways tail swing. Set detected to true only when the raised-tail posture is visible.",
-            "strategy": "VIDEO"
-        }
-    ]
+    }
 }

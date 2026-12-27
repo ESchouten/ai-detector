@@ -254,7 +254,7 @@ export interface VLMConfig {
 	connection?: string | null;
 	prompt: string;
 	/**
-	 * Asked only about an event with one of these classes, instead of the questions that name none. An event with classes of several questions counts when one of them is answered with yes.
+	 * Asked only about an event with one of these classes, instead of the questions that name none.
 	 */
 	classes?: string[];
 	strategy?: 'IMAGE' | 'VIDEO';

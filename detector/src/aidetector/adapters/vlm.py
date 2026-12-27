@@ -32,44 +32,31 @@ class VlmUnavailable(ValidationUnavailable):
         super().__init__(f"No AI model answered: {', '.join(self.failures)}")
 
 
-type Asked = tuple[VLMConfig, AiConnectionConfig]
-"""A question and whom to ask it."""
-
-
 class VlmValidator:
-    """Asks about each sign in an event until one is confirmed. Questions about
-    the same classes stand in for each other: the next is asked when one gets no
-    answer."""
+    """Asks the questions about an event in turn, each to its connection, until
+    one is answered."""
 
-    def __init__(self, questions: tuple[Asked, ...], media: EventMedia):
+    def __init__(
+        self,
+        questions: tuple[tuple[VLMConfig, AiConnectionConfig], ...],
+        media: EventMedia,
+    ):
         self.questions = questions
         self.media = media
 
-    def _about(self, event: DetectionEvent) -> list[list[Asked]]:
-        """Those for the classes in it, and those that name none for a class that
-        has none of its own or an event without classes. Each list is about the
-        same classes."""
+    def _about(
+        self, event: DetectionEvent
+    ) -> list[tuple[VLMConfig, AiConnectionConfig]]:
+        """Those for a class in it, or else those for any."""
         found = {name for seen in event.observations for name in seen.confidence}
-        own = {name for question, _ in self.questions for name in question.classes}
-        signs: dict[frozenset[str], list[Asked]] = {}
-        for one in self.questions:
-            classes = frozenset(one[0].classes)
-            if classes & found or (not classes and (not found or found - own)):
-                signs.setdefault(classes, []).append(one)
-        return list(signs.values())
+        return [
+            one for one in self.questions if found.intersection(one[0].classes)
+        ] or [one for one in self.questions if not one[0].classes]
 
     def validate(self, event: DetectionEvent) -> ValidationResult:
-        signs = self._about(event)
-        if not signs:
+        questions = self._about(event)
+        if not questions:
             return ValidationResult(ValidationStatus.UNVALIDATED)
-        return ValidationResult(
-            ValidationStatus.APPROVED
-            if any(self._shows(event, questions) for questions in signs)
-            else ValidationStatus.REJECTED
-        )
-
-    def _shows(self, event: DetectionEvent, questions: list[Asked]) -> bool:
-        """The first answer to one of these questions."""
         failures: list[Failure] = []
         for number, (question, connection) in enumerate(questions, start=1):
             try:
@@ -81,7 +68,7 @@ class VlmValidator:
             for model in connection.model:
                 for attempt in range(1, question.attempts + 1):
                     try:
-                        return ask(
+                        detected = ask(
                             connection, model, question.prompt, media, question.timeout
                         )
                     except NoAnswer as error:
@@ -98,6 +85,12 @@ class VlmValidator:
                             break
                         if attempt < question.attempts:
                             sleep(min(2 ** (attempt - 1), 4))
+                    else:
+                        return ValidationResult(
+                            ValidationStatus.APPROVED
+                            if detected
+                            else ValidationStatus.REJECTED
+                        )
         raise VlmUnavailable(failures)
 
     def _media(self, event: DetectionEvent, question: VLMConfig) -> Media:

@@ -225,47 +225,32 @@ export function withPresetTelegram(
 }
 
 /**
- * The questions of a detector as they were saved, with those of its preset for classes that are new
- * to it. The preset's own question about every class, saved before it had a larger cut-out, gets
- * that and the preset's questions about classes that it was about until then.
- */
-function questions(detector: DetectorConfig, preset: DetectorConfig) {
-	const { vlm } = detector;
-	const known = detectorClasses(detector);
-	const own = vlm.flatMap(({ classes }) => classes ?? []);
-	const about = (concerns: (name: string) => boolean) =>
-		preset.vlm.filter(({ classes }) => classes?.some(concerns));
-	const { prompt, crop_padding } = preset.vlm.find(({ classes }) => !classes?.length) ?? {};
-	const former = vlm.filter(
-		(asked) => crop_padding && asked.crop_padding === undefined && asked.prompt === prompt
-	);
-	const apart = about((name) => known.includes(name) && !own.includes(name));
-	const added = about((name) => !known.includes(name));
-	return [
-		...vlm.map((asked) => (former.includes(asked) ? { ...asked, crop_padding } : asked)),
-		...former.flatMap(({ connection, strategy }) =>
-			apart.map((question) => ({ ...question, strategy, connection }))
-		),
-		...added.map((question) => ({ ...question, connection: vlm[0]?.connection }))
-	];
-}
-
-/**
  * The detector with the current detection and Telegram settings of the preset it follows, unless
  * a person switched that off for it. Its name, cameras, recipients, other delivery, AI check and
- * the classes that are off stay as saved; a class that is new to it comes with its own question.
+ * the classes that are off stay as saved; a class that is new to it comes with its own question,
+ * and nothing is asked any more when the preset asks nothing.
  * The same detector when it has these settings already.
  */
 function updated(detector: DetectorConfig, presets: DetectorPreset[]): DetectorConfig {
 	const preset = followedPreset(detector, presets);
 	if (!detector.preset || !preset || detector.preset.auto_update === false) return detector;
-	const { name, cameras, exporters } = detector;
+	const { name, cameras, vlm, exporters } = detector;
+	const known = detectorClasses(detector);
+	const added = detectorClasses(preset.detector).filter((name) => !known.includes(name));
+	const questions = preset.detector.vlm.filter(({ classes }) =>
+		classes?.some((name) => added.includes(name))
+	);
 	const next = withPresetTelegram(
 		{
 			...lookingAs(detector, preset.detector),
 			name,
 			cameras,
-			vlm: questions(detector, preset.detector),
+			vlm: preset.detector.vlm.length
+				? [
+						...vlm,
+						...questions.map((question) => ({ ...question, connection: vlm[0]?.connection }))
+					]
+				: [],
 			exporters,
 			preset: { ...detector.preset, version: presetVersion(preset.detector) }
 		},

@@ -227,7 +227,8 @@ export function withPresetTelegram(
 /**
  * The detector with the current detection and Telegram settings of the preset it follows, unless
  * a person switched that off for it. Its name, cameras, recipients, other delivery, AI check and
- * the classes that are off stay as saved; a class that is new to it comes with its own question.
+ * the classes that are off stay as saved; a class that is new to it comes with its own question,
+ * and nothing is asked any more when the preset asks nothing.
  * The same detector when it has these settings already.
  */
 function updated(detector: DetectorConfig, presets: DetectorPreset[]): DetectorConfig {
@@ -244,10 +245,12 @@ function updated(detector: DetectorConfig, presets: DetectorPreset[]): DetectorC
 			...lookingAs(detector, preset.detector),
 			name,
 			cameras,
-			vlm: [
-				...vlm,
-				...questions.map((question) => ({ ...question, connection: vlm[0]?.connection }))
-			],
+			vlm: preset.detector.vlm.length
+				? [
+						...vlm,
+						...questions.map((question) => ({ ...question, connection: vlm[0]?.connection }))
+					]
+				: [],
 			exporters,
 			preset: { ...detector.preset, version: presetVersion(preset.detector) }
 		},

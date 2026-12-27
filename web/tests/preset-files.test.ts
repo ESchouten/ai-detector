@@ -84,7 +84,7 @@ test('bundled preset files preserve their models, options and recording destinat
 		assert.equal(preset.detector.dino, undefined);
 		if (preset.id !== 'general') {
 			// Its question waits for an AI connection.
-			assert.deepEqual(preset.detector.vlm, [raw.vlm].flat());
+			assert.deepEqual(preset.detector.vlm, [raw.vlm ?? []].flat());
 		}
 		assert.deepEqual(preset.detector.exporters.disk, [raw.exporters.disk]);
 		assert.deepEqual(preset.telegram, raw.exporters.telegram);

@@ -227,6 +227,25 @@ def test_the_last_word_on_a_track_stands_and_a_persons_above_all():
     assert stage.names() == {1: None}
 
 
+def test_one_that_gets_a_moved_number_did_not_come_out_of_the_place_then():
+    robot = Robot()
+    departure = DepartureConfig(**cow()["places"]["departure"])
+    stage = Stage([ProviderPlace("Robot 1", robot, departure, (0.2, 0.5))])
+    first, second = stage.show(range(5), {1: MIDDLE, 2: RIGHT})
+    stage.save(first, RED, 4)
+    stage.save(second, GREEN, 4)
+    stage.show(range(5, 60), {1: MIDDLE})
+    robot.outs.append((at(60), "412", "visit_ended"))
+    # The second was lost, and walks past the exit under the first's number.
+    stage.show(range(60, 64), {1: LEFT})
+    assert stage.look(first, GREEN, 61, 62, 63) == [False] * 3
+    assert stage.show(range(64, 80), {1: LEFT}) == [second]
+    assert stage.names() == {1: None, 2: None}
+    # The name is still there for the one that comes out.
+    stage.save(stage.show(range(80, 84), {3: LEFT})[0], BLUE, 83)
+    assert stage.names() == {1: None, 2: None, 3: "412"}
+
+
 def test_who_is_there_is_decided_again_only_when_something_changed():
     stage = Stage()
     first, _ = stage.show(range(5), {1: LEFT, 2: RIGHT})

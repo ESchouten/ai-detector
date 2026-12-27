@@ -399,10 +399,9 @@ test(
 		const { detector, directory, pid } = await fixture(t, { ignoreStop: true });
 		const childPid = await pid();
 		const stopped = assert.rejects(detector.stop(), /stopped unexpectedly/);
-		await waitFor(
-			async () => !(await installationNotes(path.join(directory, 'app.json'))).monitoring
-		);
+		await waitFor(() => detector.status().phase === 'stopping');
 		process.kill(childPid, 0); // Still draining: a web crash now must not restore enabled monitoring.
+		assert.ok(!(await installationNotes(path.join(directory, 'app.json'))).monitoring);
 		process.kill(childPid, 'SIGKILL');
 		await stopped;
 		const reopened = new ManagedDetector({ executable, dataDirectory: directory });

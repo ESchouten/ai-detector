@@ -25,7 +25,7 @@ A camera whose network address changes, as happens when the router hands out add
 
 ### Detectors and presets
 
-A detector made from a preset follows it. When a newer model is published for that preset, the detector takes it within a day or at the next start: monitoring restarts by itself and is interrupted while the model is downloaded and prepared. Cameras, alerts and the AI check stay as you set them. For this the application asks GitHub once a day; without internet nothing changes.
+A detector made from a preset follows it. When a newer model is published for that preset, the detector takes it within a day or at the next start: monitoring restarts by itself and is interrupted while the model is downloaded and prepared. Cameras and alerts stay as you set them, and so does the AI check, unless the preset no longer has one. For this the application asks GitHub once a day; without internet nothing changes.
 
 **Update automatically** in a detector's settings switches this off for that detector: it then keeps the model it has until you switch it on again or choose the preset anew.
 
@@ -68,7 +68,7 @@ A detector watches the whole picture of each of its cameras. **Whole picture** o
 
 An **AI check** connection lets a vision language model confirm or reject each event. Under **Settings → AI check**, connect Google Gemini with a key from AI Studio; other providers are set under **Advanced → AI connections**. A connection to Google tries its free models in turn, each with a daily limit of its own, and takes newer ones with an update unless you chose others there.
 
-A connection is saved once and used by any number of detectors, each with its own question. Turning the AI check off for a detector keeps its question. A connection in use cannot be removed.
+A connection is saved once and used by any number of detectors, each with its own question. Calving Catcher has none: AI does not recognise a calving reliably enough yet. Turning the AI check off for a detector keeps its question. A connection in use cannot be removed.
 
 ### Other devices
 

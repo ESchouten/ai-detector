@@ -1277,10 +1277,6 @@ msgid "Connection name"
 msgstr "连接名称"
 
 #: src/lib/components/ai-connection-editor.svelte
-msgid "Open Google AI Studio and copy or create an API key. <0>Open Google AI Studio<0/></0>"
-msgstr "打开 Google AI Studio，复制或创建一个 API 密钥。<0>打开 Google AI Studio<0/></0>"
-
-#: src/lib/components/ai-connection-editor.svelte
 msgid "Paste the key below."
 msgstr "将密钥粘贴到下方。"
 
@@ -4411,3 +4407,15 @@ msgstr "实验功能"
 #: src/lib/components/experimental-settings.svelte
 msgid "Still being tried out: it can make mistakes, and how it works can change."
 msgstr "仍在试用：可能会出错，工作方式也可能改变。"
+
+#: src/lib/components/ai-connection-editor.svelte
+msgid "Open Google AI Studio and sign in with a Google account. The first time, accept the terms. <0>Open Google AI Studio<0/></0>"
+msgstr "打开 Google AI Studio，使用 Google 账号登录。首次使用时请接受条款。<0>打开 Google AI Studio<0/></0>"
+
+#: src/lib/components/ai-connection-editor.svelte
+msgid "No key in the list yet? First choose <0>Create API key</0>, then <1>Create key</1>."
+msgstr "列表中还没有密钥？请先选择 <0>Create API key</0>，再选择 <1>Create key</1>。"
+
+#: src/lib/components/ai-connection-editor.svelte
+msgid "Choose the copy icon to the right of your key."
+msgstr "点击密钥右侧的复制图标。"

@@ -1,6 +1,6 @@
 <script lang="ts">
 	import { untrack } from 'svelte';
-	import { ExternalLink } from '@lucide/svelte';
+	import { Copy, ExternalLink } from '@lucide/svelte';
 	import ConfirmRemove from './confirm-remove.svelte';
 	import ErrorAlert from './error-alert.svelte';
 	import SecretInput from './secret-input.svelte';
@@ -93,7 +93,7 @@
 		{#if isGemini}
 			<ol class="flex list-decimal flex-col gap-3 pl-5 text-sm leading-relaxed">
 				<li>
-					Open Google AI Studio and copy or create an API key.
+					Open Google AI Studio and sign in with a Google account. The first time, accept the terms.
 					<Button
 						href={AI_STUDIO_KEYS}
 						target="_blank"
@@ -104,6 +104,25 @@
 					>
 						Open Google AI Studio<ExternalLink data-icon="inline-end" aria-hidden="true" />
 					</Button>
+				</li>
+				<li>
+					Choose the copy icon to the right of your key.
+					<!-- The key as Google shows it, which is in English in every language. -->
+					<!-- @wc-ignore -->
+					<span
+						aria-hidden="true"
+						class="my-2 flex max-w-xs items-center justify-between rounded-lg border bg-background px-4 py-3 leading-tight select-none"
+					>
+						<span>
+							<span class="block font-medium">…a1B2</span>
+							<span class="text-xs text-muted-foreground">Default Gemini API Key</span>
+						</span>
+						<span class="rounded-full p-2 ring-2 ring-primary"><Copy class="size-4" /></span>
+					</span>
+					<span>
+						No key in the list yet? First choose <strong>Create API key</strong>, then
+						<strong>Create key</strong>.
+					</span>
 				</li>
 				<li>Paste the key below.</li>
 			</ol>

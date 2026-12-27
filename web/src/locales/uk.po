@@ -1277,10 +1277,6 @@ msgid "Connection name"
 msgstr "Назва підключення"
 
 #: src/lib/components/ai-connection-editor.svelte
-msgid "Open Google AI Studio and copy or create an API key. <0>Open Google AI Studio<0/></0>"
-msgstr "Відкрийте Google AI Studio і скопіюйте або створіть ключ API. <0>Відкрити Google AI Studio<0/></0>"
-
-#: src/lib/components/ai-connection-editor.svelte
 msgid "Paste the key below."
 msgstr "Вставте ключ нижче."
 
@@ -4467,3 +4463,15 @@ msgstr "Експериментальні функції"
 #: src/lib/components/experimental-settings.svelte
 msgid "Still being tried out: it can make mistakes, and how it works can change."
 msgstr "Ще випробовується: можливі помилки, а принцип роботи може змінитися."
+
+#: src/lib/components/ai-connection-editor.svelte
+msgid "Open Google AI Studio and sign in with a Google account. The first time, accept the terms. <0>Open Google AI Studio<0/></0>"
+msgstr "Відкрийте Google AI Studio і ввійдіть в обліковий запис Google. Першого разу прийміть умови. <0>Відкрити Google AI Studio<0/></0>"
+
+#: src/lib/components/ai-connection-editor.svelte
+msgid "No key in the list yet? First choose <0>Create API key</0>, then <1>Create key</1>."
+msgstr "У списку ще немає ключа? Спочатку виберіть <0>Create API key</0>, потім <1>Create key</1>."
+
+#: src/lib/components/ai-connection-editor.svelte
+msgid "Choose the copy icon to the right of your key."
+msgstr "Натисніть значок копіювання праворуч від ключа."

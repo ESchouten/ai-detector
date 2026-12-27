@@ -305,8 +305,10 @@ def test_a_class_that_a_preset_gets_begins_as_the_preset_has_it_with_its_questio
     settings, presets
 ):
     settings, ai = save_connection(settings, None, AiConnectionConfig(model=("m",)))
-    calving = presets.detectors.get("calving-catcher")
-    general, tail = calving.vlm
+    general = {"prompt": "Is she calving?"}
+    tail = {"classes": ["tail_up"], "prompt": "Is her tail raised?"}
+    asking = with_newer(presets, "calving-catcher", vlm=[general, tail])
+    calving = asking["calving-catcher"]
     # As it was before it could look for a raised tail.
     before = written(calving)
     del before["classes_off"], before["yolo"]["confidence"]["tail_up"]
@@ -318,23 +320,38 @@ def test_a_class_that_a_preset_gets_begins_as_the_preset_has_it_with_its_questio
     own["detectors"]["detector-1"]["vlm"] = [{"prompt": "My own?", "connection": ai}]
     settings = read(own)
 
-    presets.detectors.newer = {}
-    [followed] = follow(settings, presets.detectors.all(), {}).detectors.values()
+    [followed] = follow(settings, asking, {}).detectors.values()
     assert followed.yolo == calving.yolo
     assert followed.classes_off == ("tail_up", "calf")
     [mine, brought] = followed.vlm
-    assert (mine.prompt, brought.prompt) == ("My own?", tail.prompt)
+    assert (mine.prompt, brought.prompt) == ("My own?", tail["prompt"])
     assert (mine.connection, brought.connection) == (ai, ai)
 
     # What a person then switches on, or no longer asks, is not brought back.
     own["detectors"]["detector-1"] = {
         **written(followed),
         "classes_off": [],
-        "vlm": [written(general)],
+        "vlm": [general],
     }
     looking = read(own)
-    assert follow(looking, presets.detectors.all(), {}) == looking
+    assert follow(looking, asking, {}) == looking
     assert let_go(looking) == looking
+
+
+def test_ai_is_asked_nothing_any_more_once_the_preset_has_no_question(
+    settings, presets
+):
+    settings, ai = save_connection(settings, None, AiConnectionConfig(model=("m",)))
+    own = written(watching(settings, presets, "calving-catcher"))
+    mine = own["detectors"]["detector-1"]
+    mine["vlm"] = [{"prompt": "Is she calving?", "connection": ai}]
+    now = presets.detectors.all()
+    [followed] = follow(read(own), now, {}).detectors.values()
+    assert not followed.vlm
+
+    mine["preset"]["auto_update"] = False
+    kept = read(own)
+    assert follow(kept, now, {}) == kept
 
 
 def test_a_detector_gets_the_facts_that_its_preset_has_alerts_tell(settings, presets):

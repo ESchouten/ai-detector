@@ -38,7 +38,7 @@ class Robot:
         return False
 
     def left(self, place, after):
-        minute = int((after - START).total_seconds() // 60)
+        minute = int((max(after, START) - START).total_seconds() // 60)
         outs = [
             (at(60 * visit + 30), str(visit), "visit_ended")
             for visit in range(minute - 1, 90)
@@ -119,6 +119,17 @@ def test_tally_starts_once_an_auto_found_exit_is_discovered():
     # Visits 0..11 happened during search and must not count against the tally;
     # visits 12..15 were all named after discovery.
     assert place.tally() == (4, 4)
+
+
+def test_an_exit_is_found_where_cows_walk_off_that_were_followed_in_the_place():
+    places = unmarked()
+    stall = box((0.1, 0.4))
+    minutes = [
+        [{visit: stall} for _ in range(31)] + minute(visit)[31:] for visit in range(13)
+    ]
+    assert watch(places, minutes) == {12: (60 * 12 + 33, "12")}
+    [place] = places
+    assert place.exit == (14.5 / 32, 9.5 / 24)
 
 
 def test_no_exit_is_found_before_a_place_has_let_out_enough():

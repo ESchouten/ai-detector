@@ -102,16 +102,18 @@ def test_another_preset_changes_what_a_detector_looks_for_and_not_whom_it_tells(
         chosen = Chosen("Pen", Choice(preset), {"pen": PART}, [farmer], **more)
         return save_detector(settings, id, chosen, found)
 
-    settings, id = saving(settings, None, "cow-catcher", connection=ai)
+    settings, id = saving(settings, None, "calving-catcher")
+    before = settings.detectors[id]
+    assert not before.vlm and not before.exporters.telegram[0].include_video
     own = written(settings)
     own["detectors"][id]["exporters"]["webhook"] = [webhook]
-    settings, _ = saving(read(own), id, "calving-catcher", connection=ai)
+    settings, _ = saving(read(own), id, "cow-catcher", connection=ai)
     detector = settings.detectors[id]
-    assert detector.exporters.disk[0].directory == "calvings"
+    assert detector.exporters.disk[0].directory == "mounts"
     assert written(detector.exporters)["webhook"] == [webhook]
-    assert alerts(detector, farmer) and not detector.exporters.telegram[0].include_video
-    assert "birth" in detector.vlm[0].prompt and detector.vlm[0].connection == ai
-    settings, _ = saving(settings, id, "calving-catcher")
+    assert alerts(detector, farmer) and detector.exporters.telegram[0].include_video
+    assert "mounting" in detector.vlm[0].prompt and detector.vlm[0].connection == ai
+    settings, _ = saving(settings, id, "cow-catcher")
     assert settings.detectors[id].vlm[0].connection is None
 
 
@@ -201,7 +203,7 @@ def test_a_detector_added_in_setup_tells_everyone_there_is(settings, presets):
     settings, farmer = save_recipient(settings, None, FARMER, None, True, {})
     settings, ai = save_connection(settings, None, MODEL)
     settings = save_alarm(settings, "farm-alarm", False, [])
-    settings = detecting(settings, presets, "calving-catcher", ["pen"])
+    settings = detecting(settings, presets, "cow-catcher", ["pen"])
     [detector] = settings.detectors.values()
     assert alerts(detector, farmer) and detector.exporters.alarm
     assert detector.vlm[0].connection == ai
@@ -252,7 +254,12 @@ def test_the_phone_alarm_rings_for_the_detectors_chosen(settings, presets):
 
 
 def test_the_first_ai_connection_is_asked_what_waited_for_one(settings, presets):
-    settings = detecting(settings, presets, "calving-catcher", ["pen"])
+    own = written(detecting(settings, presets, "calving-catcher", ["pen"]))
+    own["detectors"]["detector-1"]["vlm"] = [
+        {"prompt": "Is she calving?"},
+        {"classes": ["tail_up"], "prompt": "Is her tail raised?"},
+    ]
+    settings = read(own)
 
     def asked(settings):
         """Each of its questions is about other classes, so all are asked."""

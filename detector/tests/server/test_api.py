@@ -183,7 +183,8 @@ def test_a_detector_is_made_from_a_preset_named_after_it_and_watches(
     assert presets["cow-catcher"]["name"] == "Heat"
     assert presets["cow-catcher"]["kind"] == "cow"
     assert "low-power" in presets["calving-catcher"]["modes"]
-    assert presets["calving-catcher"]["asks"] is True
+    assert presets["cow-catcher"]["asks"] is True
+    assert presets["calving-catcher"]["asks"] is False
 
     id = add_detector(local, camera)
     [detector] = ok(local.get("/snapshot"))["detectors"]

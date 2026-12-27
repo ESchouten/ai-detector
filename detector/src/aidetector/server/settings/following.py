@@ -168,15 +168,18 @@ def look_as_preset(
 def _moved_on(detector: DetectorConfig, presets: DetectorPresets) -> DetectorConfig:
     """The detector with what its preset gives now, unless a person switched
     that off. What a person chose stays, and a class that is new to it brings
-    its question. The same one when nothing is newer."""
+    its question; nothing is asked any more once the preset asks nothing. The
+    same one when nothing is newer."""
     followed = detector.preset
     preset = presets.get(_file(followed) or "")
     if not followed or not preset or not followed.auto_update:
         return detector
-    if (followed.version, detector.kind, detector.facts) != (
+    asked = detector.vlm if preset.vlm else ()
+    if (followed.version, detector.kind, detector.facts, detector.vlm) != (
         detection_version(preset),
         preset.kind,
         preset.facts,
+        asked,
     ):
         new = set(classes_of(preset)) - set(classes_of(detector))
         connection = detector.vlm[0].connection if detector.vlm else None
@@ -192,7 +195,7 @@ def _moved_on(detector: DetectorConfig, presets: DetectorPresets) -> DetectorCon
             name=called(detector),
             cameras=detector.cameras,
             exporters=written(detector.exporters),
-            questions=(*detector.vlm, *brought),
+            questions=(*asked, *brought),
         )
     return look_as_preset(detector, presets)
 

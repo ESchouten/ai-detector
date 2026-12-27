@@ -261,8 +261,8 @@ class ProviderPlace[T: Hashable]:
 
     def _passed(self, out: Out) -> bool:
         """Whether it walked through: let out the moment it was identified."""
-        at, name, _ = out
-        return self.provider.named(self.name, at - datetime.resolution, at) == name
+        at = out[0]
+        return self.provider.identified(self.name, at - datetime.resolution) == at
 
     def _went_elsewhere(self, name: str, after: datetime, until: datetime) -> bool:
         return any(

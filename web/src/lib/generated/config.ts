@@ -526,7 +526,7 @@ export interface DepartureConfig {
  */
 export interface FindingConfig {
 	/**
-	 * The picture is laid out in this many columns of cells; an individual first seen counts in its cell and the eight around it.
+	 * The picture is laid out in this many columns of cells; an individual first seen counts in the cells it was in until it had been followed for `lived_min`, and in the eight around each.
 	 */
 	columns: number;
 	/**
@@ -562,11 +562,7 @@ export interface FindingConfig {
 	 */
 	contrast_min: number;
 	/**
-	 * The exit is also looked for among the last individuals the place let out alone, from this many on: a camera that saw none of them come out for a night finds it the next day all the same.
-	 */
-	recent_min: number;
-	/**
-	 * And among at most this many of them; no more are kept.
+	 * The exit is looked for among the last this many that the place let out: a camera that saw none of them come out for a night finds it the next day all the same.
 	 */
 	recent_max: number;
 	/**

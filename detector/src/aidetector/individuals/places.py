@@ -13,7 +13,7 @@ from __future__ import annotations
 
 import logging
 from collections.abc import Collection, Hashable, Mapping
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from datetime import datetime, timedelta
 from typing import Protocol
 
@@ -80,14 +80,15 @@ class _Stay:
     near: bool = False
     came: datetime | None = None
     left: bool = False
-    # Where it was first seen, until that is counted to find the exit.
-    born: Point | None = None
+    # Where it has been since it was first seen, until that is counted to find
+    # the exit.
+    trail: list[tuple[datetime, Point]] | None = field(default_factory=list)
     # Where it stood before, for one that was followed in there.
     stood: _Spot | None = None
 
     @classmethod
     def begin(cls, now: datetime, box: Place, stood: _Spot | None = None) -> _Stay:
-        return cls(now, now, _Spot(box, now, now), born=_middle(box), stood=stood)
+        return cls(now, now, _Spot(box, now, now), stood=stood)
 
     def goes_on(self, now: datetime, box: Place) -> _Stay:
         """Take in where it is now. One that stood still and walks clear of that
@@ -199,13 +200,12 @@ class ProviderPlace[T: Hashable]:
             stay = self._stays.get(track)
             stay = _Stay.begin(now, box) if stay is None else stay.goes_on(now, box)
             self._stays[track] = stay
-            if (
-                self._finder is not None
-                and stay.born is not None
-                and (now - stay.first).total_seconds() >= self._finder.rules.lived_min
-            ):
-                self._finder.born(stay.first, stay.born)
-                stay.born = None
+            if self._finder is not None and stay.trail is not None:
+                stay.trail.append((now, _middle(box)))
+                lived = (now - stay.first).total_seconds()
+                if lived >= self._finder.rules.lived_min:
+                    self._finder.born(stay.trail)
+                    stay.trail = None
             if stay.came is not None or self.exit is None:
                 continue
             if not self.over(box):

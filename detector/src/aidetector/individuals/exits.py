@@ -5,16 +5,18 @@ A place says when it lets an individual out and when it identifies the next.
 Between those two the one it let out steps out, and where the camera then
 first sees a track, time and again, and seldom at other times, is the place's
 exit. The picture is laid out in cells, and for each the finder counts in how
-many of those times a track was first seen in or beside it, and how often
-tracks are first seen there in those times and in the rest of the time.
+many of those times a track first seen went through it or beside it in its
+first seconds, and how often that is so in those times and in the rest of the
+time. Where it went counts, not only where it began: a model that sees one
+before it is quite out of the place first sees each somewhere else.
 """
 
 from __future__ import annotations
 
 from collections import Counter, deque
-from collections.abc import Collection
+from collections.abc import Collection, Sequence
 from datetime import datetime, timedelta
-from math import ceil, hypot
+from math import hypot
 from typing import Protocol
 
 from aidetector.configuration.individuals import FindingConfig
@@ -55,9 +57,10 @@ class ExitFinder:
         # What is kept of it: a new record each time the place let one out.
         self.finding = kept
         self._settled = timedelta(seconds=max(rules.before, rules.lived_min) + late)
-        # The pictures and the tracks first seen that are not counted yet.
+        # The pictures, and the cells that tracks first seen came to, that are
+        # not counted yet.
         self._pictures: deque[tuple[datetime, float]] = deque()
-        self._born: deque[tuple[datetime, list[int]]] = deque()
+        self._born: list[tuple[datetime, set[int]]] = []
         # What is counted since the place last let one out, and per time it
         # did that is not over yet, the cells where a track was first seen.
         self._counting = LetOut()
@@ -67,25 +70,25 @@ class ExitFinder:
         # times the place let one out are counted.
         self._resumed = self._counted = datetime.min
 
-    def born(self, at: datetime, where: Point) -> None:
-        """A track first seen at `where`, which has been followed long enough
-        since. Not one first seen as the pictures start or come back: every
-        individual in view is then."""
-        if (at - self._resumed).total_seconds() < self.rules.lived_min:
+    def born(self, trail: Sequence[tuple[datetime, Point]]) -> None:
+        """Where a track was, and when, from when it was first seen until it
+        had been followed long enough. Not one first seen as the pictures start
+        or come back: every individual in view is then."""
+        if (trail[0][0] - self._resumed).total_seconds() < self.rules.lived_min:
             return
         columns, rows = self.rules.columns, self.rules.rows
-        column = min(columns - 1, int(where[0] * columns))
-        row = min(rows - 1, int(where[1] * rows))
-        self._born.append(
-            (
-                at,
-                [
-                    beside * columns + along
-                    for beside in range(max(0, row - 1), min(rows, row + 2))
-                    for along in range(max(0, column - 1), min(columns, column + 2))
-                ],
-            )
-        )
+        passed: set[int] = set()
+        for at, (x, y) in trail:
+            column = min(columns - 1, int(x * columns))
+            row = min(rows - 1, int(y * rows))
+            cells = {
+                beside * columns + along
+                for beside in range(max(0, row - 1), min(rows, row + 2))
+                for along in range(max(0, column - 1), min(columns, column + 2))
+            } - passed
+            if cells:
+                self._born.append((at, cells))
+                passed |= cells
 
     def _until(self, out: datetime) -> datetime:
         """Until when the one the place let out at `out` may be first seen."""
@@ -163,8 +166,11 @@ class ExitFinder:
                 counting.seconds_inside += step
             else:
                 counting.seconds_outside += step
-        while self._born and self._born[0][0] <= horizon:
-            at, cells = self._born.popleft()
+        born, self._born = self._born, []
+        for at, cells in born:
+            if at > horizon:
+                self._born.append((at, cells))
+                continue
             outs = self._letting_out(at)
             counted = counting.inside if outs else counting.outside
             for cell in cells:
@@ -175,40 +181,35 @@ class ExitFinder:
 
 def _exit(let_outs: list[LetOut], rules: FindingConfig) -> Point | None:
     """The middle of the cells where a track was first seen in enough of the
-    times the place let one out, and far more often then than otherwise: as
-    the fewest of the last of those times show it, or all of them. What was
-    counted while a camera could not see who came out, as in the dark, would
-    otherwise hide for hours an exit that shows as soon as it can."""
+    times the place let one out, and far more often then than otherwise. Not
+    where those lie apart: one of them may be where the next goes in."""
+    seconds_inside = sum(let_out.seconds_inside for let_out in let_outs)
+    seconds_outside = sum(let_out.seconds_outside for let_out in let_outs)
+    if len(let_outs) < rules.let_out_min or not seconds_inside or not seconds_outside:
+        return None
     hits: Counter[int] = Counter()
     inside: Counter[int] = Counter()
     outside: Counter[int] = Counter()
-    seconds_inside = seconds_outside = 0.0
-    for count, let_out in enumerate(reversed(let_outs), 1):
+    for let_out in let_outs:
         hits.update(let_out.hits)
         inside.update(let_out.inside)
         outside.update(let_out.outside)
-        seconds_inside += let_out.seconds_inside
-        seconds_outside += let_out.seconds_outside
-        enough = rules.let_out_min if count == len(let_outs) else rules.recent_min
-        if count < enough or not seconds_inside or not seconds_outside:
-            continue
-        hits_min = ceil(count * rules.share_min)
-        # One more outside than was counted: a cell where nobody was seen yet
-        # outside those times has not shown that nobody is.
-        cells = {
-            (cell % rules.columns, cell // rules.columns)
-            for cell, hit in hits.items()
-            if hit >= hits_min
-            and inside[cell] / seconds_inside
-            >= rules.contrast_min * (outside[cell] + 1) / seconds_outside
-        }
-        if cells and _one_spot(cells):
-            columns, rows = zip(*cells, strict=True)
-            return (
-                (min(columns) + max(columns) + 1) / 2 / rules.columns,
-                (min(rows) + max(rows) + 1) / 2 / rules.rows,
-            )
-    return None
+    # One more outside than was counted: a cell where nobody was seen yet
+    # outside those times has not shown that nobody is.
+    cells = {
+        (cell % rules.columns, cell // rules.columns)
+        for cell, hit in hits.items()
+        if hit >= len(let_outs) * rules.share_min
+        and inside[cell] / seconds_inside
+        >= rules.contrast_min * (outside[cell] + 1) / seconds_outside
+    }
+    if not cells or not _one_spot(cells):
+        return None
+    columns, rows = zip(*cells, strict=True)
+    return (
+        (min(columns) + max(columns) + 1) / 2 / rules.columns,
+        (min(rows) + max(rows) + 1) / 2 / rules.rows,
+    )
 
 
 def _one_spot(cells: Collection[tuple[int, int]]) -> bool:

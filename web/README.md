@@ -66,7 +66,7 @@ A detector watches the whole picture of each of its cameras. **Whole picture** o
 
 ### AI check
 
-An **AI check** connection lets a vision language model confirm or reject each event. Under **Settings → AI check**, connect Google Gemini with a key from AI Studio; other providers are set under **Advanced → AI connections**.
+An **AI check** connection lets a vision language model confirm or reject each event. Under **Settings → AI check**, connect Google Gemini with a key from AI Studio; other providers are set under **Advanced → AI connections**. A connection to Google tries its free models in turn, each with a daily limit of its own, and takes newer ones with an update unless you chose others there.
 
 A connection is saved once and used by any number of detectors, each with its own question. Turning the AI check off for a detector keeps its question. A connection in use cannot be removed.
 

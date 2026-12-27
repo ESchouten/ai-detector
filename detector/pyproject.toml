@@ -20,7 +20,7 @@ dependencies = [
     "requests>=2.32",
     # A release can change how its tracker follows without any test failing, so
     # a newer one first follows cows on recorded pictures.
-    "ultralytics>=8.4.260,<8.4.261",
+    "ultralytics>=8.4.263,<8.4.264",
 ]
 
 [project.optional-dependencies]

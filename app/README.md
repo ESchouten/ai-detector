@@ -52,7 +52,7 @@ Type a number or name to find her. Her page has a picture that follows her while
 
 What a camera looks for is set at that camera. The rest is behind the gear on **Today**:
 
-- **Who gets the alerts** connects phones, groups and channels on Telegram, with quiet hours in which messages come without sound. Under an alert are buttons to review it. The **phone alarm** rings loudly, also at night, with the free ntfy app. Whoever knows the name of the alarm can hear it, so keep it to yourself.
+- **Who gets the alerts** connects phones, groups and channels on Telegram, with quiet hours in which messages come without sound. Under an alert are buttons to review it. Of a cow whose name is known, the raised tail, the calving and the calf each give one alert a day; all of it is still recorded. The **phone alarm** rings loudly, also at night, with the free ntfy app. Whoever knows the name of the alarm can hear it, so keep it to yourself.
 - **Agrigate**, there once cows are recognised, knows who is somewhere, so they get their name as they leave a milking robot or a feeding station. The exit is found automatically, or tap it in the picture. The page also shows whether the systems that Agrigate reads still answer, such as T4C. Once one is gone for five minutes, for example because its password was changed, **Today** says so.
 - **Phones and computers** connects them.
 - **Check by an AI** connects a service that looks at a recording before anybody gets an alert.

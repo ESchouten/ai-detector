@@ -1,3 +1,4 @@
+from dataclasses import replace
 from datetime import datetime, timedelta
 from uuid import UUID
 
@@ -12,6 +13,7 @@ from aidetector.application.ports import (
     ValidationUnavailable,
 )
 from aidetector.domain.models import (
+    BoundingBox,
     Candidate,
     DetectionEvent,
     Identification,
@@ -20,7 +22,7 @@ from aidetector.domain.models import (
     ValidationResult,
     ValidationStatus,
 )
-from aidetector.domain.policy import Cooldown, ExportPolicy
+from aidetector.domain.policy import Cooldown, EventPolicy, ExportPolicy, Told
 
 
 def event(second=0):
@@ -288,6 +290,44 @@ def test_results_carry_the_individuals_recognised_in_the_event(caplog):
     assert result.identification == Identification(individuals)
     assert [individual.name for individual in individuals] == ["412", None]
     assert "Individuals: 412, 233/87" in caplog.text
+
+
+def test_a_known_individual_is_told_once_to_each_that_is_alerted(caplog):
+    caplog.set_level("INFO")
+    places = ((datetime(2026, 1, 1), (0.0, 0.0, 1.0, 1.0)),)
+    cow = Individual(3, "cow", "cow", "a" * 32, (Candidate("412", 0.8),), True, places)
+    disk, farmer = RecordingExporter(), RecordingExporter()
+    neighbour = RecordingExporter(DeliveryError("HTTP status 503"))
+
+    def told():
+        return Told(86400, [["legs"]], lambda _: EventPolicy(min_frames=1))
+
+    delivery = EventDelivery(
+        "detector-1",
+        (
+            Destination("disk", disk, ExportPolicy()),
+            Destination("telegram-1", farmer, ExportPolicy(), told()),
+            Destination("telegram-2", neighbour, ExportPolicy(), told()),
+        ),
+        Cooldown(),
+        identifier=Identifier((cow,)),
+    )
+    for second in range(3):
+        observation = replace(
+            event(second).best,
+            confidence={"legs": 0.9},
+            boxes=(BoundingBox(1, 1, 3, 3, "legs", 0.9),),
+        )
+        delivery.deliver(DetectionEvent("camera", (observation,)))
+        # One that could not be reached gets the next one.
+        if second == 1:
+            neighbour.error = None
+
+    # Everything is kept.
+    assert len(disk.results) == 3
+    assert len(farmer.results) == 1
+    assert len(neighbour.results) == 3
+    assert caplog.messages.count("Export to telegram-1 skipped: told before") == 2
 
 
 def test_rejected_events_are_not_identified():

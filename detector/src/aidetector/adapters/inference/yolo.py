@@ -281,7 +281,12 @@ class YoloDetector:
         )
         _check_known(
             config.followed.union(
-                *(value for value in per_class if isinstance(value, dict))
+                *(value for value in per_class if isinstance(value, dict)),
+                *(
+                    config.individual_cooldown.steps
+                    if config.individual_cooldown
+                    else ()
+                ),
             ),
             [name for name, _ in selected.values()],
         )

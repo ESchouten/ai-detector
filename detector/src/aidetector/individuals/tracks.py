@@ -7,7 +7,7 @@ how alike its pictures are to everyone, belongs to all tracks that show it.
 
 from __future__ import annotations
 
-from collections import deque
+from collections import Counter, deque
 from collections.abc import Collection, Mapping, Sequence
 from dataclasses import dataclass
 from datetime import datetime
@@ -16,7 +16,7 @@ from math import hypot
 import numpy as np
 
 from aidetector.configuration.individuals import VisitConfig
-from aidetector.domain.models import Place, Point, place_at
+from aidetector.domain.models import Place, Point, place_at, whose
 from aidetector.individuals.names import Word
 from aidetector.individuals.scoring import Gallery, Vectors
 
@@ -34,16 +34,11 @@ TOGETHER = 10.0
 # How much more alike a new track must be to the lost one it goes on with than
 # to any other, and than any other new track is.
 LEAD = 0.1
-# A track was in an event when at least INSIDE of its box was inside the event's
-# boxes on half or more of the event's pictures with boxes that it was there
-# for, and on OFTEN of them at least, or on half of them all in a shorter event.
-# So a track that was only there for a part of a long event counts too: the
-# tracker may follow the same individual under a new number halfway. What an
-# event finds can also be a part of an individual, such as the legs of a calf
-# that is being born: a box of at most PART of the track's then has to be inside
-# the track's own.
-INSIDE = 0.5
-PART = 0.5
+# A track was in an event when the event's boxes were about it on half or more of
+# the event's pictures with boxes that it was there for, and on OFTEN of them at
+# least, or on half of them all in a shorter event. So a track that was only
+# there for a part of a long event counts too: the tracker may follow the same
+# individual under a new number halfway.
 OFTEN = 3
 
 
@@ -244,37 +239,29 @@ def _may_go_on(new: Track, lost: Track, rules: VisitConfig) -> bool:
     )
 
 
-def inside_boxes(
+def in_event(
     tracks: Mapping[Track, Sequence[tuple[datetime, Place]]],
     boxes: Sequence[tuple[datetime, Sequence[Place]]],
 ) -> list[Track]:
-    """The tracks that were inside the boxes of an event's pictures, or had
-    them on their own body, by where each was about then, those most often so
-    first."""
+    """The tracks that the boxes of an event's pictures are about, by where each
+    was about then, those of the most pictures first."""
     often = max(1, min(OFTEN, (len(boxes) + 1) // 2))
-    inside = {}
-    for track, places in tracks.items():
-        there = [
-            any(_together(place, box) for box in then)
-            for moment, then in boxes
-            if (place := place_at(places, moment)) is not None
-        ]
-        times = sum(there)
-        if times >= often and 2 * times >= len(there):
-            inside[track] = times
-    return sorted(inside, key=inside.__getitem__, reverse=True)
-
-
-def _together(place: Place, box: Place) -> bool:
-    """Whether a place lies inside a box, or a box that is a part of it on it."""
-    whole, part = _area(place), _area(box)
-    width = min(place[2], box[2]) - max(place[0], box[0])
-    height = min(place[3], box[3]) - max(place[1], box[1])
-    shared = max(0.0, width) * max(0.0, height)
-    return shared > 0 and (
-        shared >= INSIDE * whole or (part <= PART * whole and shared >= INSIDE * part)
+    there: Counter[Track] = Counter()
+    times: Counter[Track] = Counter()
+    for moment, then in boxes:
+        places = {
+            track: place
+            for track, where in tracks.items()
+            if (place := place_at(where, moment)) is not None
+        }
+        there.update(places.keys())
+        times.update({track for box in then for track in whose(box, places)})
+    return sorted(
+        (
+            track
+            for track in tracks
+            if times[track] >= often and 2 * times[track] >= there[track]
+        ),
+        key=times.__getitem__,
+        reverse=True,
     )
-
-
-def _area(place: Place) -> float:
-    return (place[2] - place[0]) * (place[3] - place[1])

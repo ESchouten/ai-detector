@@ -52,6 +52,7 @@ from aidetector.domain.policy import (
     EventPolicy,
     ExportPolicy,
     PolicyOf,
+    Told,
     default_policy,
 )
 from aidetector.following import (
@@ -116,17 +117,28 @@ def build_source(
 
 
 def build_destinations(
-    config: Config, name: str, directory: Path, media: EventMedia, wording: Wording
+    config: Config,
+    name: str,
+    directory: Path,
+    media: EventMedia,
+    wording: Wording,
+    policy: PolicyOf = default_policy,
 ) -> tuple[Destination, ...]:
-    """Everything that this detector's events go to."""
+    """Everything that this detector's events go to. The disk gets all of them,
+    and whoever is alerted hears of an individual once in a while."""
     detector = config.detectors[name]
+    quiet = None if detector.yolo is None else detector.yolo.individual_cooldown
+
+    def told() -> Told | None:
+        return None if quiet is None else Told(quiet.seconds, quiet.steps, policy)
+
     exporters = detector.exporters
     destinations: list[Destination] = []
     # First, because every second counts and it needs no video.
     if exporters.alarm and config.alarm is not None:
         alarm = phone_alarm(config.alarm.topic, detector.name or name)
         destinations.append(
-            Destination("alarm", WebhookExporter(alarm, media), ExportPolicy())
+            Destination("alarm", WebhookExporter(alarm, media), ExportPolicy(), told())
         )
     for index, settings in enumerate(exporters.disk):
         destinations.append(
@@ -147,6 +159,7 @@ def build_destinations(
                 f"telegram-{index + 1}",
                 TelegramExporter(settings, recipient, media, wording, detector.facts),
                 ExportPolicy(settings.confidence, settings.export_rejected),
+                told(),
             )
         )
     for index, settings in enumerate(exporters.webhook):
@@ -155,6 +168,7 @@ def build_destinations(
                 f"webhook-{index + 1}",
                 WebhookExporter(settings, media),
                 ExportPolicy(settings.confidence, settings.export_rejected),
+                told(),
             )
         )
     return tuple(destinations)
@@ -465,7 +479,7 @@ def _open_worker(run: _Run, name: str) -> DetectorWorker:
         config, settings, media, run.embeddings, run.data_directory, labels - followed
     )
     destinations = build_destinations(
-        config, name, run.data_directory, media, run.wording
+        config, name, run.data_directory, media, run.wording, policy
     )
     following = run.following.get(name)
     pipeline = DetectionPipeline(

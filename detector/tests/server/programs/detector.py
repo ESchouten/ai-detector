@@ -4,7 +4,6 @@ fixture-options.json beside its settings, and it leaves traces there."""
 
 import base64
 import json
-import os
 import sys
 from pathlib import Path
 
@@ -22,7 +21,6 @@ if "--test-vlm" in arguments:
     sys.exit(0)
 options_file = Path("fixture-options.json")
 options = json.loads(options_file.read_text()) if options_file.exists() else {}
-Path("pid.txt").write_text(str(os.getpid()))
 with Path("starts.txt").open("a") as starts:
     starts.write("started\n")
 print("Camera rtsp://farmer:secret@camera.local/live?token=secret", flush=True)

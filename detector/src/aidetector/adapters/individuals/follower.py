@@ -11,7 +11,7 @@ takes pictures, models, files and threads.
 from __future__ import annotations
 
 import logging
-from collections.abc import Callable, Collection, Iterable, Mapping, Sequence
+from collections.abc import Callable, Collection, Mapping, Sequence
 from concurrent.futures import Future, wait
 from dataclasses import dataclass, field, replace
 from datetime import datetime, timedelta
@@ -46,7 +46,6 @@ from aidetector.domain.models import (
     Individual,
     Observation,
     Pixels,
-    Place,
 )
 from aidetector.individuals.floors import Floors, Found
 from aidetector.individuals.names import Word
@@ -54,7 +53,7 @@ from aidetector.individuals.naming import answer
 from aidetector.individuals.places import ProviderPlace
 from aidetector.individuals.scene import Scene, Shown
 from aidetector.individuals.scoring import Vectors, usable
-from aidetector.individuals.tracks import GONE, Sighting, Track, inside_boxes
+from aidetector.individuals.tracks import GONE, Sighting, Track, in_event
 
 logger = logging.getLogger(__name__)
 # Seconds of source time: a track is saved as a sighting once it has been seen
@@ -401,15 +400,16 @@ class Follower:
         return self._decided(camera).get(track)
 
     def identify(self, event: DetectionEvent) -> tuple[Individual, ...]:
-        """Who was in an event, whatever detector it is of: the tracks inside
-        its boxes, with where each was meanwhile. It goes by the event's scored
-        pictures when it has any."""
+        """Who was in an event, whatever detector it is of: the tracks that its
+        boxes are about, with where each was meanwhile. It goes by the event's
+        scored pictures when it has any."""
         if event.camera not in self._cameras:
             return ()
         started = perf_counter()
         observations = [seen for seen in event.observations if seen.confidence]
+        image = observation_image(event.best)
         boxes = [
-            (seen.date, _places(event.best, seen.boxes))
+            (seen.date, [box.within(image) for box in seen.boxes])
             for seen in observations or event.observations
             if seen.boxes
         ]
@@ -421,7 +421,7 @@ class Follower:
                 for track in self._scene.tracks(event.camera)
                 if track.first <= end and start <= track.last
             }
-        tracks = inside_boxes(places, boxes)
+        tracks = in_event(places, boxes)
         with self._lock:
             for track in tracks:
                 self._keep(track)
@@ -532,12 +532,3 @@ def _tracked(
             Shown(box.track_id, box.label, place, outline, middle if whole else None)
         )
     return boxes, shown
-
-
-def _places(observation: Observation, boxes: Iterable[BoundingBox]) -> list[Place]:
-    """Boxes as fractions of the picture."""
-    height, width = observation_image(observation).shape[:2]
-    return [
-        (box.x1 / width, box.y1 / height, box.x2 / width, box.y2 / height)
-        for box in boxes
-    ]

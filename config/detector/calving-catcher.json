@@ -21,6 +21,10 @@
             "body": 900,
             "calf": 900
         },
+        "individual_cooldown": {
+            "seconds": 86400,
+            "steps": [["tail_up"], ["waterbag", "legs", "head", "body"], ["calf"]]
+        },
         "frames_min": {
             "tail_up": 24,
             "waterbag": 10,

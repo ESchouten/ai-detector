@@ -16,8 +16,7 @@ def write_video(path, frames=12, fps=10):
         writer.release()
 
 
-def write_still_video(path, image, frames=2, fps=10):
-    """One picture twice: the tracker shows a clear object from its second picture."""
+def write_still_video(path, image, frames=1, fps=10):
     height, width = image.shape[:2]
     writer = cv2.VideoWriter(
         str(path), cv2.VideoWriter_fourcc(*"MJPG"), fps, (width, height)

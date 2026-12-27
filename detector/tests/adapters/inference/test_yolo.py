@@ -411,17 +411,17 @@ def test_real_onnx_tracking_keeps_independent_per_source_trackers_without_paddin
         # First sighting on each camera separately: neither should inherit the other's tracker.
         first_0 = detector.detect({"0": (frame(0),)})
         first_1 = detector.detect({"1": (frame(0),)})
-        assert first_0["0"][0].confidence == {}
-        assert first_1["1"][0].confidence == {}
+        assert first_0["0"][0].confidence == seen
+        assert first_1["1"][0].confidence == seen
+        id_0 = first_0["0"][0].boxes[0].track_id
+        id_1 = first_1["1"][0].boxes[0].track_id
+        assert id_0 is not None and id_1 is not None
 
-        # Second sighting on each camera separately confirms each track independently.
+        # Second sighting on each camera separately continues its own track.
         second_0 = detector.detect({"0": (frame(1),)})
         second_1 = detector.detect({"1": (frame(1),)})
-        assert second_0["0"][0].confidence == seen
-        assert second_1["1"][0].confidence == seen
-        id_0 = second_0["0"][0].boxes[0].track_id
-        id_1 = second_1["1"][0].boxes[0].track_id
-        assert id_0 is not None and id_1 is not None
+        assert second_0["0"][0].boxes[0].track_id == id_0
+        assert second_1["1"][0].boxes[0].track_id == id_1
 
         # A combined batch keeps each camera's existing track identity intact.
         both = detector.detect({"0": (frame(2),), "1": (frame(2),)})
@@ -500,9 +500,8 @@ def test_real_onnx_yolo_batching_tracking_and_session_lifetime(
             second = detector.detect({"1": (later,)})
             assert set(first) == {"0", "1"}
             assert set(second) == {"1"}
-            # The tracker shows an object from the second frame it is seen in.
             seen = {"cow": pytest.approx(0.9)}
-            assert first["0"][0].confidence == ({} if tracking else seen)
+            assert first["0"][0].confidence == seen
             assert second["1"][0].confidence == seen
             assert second["1"][0].date == later.date
             assert second["1"][0].boxes[0].x1 == 10

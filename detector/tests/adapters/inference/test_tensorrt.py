@@ -2,6 +2,7 @@ import importlib.util
 import json
 import sys
 from collections import OrderedDict, namedtuple
+from importlib.machinery import ModuleSpec
 from importlib.metadata import PackageNotFoundError
 from pathlib import Path
 from threading import Event
@@ -363,7 +364,12 @@ def test_an_engine_takes_pictures_no_larger_than_was_asked(tmp_path, monkeypatch
     # The SDK builds with a TensorRT that needs no graphics card.
     shapes, trt = (
         [],
-        MagicMock(__version__="10.16.1", IOptimizationProfile=Profile, Builder=Builder),
+        MagicMock(
+            __spec__=ModuleSpec("tensorrt", None),
+            __version__="10.16.1",
+            IOptimizationProfile=Profile,
+            Builder=Builder,
+        ),
     )
     network = MagicMock(num_inputs=1, num_outputs=0, num_layers=0)
     network.get_input.return_value.name = "images"

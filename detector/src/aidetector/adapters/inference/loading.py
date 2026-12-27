@@ -31,11 +31,10 @@ from aidetector.domain.models import Pixels
 
 logger = logging.getLogger(__name__)
 
-# Named, so an Ultralytics upgrade cannot change it unnoticed: individuals are
-# recognised per track. Ultralytics Tracker tells neighbours apart by what the
-# detection model itself sees of them, and reckons in seconds, so the batch
-# tells it the rate of each camera.
-TRACKER = "ultralytics-tracker.yaml"
+# Our own file, so an Ultralytics upgrade cannot change it unnoticed: individuals
+# are recognised per track. The tracker reckons in seconds, so the batch tells it
+# the rate of each camera.
+TRACKER = str(Path(__file__).with_name("tracker.yaml"))
 
 
 class LoadedModel:

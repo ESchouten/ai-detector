@@ -3,8 +3,8 @@ import { startDesktop } from '../runtime.ts';
 
 await startDesktop(async () => {
 	const data = process.env.AIDETECTOR_DATA_DIR!;
-	appendFileSync(`${data}/starts`, 'started\n');
 	writeFileSync(`${data}/web-pid`, String(process.pid));
+	appendFileSync(`${data}/starts`, 'started\n');
 	process.on('SIGUSR2', () => process.exit(0));
 	process.once('aidetector:launcher-disconnected', () => {
 		appendFileSync(`${data}/launcher-disconnected`, 'disconnected\n');

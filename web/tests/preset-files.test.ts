@@ -223,10 +223,17 @@ test('bundled presets are named after their files, in file order, and leave the 
 	assert.deepEqual(bundled, before);
 });
 
-test('the bundled identities bring a detector that follows and outlines cows', async () => {
+test('the bundled identities bring a detector that follows and outlines cows, and Low Power looks less often', async () => {
 	const directory = fileURLToPath(new URL('../../config/identity/', import.meta.url));
-	const [cow, ...others] = await loadPresets(directory, identityFromFile);
+	const [cow, lowPower, ...others] = await loadPresets(directory, identityFromFile);
 	assert.deepEqual([cow.id, cow.name, others], ['cow', 'Cow', []]);
+	assert.equal(cow.detector!.detection.interval, 0.1);
+	assert.deepEqual(lowPower, {
+		...cow,
+		id: 'cow.low-power',
+		name: 'Cow Low Power',
+		detector: { ...cow.detector!, detection: { ...cow.detector!.detection, interval: 0.4 } }
+	});
 	assert.deepEqual(cow.individuals.labels, Object.keys(cow.detector!.yolo!.confidence!));
 	assert.equal(cow.detector!.yolo!.task, 'segment');
 	assert.equal(cow.detector!.yolo!.tracking, true);

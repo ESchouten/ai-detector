@@ -18,10 +18,9 @@ dependencies = [
     "psutil>=7",
     "pydantic>=2.12.5",
     "requests>=2.32",
-    # The tracker as rewritten in 8.4.244 loses who is who in a full barn: a
-    # number goes over to another cow almost three times as often.
-    "ultralytics>=8.4.243,<8.4.244",
-    "lap>=0.5.12",
+    # A release can change how its tracker follows without any test failing, so
+    # a newer one first follows cows on recorded pictures.
+    "ultralytics>=8.4.260,<8.4.261",
 ]
 
 [project.optional-dependencies]

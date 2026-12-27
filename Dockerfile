@@ -1,6 +1,6 @@
 ARG TARGETARCH
 # Update these digests deliberately after qualifying the upstream runtime.
-ARG ULTRALYTICS_TAG_AMD64=8.4.243@sha256:09bcbac01b9ca0a9d91c22dab76c8fd6b1d60fbe2b877a31343c967d15d023ef
+ARG ULTRALYTICS_TAG_AMD64=8.4.260@sha256:5acd7c5ec8f18159acb73b300d31ccef6868f009883d36dde4a6763ee580ad7a
 
 # Multi-platform Node 26 base; update deliberately alongside container smoke checks.
 FROM node:26-trixie-slim@sha256:a74d637856659a6f5bb7e8e815a0c9c0be1901711ae0d0279c1e8a53e8d0c27e AS node

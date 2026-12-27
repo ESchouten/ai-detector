@@ -97,7 +97,7 @@ def test_a_kind_that_comes_with_the_app_has_all_its_words_in_every_language(
             {
                 "production": "Dry",
                 "fertility": "258 days pregnant",
-                "expected_calving": "Expected to calve on 15 January 2027",
+                "expected_calving": "Expected to calve: 15 Jan 2027",
             },
         ),
         # She was inseminated for the calf she has now.

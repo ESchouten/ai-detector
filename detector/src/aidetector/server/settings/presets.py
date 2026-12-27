@@ -52,10 +52,15 @@ from aidetector.configuration.individuals import IndividualsConfig
 from aidetector.server.problems import Problem
 from aidetector.server.settings.kinds import Kind
 from aidetector.server.settings.model import Json, changed, faults, version, written
+from aidetector.server.texts import text
 
 logger = logging.getLogger(__name__)
 
 PUBLISHED = "https://api.github.com/repos/ESchouten/ai-detector/contents/config"
+
+GENERAL = "general"
+"""The preset with a model that knows all sorts of things. Its file cannot say
+what it is called, as version 1.0 reads it too."""
 
 
 def _one_or_more(value: object) -> object:
@@ -205,7 +210,7 @@ def detects(kinds: Mapping[str, Kind], preset: str, language: str | None) -> str
     for kind in kinds.values():
         if task := kind.called(language).tasks.get(preset):
             return task
-    return name_of(preset)
+    return text(language, "general") if preset == GENERAL else name_of(preset)
 
 
 def class_name(kind: Kind | None, name: str, language: str | None) -> str:

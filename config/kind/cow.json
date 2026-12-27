@@ -51,7 +51,7 @@
             "texts": {
                 "in_milk": "{daysInMilk:days} in milk", "lactation": "Lactation {lactation}",
                 "not_inseminated": "Not inseminated", "inseminated_ago": "Inseminated {daysSinceInsemination:ago}",
-                "pregnant_for": "{pregnantDays:days} pregnant", "expected_calving": "Expected to calve on {expectedCalving:date}",
+                "pregnant_for": "{pregnantDays:days} pregnant", "expected_calving": "Expected to calve: {expectedCalving:day}",
                 "name": "Name", "group": "Group", "born": "Born", "life_number": "Life number",
                 "lactation_number": "Lactation number", "last_calving": "Last calving", "since_calving": "Since calving",
                 "fertility": "Fertility", "since_heat": "Since last heat", "inseminated": "Inseminated",
@@ -72,7 +72,7 @@
             "texts": {
                 "in_milk": "{daysInMilk:days} in lactatie", "lactation": "Lactatie {lactation}",
                 "not_inseminated": "Niet geïnsemineerd", "inseminated_ago": "Geïnsemineerd {daysSinceInsemination:ago}",
-                "pregnant_for": "{pregnantDays:days} drachtig", "expected_calving": "Verwacht te kalven op {expectedCalving:date}",
+                "pregnant_for": "{pregnantDays:days} drachtig", "expected_calving": "Verwacht te kalven: {expectedCalving:day}",
                 "name": "Naam", "group": "Groep", "born": "Geboren", "life_number": "Levensnummer",
                 "lactation_number": "Lactatienummer", "last_calving": "Laatst gekalfd", "since_calving": "Sinds afkalven",
                 "fertility": "Vruchtbaarheid", "since_heat": "Sinds laatste tochtigheid", "inseminated": "Geïnsemineerd",
@@ -93,7 +93,7 @@
             "texts": {
                 "in_milk": "{daysInMilk:days} in Laktation", "lactation": "Laktation {lactation}",
                 "not_inseminated": "Nicht besamt", "inseminated_ago": "Besamt {daysSinceInsemination:ago}",
-                "pregnant_for": "{pregnantDays:days} trächtig", "expected_calving": "Voraussichtliche Kalbung: {expectedCalving:date}",
+                "pregnant_for": "{pregnantDays:days} trächtig", "expected_calving": "Voraussichtliche Kalbung: {expectedCalving:day}",
                 "name": "Name", "group": "Gruppe", "born": "Geboren", "life_number": "Lebensnummer",
                 "lactation_number": "Laktationsnummer", "last_calving": "Letzte Kalbung", "since_calving": "Seit der Kalbung",
                 "fertility": "Fruchtbarkeit", "since_heat": "Seit der letzten Brunst", "inseminated": "Besamt",
@@ -114,7 +114,7 @@
             "texts": {
                 "in_milk": "{daysInMilk:days} de lactation", "lactation": "Lactation {lactation}",
                 "not_inseminated": "Non inséminée", "inseminated_ago": "Inséminée {daysSinceInsemination:ago}",
-                "pregnant_for": "Gestante de {pregnantDays:days}", "expected_calving": "Vêlage prévu le {expectedCalving:date}",
+                "pregnant_for": "Gestante de {pregnantDays:days}", "expected_calving": "Vêlage prévu : {expectedCalving:day}",
                 "name": "Nom", "group": "Groupe", "born": "Naissance", "life_number": "Numéro national",
                 "lactation_number": "Numéro de lactation", "last_calving": "Dernier vêlage", "since_calving": "Depuis le vêlage",
                 "fertility": "Reproduction", "since_heat": "Depuis les dernières chaleurs", "inseminated": "Inséminée",
@@ -135,7 +135,7 @@
             "texts": {
                 "in_milk": "{daysInMilk:days} de lactación", "lactation": "Lactación {lactation}",
                 "not_inseminated": "No inseminada", "inseminated_ago": "Inseminada {daysSinceInsemination:ago}",
-                "pregnant_for": "{pregnantDays:days} de gestación", "expected_calving": "Parto previsto: {expectedCalving:date}",
+                "pregnant_for": "{pregnantDays:days} de gestación", "expected_calving": "Parto previsto: {expectedCalving:day}",
                 "name": "Nombre", "group": "Grupo", "born": "Nacimiento", "life_number": "Número de identificación",
                 "lactation_number": "Número de lactancia", "last_calving": "Último parto", "since_calving": "Desde el parto",
                 "fertility": "Reproducción", "since_heat": "Desde el último celo", "inseminated": "Inseminada",
@@ -156,7 +156,7 @@
             "texts": {
                 "in_milk": "{daysInMilk:days} di lattazione", "lactation": "Lattazione {lactation}",
                 "not_inseminated": "Non inseminata", "inseminated_ago": "Inseminata {daysSinceInsemination:ago}",
-                "pregnant_for": "{pregnantDays:days} di gravidanza", "expected_calving": "Parto previsto: {expectedCalving:date}",
+                "pregnant_for": "{pregnantDays:days} di gravidanza", "expected_calving": "Parto previsto: {expectedCalving:day}",
                 "name": "Nome", "group": "Gruppo", "born": "Nascita", "life_number": "Matricola auricolare",
                 "lactation_number": "Numero di lattazione", "last_calving": "Ultimo parto", "since_calving": "Dal parto",
                 "fertility": "Riproduzione", "since_heat": "Dall’ultimo calore", "inseminated": "Inseminata",
@@ -177,7 +177,7 @@
             "texts": {
                 "in_milk": "{daysInMilk:days} em lactação", "lactation": "Lactação {lactation}",
                 "not_inseminated": "Não inseminada", "inseminated_ago": "Inseminada {daysSinceInsemination:ago}",
-                "pregnant_for": "{pregnantDays:days} de prenhez", "expected_calving": "Parto previsto: {expectedCalving:date}",
+                "pregnant_for": "{pregnantDays:days} de prenhez", "expected_calving": "Parto previsto: {expectedCalving:day}",
                 "name": "Nome", "group": "Grupo", "born": "Nascimento", "life_number": "Número de identificação",
                 "lactation_number": "Número da lactação", "last_calving": "Último parto", "since_calving": "Desde o parto",
                 "fertility": "Reprodução", "since_heat": "Desde o último cio", "inseminated": "Inseminada",
@@ -198,7 +198,7 @@
             "texts": {
                 "in_milk": "{daysInMilk:days} laktacji", "lactation": "Laktacja {lactation}",
                 "not_inseminated": "Nieinseminowana", "inseminated_ago": "Inseminacja: {daysSinceInsemination:ago}",
-                "pregnant_for": "{pregnantDays:days} cielności", "expected_calving": "Przewidywane wycielenie: {expectedCalving:date}",
+                "pregnant_for": "{pregnantDays:days} cielności", "expected_calving": "Przewidywane wycielenie: {expectedCalving:day}",
                 "name": "Nazwa", "group": "Grupa", "born": "Urodzenie", "life_number": "Numer identyfikacyjny",
                 "lactation_number": "Numer laktacji", "last_calving": "Ostatnie wycielenie", "since_calving": "Od wycielenia",
                 "fertility": "Rozród", "since_heat": "Od ostatniej rui", "inseminated": "Inseminowana",
@@ -219,7 +219,7 @@
             "texts": {
                 "in_milk": "{daysInMilk:days} лактации", "lactation": "Лактация {lactation}",
                 "not_inseminated": "Не осеменена", "inseminated_ago": "Осеменение: {daysSinceInsemination:ago}",
-                "pregnant_for": "{pregnantDays:days} стельности", "expected_calving": "Ожидаемый отёл: {expectedCalving:date}",
+                "pregnant_for": "{pregnantDays:days} стельности", "expected_calving": "Ожидаемый отёл: {expectedCalving:day}",
                 "name": "Имя", "group": "Группа", "born": "Дата рождения", "life_number": "Идентификационный номер",
                 "lactation_number": "Номер лактации", "last_calving": "Последний отёл", "since_calving": "С момента отёла",
                 "fertility": "Воспроизводство", "since_heat": "С последней охоты", "inseminated": "Осеменена",
@@ -240,7 +240,7 @@
             "texts": {
                 "in_milk": "{daysInMilk:days} лактації", "lactation": "Лактація {lactation}",
                 "not_inseminated": "Не осіменена", "inseminated_ago": "Осіменіння: {daysSinceInsemination:ago}",
-                "pregnant_for": "{pregnantDays:days} тільності", "expected_calving": "Очікуваний отел: {expectedCalving:date}",
+                "pregnant_for": "{pregnantDays:days} тільності", "expected_calving": "Очікуваний отел: {expectedCalving:day}",
                 "name": "Ім’я", "group": "Група", "born": "Дата народження", "life_number": "Ідентифікаційний номер",
                 "lactation_number": "Номер лактації", "last_calving": "Останній отел", "since_calving": "Від отелу",
                 "fertility": "Відтворення", "since_heat": "Від останньої охоти", "inseminated": "Осіменена",
@@ -261,7 +261,7 @@
             "texts": {
                 "in_milk": "Laktasyonda {daysInMilk:days}", "lactation": "Laktasyon {lactation}",
                 "not_inseminated": "Tohumlanmadı", "inseminated_ago": "Tohumlama: {daysSinceInsemination:ago}",
-                "pregnant_for": "Gebelik: {pregnantDays:days}", "expected_calving": "Beklenen buzağılama: {expectedCalving:date}",
+                "pregnant_for": "Gebelik: {pregnantDays:days}", "expected_calving": "Beklenen buzağılama: {expectedCalving:day}",
                 "name": "Ad", "group": "Grup", "born": "Doğum", "life_number": "Küpe numarası",
                 "lactation_number": "Laktasyon sayısı", "last_calving": "Son buzağılama", "since_calving": "Buzağılamadan beri",
                 "fertility": "Üreme", "since_heat": "Son kızgınlıktan beri", "inseminated": "Tohumlandı",
@@ -282,7 +282,7 @@
             "texts": {
                 "in_milk": "泌乳{daysInMilk:days}", "lactation": "第 {lactation} 胎次",
                 "not_inseminated": "未配种", "inseminated_ago": "{daysSinceInsemination:ago}配种",
-                "pregnant_for": "怀孕{pregnantDays:days}", "expected_calving": "预计{expectedCalving:date}产犊",
+                "pregnant_for": "怀孕{pregnantDays:days}", "expected_calving": "预产期：{expectedCalving:day}",
                 "name": "名称", "group": "牛群分组", "born": "出生日期", "life_number": "终身编号",
                 "lactation_number": "胎次", "last_calving": "上次产犊", "since_calving": "产犊至今",
                 "fertility": "繁殖", "since_heat": "上次发情至今", "inseminated": "已配种",

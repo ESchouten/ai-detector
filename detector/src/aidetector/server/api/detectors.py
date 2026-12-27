@@ -99,7 +99,7 @@ async def save_tasks(body: list[Task], edit: Edit) -> Changed:
             if task.preset:
                 preset, name = presets[task.preset], edit.detects(task.preset)
                 settings = detect_on(settings, task.preset, preset, task.cameras, name)
-            else:
+            elif task.kind:
                 settings = recognise_on(settings, task.kind, task.cameras)
         return settings
 

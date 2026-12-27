@@ -179,7 +179,8 @@ class IdentityPreset(BaseModel):
 class Task(BaseModel):
     """What can be asked of a camera."""
 
-    kind: str
+    kind: str | None
+    """None for what has nothing to do with one."""
     preset: str | None
     """To detect what this detector preset is for; None to tell them apart, for
     who turned that on."""
@@ -282,18 +283,25 @@ class _Presets:
         ]
 
     def tasks(self, settings: Settings) -> list[Task]:
-        """What is offered for each kind: to detect what its presets are for,
-        and once a person turned that on, to tell them apart."""
+        """What is offered: for each kind to detect what its presets are for,
+        and once a person turned that on, to tell them apart. Then what has
+        nothing to do with a kind."""
+
+        def detecting(kind: str | None, preset: str) -> Task:
+            cameras = cameras_detecting(settings, preset)
+            return Task(kind=kind, preset=preset, cameras=cameras)
+
         found = []
         for kind, known in self.kinds.items():
-            for preset in known.called(self.language).tasks:
-                if preset in self.detectors:
-                    cameras = cameras_detecting(settings, preset)
-                    found.append(Task(kind=kind, preset=preset, cameras=cameras))
+            offered = known.called(self.language).tasks
+            found += [detecting(kind, id) for id in offered if id in self.detectors]
             if brought := brought_detector(settings, kind):
                 cameras = list(settings.detectors[brought].cameras)
                 found.append(Task(kind=kind, preset=None, cameras=cameras))
-        return found
+        others = [
+            id for id in with_modes(self.detectors) if not self.detectors[id].kind
+        ]
+        return found + [detecting(None, id) for id in others]
 
 
 def _trouble(presets: Presets) -> Trouble | None:

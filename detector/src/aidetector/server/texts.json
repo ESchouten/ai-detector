@@ -13,6 +13,20 @@
   "tr": "Bu algılama doğru mu?",
   "zh": "此检测正确吗？"
  },
+ "general": {
+  "en": "People, animals and more",
+  "nl": "Mensen, dieren en meer",
+  "de": "Menschen, Tiere und mehr",
+  "fr": "Personnes, animaux et autres",
+  "es": "Personas, animales y más",
+  "it": "Persone, animali e altro",
+  "pt": "Pessoas, animais e mais",
+  "pl": "Ludzie, zwierzęta i nie tylko",
+  "ru": "Люди, животные и другое",
+  "uk": "Люди, тварини та інше",
+  "tr": "İnsanlar, hayvanlar ve daha fazlası",
+  "zh": "人、动物等"
+ },
  "telegram.test": {
   "en": "AI Detector setup test. If you received this message on the intended device, confirm receipt in AI Detector to enable alerts.",
   "nl": "Test van AI Detector. Heb je dit bericht op het juiste apparaat ontvangen? Bevestig dat dan in AI Detector om meldingen aan te zetten.",

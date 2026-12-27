@@ -257,16 +257,25 @@ def test_setup_asks_per_camera_what_to_look_for_in_the_words_of_the_kind(local):
     assert words == ("koe", "een koe", "koeien", "De stal")
     assert cow["tag"].startswith("M")
     assert cow["recognition"] is None
-    heat, calving = snapshot["tasks"]
+    heat, calving, anything = snapshot["tasks"]
     assert heat == {"kind": "cow", "preset": "cow-catcher", "cameras": []}
     assert calving["preset"] == "calving-catcher"
+    # What has nothing to do with cows is for any place with a camera.
+    assert (anything["kind"], anything["preset"]) == (None, "general")
     names = {preset["id"]: preset["name"] for preset in snapshot["detector_presets"]}
     assert names["calving-catcher"] == "Afkalven"
+    assert names["general"] == "Mensen, dieren en meer"
 
-    choice = [{**heat, "cameras": [barn, yard]}, calving]
+    choice = [
+        {**heat, "cameras": [barn, yard]},
+        calving,
+        {**anything, "cameras": [yard]},
+    ]
     snapshot = ok(local.put("/tasks", json=choice))["snapshot"]
-    assert [task["cameras"] for task in snapshot["tasks"]] == [[barn, yard], []]
-    assert [d["name"] for d in snapshot["detectors"]] == ["Tochtigheid"]
+    chosen = [task["cameras"] for task in snapshot["tasks"]]
+    assert chosen == [[barn, yard], [], [yard]]
+    called = [detector["name"] for detector in snapshot["detectors"]]
+    assert called == ["Tochtigheid", "Mensen, dieren en meer"]
 
 
 def test_a_camera_is_asked_to_recognise_them_once_a_person_turned_that_on(local):
@@ -275,7 +284,7 @@ def test_a_camera_is_asked_to_recognise_them_once_a_person_turned_that_on(local)
     problem(local.put("/tasks", json=[recognise]), 404, "kind_gone")
     on = {"preset": {"id": "cow"}, "cameras": {yard: {}}}
     snapshot = ok(local.put("/recognition", json=on))["snapshot"]
-    assert snapshot["tasks"][-1] == {**recognise, "cameras": [yard]}
+    assert {**recognise, "cameras": [yard]} in snapshot["tasks"]
     snapshot = ok(local.put("/tasks", json=[recognise]))["snapshot"]
     assert snapshot["kinds"][0]["recognition"]["recognises"] is True
     assert snapshot["kinds"][0]["recognition"]["cameras"] == [barn]

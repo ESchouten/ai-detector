@@ -33,7 +33,8 @@ def test_from_setup_to_an_alert_and_its_review(camera, telegram, server):
     check = ask("POST", "/cameras/checks", {"source": camera})
     barn = {"name": "Barn", "source": camera, "check": check["id"]}
     barn = ask("POST", "/cameras", barn)["id"]
-    ask("PUT", "/tasks", [{"preset": "cow-catcher", "cameras": [barn]}])
+    task = {"kind": "cow", "preset": "cow-catcher", "cameras": [barn]}
+    ask("PUT", "/tasks", [task])
     [detector] = ask("GET", "/snapshot")["detectors"]
     assert detector["cameras"].keys() == {barn}
 

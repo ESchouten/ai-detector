@@ -73,11 +73,17 @@ test('bundled preset files preserve their models, options and recording destinat
 	const presets = await loadPresets(directory);
 	assert.deepEqual(
 		presets.map(({ id }) => id),
-		['calving-catcher', 'calving-catcher.low-power', 'cow-catcher', 'general']
+		[
+			'calving-catcher',
+			'calving-catcher.low-power',
+			'cow-catcher.high-power',
+			'cow-catcher',
+			'general'
+		]
 	);
 	for (const preset of presets) {
 		// A mode's file holds only what the mode changes.
-		if (preset.id === 'calving-catcher.low-power') continue;
+		if (preset.id.includes('.')) continue;
 		const raw = JSON.parse(await readFile(path.join(directory, `${preset.id}.json`), 'utf8'));
 		assert.deepEqual(preset.detector.yolo, raw.yolo);
 		// No bundled preset checks events locally until a trained model is measured.

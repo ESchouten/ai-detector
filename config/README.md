@@ -52,6 +52,15 @@ The file of a mode holds only what it changes and is laid over the preset's own 
 }
 ```
 
+How often each looks:
+
+| Preset | Mode | File | Pictures it looks at, per camera | Matching pictures an event needs |
+| --- | --- | --- | --- | --- |
+| Calving Catcher | Default | `calving-catcher.json` | 1 a second | 10 |
+| Calving Catcher | Low Power | `calving-catcher.low-power.json` | 1 every 5 seconds | 5 |
+| Cow Catcher | Default | `cow-catcher.json` | 5 a second | 3 |
+| Cow Catcher | High Power | `cow-catcher.high-power.json` | as many as the camera sends and the computer can handle | 3 |
+
 A preset may include a `dino` block; no bundled preset has one yet. The preset controls local filtering independently of the optional VLM connection. The detector processes `yolo` first, then checks eligible events with `dino`, then calls the configured `vlm` only for events that continued. See [local DINOv2 checks](../detector/README.md#local-dinov2-checks).
 
 A mode file without a preset of that name is an ordinary preset. Version 1.0 expects a whole preset in every file and skips the file of a mode: a detector that follows one keeps the settings it has until the application is updated.

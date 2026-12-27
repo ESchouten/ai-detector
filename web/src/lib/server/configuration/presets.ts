@@ -125,10 +125,11 @@ async function updateFollowedPresets(quit: AbortSignal): Promise<void> {
 
 		for (const label of await configuration.followPresets(ready))
 			webLog.info(`Detector "${label}" now has the current settings of its preset.`);
-		for (const identity of newerIdentities(await configuration.read(), await readIdentities()))
+		const identities = await readIdentities();
+		for (const identity of newerIdentities(await configuration.read(), identities))
 			if (!(await downloadModels(identityModels(identity), quit, DATA_DIRECTORY)))
 				webLog.warn(`The models of identity preset "${identity.name}" cannot be downloaded now.`);
-			else if (await configuration.followIdentity(identity))
+			else if (await configuration.followIdentity(identity, identities))
 				webLog.info(`Identities now have the current settings of preset "${identity.name}".`);
 	} catch (error) {
 		webLog.warn(`Could not check for newer presets: ${(error as Error).message}`, error);

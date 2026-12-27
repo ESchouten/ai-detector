@@ -99,7 +99,7 @@ export function turnOffIdentity(config: Config, kind: string): void {
  */
 export function applyIdentity(
 	config: Config,
-	{ name, kind, individuals, detector }: IdentityPreset,
+	{ id: file, name, kind, individuals, detector }: IdentityPreset,
 	followed: PresetChoice & { auto_update?: boolean },
 	watched?: Watched
 ): void {
@@ -111,7 +111,7 @@ export function applyIdentity(
 		...individuals,
 		preset: {
 			id: followed.id,
-			mode: followed.mode || null,
+			mode: file === followed.id ? null : (followed.mode ?? null),
 			version: identityVersion(individuals, detector),
 			auto_update: followed.auto_update ?? true,
 			detector: following
@@ -124,6 +124,13 @@ export function applyIdentity(
 	const kinds = knownKinds();
 	const chosen = kinds[kind] ? wordsFor(kinds, kind).turnOn : name;
 	config.detectors[following] = { ...detector, name: uniqueName(chosen, taken), cameras };
+}
+
+/** The preset that a kind follows: in the mode that was chosen, or itself when that mode is gone. */
+function followedIdentity(kind: string, followed: PresetChoice, presets: IdentityPreset[]) {
+	const named = (file: string) =>
+		presets.find((preset) => preset.kind === kind && preset.id === file);
+	return named(presetFile(followed)) ?? named(followed.id);
 }
 
 const savedPreset = v.object({
@@ -147,9 +154,7 @@ export function refitIdentity(saved: unknown, presets: IdentityPreset[]): Config
 	const refitted = Object.entries(kinds.output).flatMap(([kind, { preset }]) => {
 		const followed = v.safeParse(savedPreset, preset);
 		if (!followed.success) return [];
-		const own = presets.find(
-			(preset) => preset.kind === kind && preset.id === presetFile(followed.output)
-		);
+		const own = followedIdentity(kind, followed.output, presets);
 		return own ? [{ preset: own, followed: followed.output }] : [];
 	});
 	if (!refitted.length) return undefined;
@@ -187,7 +192,7 @@ export function newerIdentities(
 		return (
 			followed &&
 			followed.auto_update !== false &&
-			preset.id === presetFile(followed) &&
+			preset === followedIdentity(preset.kind, followed, presets) &&
 			followed.version !== identityVersion(preset.individuals, preset.detector)
 		);
 	});

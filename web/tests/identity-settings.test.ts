@@ -125,7 +125,7 @@ test('identities are turned on from a preset and follow it, and what is the inst
 	// A newer file names another model and has a reader too.
 	const newer = cow({ model: model(2), ...reading('words.pt') });
 	assert.deepEqual(newerIdentities(await store.read(), [newer]), [newer]);
-	assert.equal(await store.followIdentity(newer), true);
+	assert.equal(await store.followIdentity(newer, [newer]), true);
 	const version = identityVersion(newer.individuals, newer.detector);
 	assert.deepEqual(await individuals(), {
 		preset: { ...following, version },
@@ -134,7 +134,7 @@ test('identities are turned on from a preset and follow it, and what is the inst
 	const { cameras, providers } = await store.read();
 	assert.deepEqual(providers, { agrigate: { url: connection.url, token: null } });
 	assert.deepEqual(cameras[barn].exits, { agrigate: { 'Robot 1': exit } });
-	assert.equal(await store.followIdentity(newer), false);
+	assert.equal(await store.followIdentity(newer, [newer]), false);
 
 	// With updating switched off they keep the settings they have, by themselves and when saved.
 	const newest = cow({ model: model(3) });
@@ -144,7 +144,7 @@ test('identities are turned on from a preset and follow it, and what is the inst
 		settings: newer.individuals
 	});
 	assert.deepEqual(newerIdentities(await store.read(), [newest]), []);
-	assert.equal(await store.followIdentity(newest), false);
+	assert.equal(await store.followIdentity(newest, [newest]), false);
 	await turnOn(store, newer);
 	assert.equal((await individuals()).preset?.auto_update, true);
 
@@ -263,7 +263,7 @@ test('the readers read the cameras a person switches on, also when the preset or
 
 	// A newer preset and a camera's new address leave the choice as it is.
 	const newer = cow(reading('finer-words.pt'));
-	assert.equal(await store.followIdentity(newer), true);
+	assert.equal(await store.followIdentity(newer, [newer]), true);
 	await store.saveCamera({ id: yard, name: 'Yard', source: 'rtsp://192.168.1.41/yard' });
 	const saved = await store.read();
 	assert.equal(saved.individuals.cow.readers?.['ear-tag'].finder, 'finer-words.pt');
@@ -286,6 +286,36 @@ test('the readers read the cameras a person switches on, also when the preset or
 	assert.deepEqual(await read(), [barn]);
 	await store.saveReaderCameras({ kind: 'cow', cameras: [] });
 	assert.deepEqual(await read(), []);
+});
+
+test('identities whose mode is gone follow the preset itself', async (t) => {
+	const { files, store, barn } = await twoCameras(t);
+	const preset = cow();
+	const light = identityFromFile('cow.low-power.json', {
+		individuals: { cow: cowIndividuals() },
+		detector: follows('yolo26s-seg.pt')
+	});
+	await turnOn(store, light, { [barn]: {} });
+	const saved = await store.read();
+
+	// While the mode is there, a change to the preset is none to those in the mode.
+	const both = [cow({ precision: 0.9 }), light];
+	assert.deepEqual(newerIdentities(saved, both), []);
+	assert.equal(await store.followIdentity(both[0], both), false);
+
+	const followed = async () => {
+		const { individuals, detectors } = await store.read();
+		const [{ yolo, cameras }] = Object.values(detectors);
+		return [individuals.cow.preset?.id, individuals.cow.preset?.mode, yolo?.model, cameras];
+	};
+	assert.equal(await store.followIdentity(preset, [preset]), true);
+	assert.deepEqual(await followed(), ['cow', null, 'yolo26m-seg.pt', { [barn]: {} }]);
+
+	// The same when this version cannot read what an earlier one saved in that mode.
+	const older = { cow: { ...saved.individuals.cow, compared_max: 10 } };
+	await writeJson(files.config, { ...saved, individuals: older });
+	assert.equal(await store.refitIdentity(async () => [preset]), true);
+	assert.deepEqual(await followed(), ['cow', null, 'yolo26m-seg.pt', { [barn]: {} }]);
 });
 
 test('identities that follow a preset take its settings again when this version cannot read the saved ones', async (t) => {

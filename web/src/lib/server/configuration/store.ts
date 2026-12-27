@@ -381,10 +381,10 @@ export class ConfigurationStore {
 		return this.update((config) => turnOffIdentity(config, kind));
 	}
 
-	/** Give those that follow this preset its current settings; says whether they changed. */
-	followIdentity(preset: IdentityPreset): Promise<boolean> {
+	/** Give those that follow this one of `presets` its current settings; says whether they changed. */
+	followIdentity(preset: IdentityPreset, presets: IdentityPreset[]): Promise<boolean> {
 		return this.update((config) => {
-			if (!newerIdentities(config, [preset]).length) return false;
+			if (!newerIdentities(config, presets).includes(preset)) return false;
 			applyIdentity(config, preset, config.individuals[preset.kind].preset!);
 			return true;
 		});

@@ -637,7 +637,7 @@
         },
         "let_outs": {
           "default": [],
-          "description": "The last times the place let one out, oldest first, until it is found.",
+          "description": "The last times the place let one out, oldest first.",
           "items": {
             "$ref": "#/$defs/LetOut"
           },

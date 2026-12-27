@@ -163,7 +163,7 @@ class Finding(Shape):
     """How many times in a row it has been found about there: it counts only
     when found often enough."""
     let_outs: list[LetOut] = []
-    """The last times the place let one out, oldest first, until it is found."""
+    """The last times the place let one out, oldest first."""
 
 
 class ExitsFile(Shape):

@@ -139,7 +139,7 @@ def test_places_are_opened_on_the_cameras_they_are_marked_on(tmp_path):
         )
         return {
             camera: [
-                # Whether its exit is still to be found.
+                # Whether its exit is found by itself.
                 (place.name, place.exit, place.finding is not None)
                 for place in open_places(camera, "cow", config, notes, outside)
             ]
@@ -152,7 +152,7 @@ def test_places_are_opened_on_the_cameras_they_are_marked_on(tmp_path):
         "cam-2": {"Robot 1": (0.7, 0.3)},
     }
     assert opened(exits) == {
-        "cam-1": [("Robot 1", (0.4, 0.4), False), ("Robot 2", None, True)],
+        "cam-1": [("Robot 1", (0.4, 0.4), True), ("Robot 2", None, True)],
         "cam-2": [("Robot 1", (0.7, 0.3), False)],
     }
     # Nobody says who is there without the application, or once it is turned off.

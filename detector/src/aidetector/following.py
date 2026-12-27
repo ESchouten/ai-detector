@@ -289,13 +289,10 @@ def open_places(
             for name in other.exits.get(system, {})
         }
         for name, exit in marked.items():
-            finder = None
+            point = finder = None
             if exit == "auto":
-                saved = kept.get(name)
-                point = None if saved is None else saved.exit
-                if point is None:
-                    late = rules.departure.early_max
-                    finder = ExitFinder(name, says, rules.finding, late, saved)
+                late = rules.departure.early_max
+                finder = ExitFinder(name, says, rules.finding, late, kept.get(name))
             else:
                 point = exit[0], exit[1]
             places.append(

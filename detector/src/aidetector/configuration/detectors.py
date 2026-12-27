@@ -54,6 +54,18 @@ _PER_CLASS = (
 )
 
 
+class IndividualCooldownConfig(ConfigModel):
+    """How long nobody is alerted again of a step of an individual whose name is
+    known. Its recordings go on."""
+
+    seconds: PositiveDuration = 86400
+    steps: tuple[tuple[NonEmptyString, ...], ...] = Field(
+        description="The classes that say the same of an individual, step by step, "
+        "such as a water bag and the legs of a calf. A class in no step alerts as "
+        "it does for one that has no name.",
+    )
+
+
 class YoloConfig(ConfigModel):
     model: NonEmptyString
     task: Literal["detect", "segment"] = "detect"
@@ -69,6 +81,7 @@ class YoloConfig(ConfigModel):
     )
     timeout: Duration | DurationMap = Field(default=5, description=_PER_CLASS)
     cooldown: Duration | DurationMap = 0
+    individual_cooldown: IndividualCooldownConfig | None = None
     include_trailing_time: Duration = 1
     frames_min: PositiveInt | PositiveIntMap = Field(default=3, description=_PER_CLASS)
     frames_interval: Duration | DurationMap = Field(

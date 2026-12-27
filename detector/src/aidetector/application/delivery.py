@@ -19,7 +19,7 @@ from aidetector.domain.models import (
     ValidationResult,
     ValidationStatus,
 )
-from aidetector.domain.policy import Cooldown, ExportPolicy
+from aidetector.domain.policy import Cooldown, ExportPolicy, Told
 
 logger = logging.getLogger(__name__)
 _NO_VERIFICATION = VerificationPipeline()
@@ -30,6 +30,8 @@ class Destination:
     name: str
     exporter: EventExporter
     policy: ExportPolicy
+    # What it was told of the individuals; None for one that gets everything.
+    told: Told | None = None
 
 
 @dataclass(frozen=True)
@@ -91,6 +93,10 @@ class EventDelivery:
                     destination.name,
                 )
                 continue
+            told = destination.told
+            if told is not None and told.knows(result):
+                logger.info("Export to %s skipped: told before", destination.name)
+                continue
             try:
                 logger.info("Exporting event to %s", destination.name)
                 destination.exporter.export(result)
@@ -98,6 +104,8 @@ class EventDelivery:
                     StatusEvent("delivery", event.camera, destination=destination.name)
                 )
                 logger.info("Event delivered to %s", destination.name)
+                if told is not None:
+                    told.tell(result)
             except DeliveryError as error:
                 failures += 1
                 logger.error("Delivery to %s failed: %s", destination.name, error)

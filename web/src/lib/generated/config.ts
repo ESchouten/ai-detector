@@ -189,6 +189,7 @@ export interface YoloConfig {
 		| {
 				[k: string]: number;
 		  };
+	individual_cooldown?: IndividualCooldownConfig | null;
 	include_trailing_time?: number;
 	/**
 	 * One value, or a value per class; a class left out has the default. Classes with different values make events of their own.
@@ -207,6 +208,17 @@ export interface YoloConfig {
 				[k: string]: number;
 		  };
 	imgsz?: number;
+}
+/**
+ * How long nobody is alerted again of a step of an individual whose name is
+ * known. Its recordings go on.
+ */
+export interface IndividualCooldownConfig {
+	seconds?: number;
+	/**
+	 * The classes that say the same of an individual, step by step, such as a water bag and the legs of a calf. A class in no step alerts as it does for one that has no name.
+	 */
+	steps: string[][];
 }
 /**
  * Check an event's boxes locally with an image model, before any VLM.

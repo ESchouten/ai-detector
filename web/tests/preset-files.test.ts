@@ -10,7 +10,7 @@ import {
 	presetFile,
 	readPresetChoices
 } from '../src/lib/server/configuration/preset-files.ts';
-import type { DetectorConfig } from '../src/lib/schema.ts';
+import type { DetectorPreset } from '../src/lib/schema.ts';
 import { readTestPresets } from './support/configuration.ts';
 import { temporaryDirectory } from './support/files.ts';
 
@@ -73,6 +73,7 @@ test('bundled preset files preserve their models, options and recording destinat
 			'calving-catcher-tailup',
 			'calving-catcher',
 			'calving-catcher.low-power',
+			'cow-catcher.high-power',
 			'cow-catcher',
 			'general'
 		]
@@ -90,27 +91,29 @@ test('bundled preset files preserve their models, options and recording destinat
 	);
 });
 
-test('the low-power mode differs from its preset only in how often it looks and how much it needs to see', async () => {
+test('a mode differs from its preset only in how often it looks and how much it needs to see', async () => {
 	const presets = await readTestPresets();
-	const modes = presets.flatMap((preset) => {
-		const lowPower = presets.find(({ id }) => id === presetFile(preset.id, 'low-power'));
-		if (lowPower) assert.deepEqual(lowPower.telegram, preset.telegram);
-		return lowPower ? [[preset.detector, lowPower.detector]] : [];
-	});
-	assert.equal(modes.length, 1);
 	// A newer model, another question, a changed threshold or Telegram setting must reach both.
-	const shared = (detector: DetectorConfig) => ({
+	const shared = ({ detector, telegram }: DetectorPreset) => ({
+		telegram,
 		...detector,
 		detection: { ...detector.detection, interval: undefined },
 		yolo: { ...detector.yolo, frames_min: undefined }
 	});
-	for (const [byDefault, lowPower] of modes) {
-		assert.deepEqual(shared(lowPower), shared(byDefault));
-		assert.ok(lowPower.detection.interval! > byDefault.detection.interval!);
-	}
-	const [[byDefault, lowPower]] = modes;
-	assert.deepEqual([byDefault.detection.interval, byDefault.yolo?.frames_min], [1, 10]);
-	assert.deepEqual([lowPower.detection.interval, lowPower.yolo?.frames_min], [5, 5]);
+	const looks = ({ detector }: DetectorPreset) => [
+		detector.detection.interval,
+		detector.yolo?.frames_min
+	];
+	const modes = presets.flatMap((mode) => {
+		const preset = presets.find(({ id }) => mode.id.startsWith(`${id}.`));
+		if (!preset) return [];
+		assert.deepEqual(shared(mode), shared(preset));
+		return [[mode.id, looks(preset), looks(mode)]];
+	});
+	assert.deepEqual(modes, [
+		['calving-catcher.low-power', [1, 10], [5, 5]],
+		['cow-catcher.high-power', [0.2, 3], [0, 3]]
+	]);
 });
 
 test('a preset’s Telegram object sets part of its alerts, never the recipient', async (t) => {

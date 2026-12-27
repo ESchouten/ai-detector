@@ -23,12 +23,14 @@ Add `--check` to the first command, or run `pnpm --dir web schema:check`, to ver
 
 Each JSON file in [detector/](detector/) is a preset. The filename without `.json` is its ID, and dashes, underscores, dots and spaces separate the words of its name: `cow-catcher.json` appears as **Cow Catcher**. There is no catalogue, description or default; adding a bundled preset means adding a file.
 
-A second file named after a preset, with a mode before `.json`, is one of that preset's modes, named the way presets are: `calving-catcher.low-power.json` is Calving Catcher's **Low Power** mode. It is not listed as a preset of its own: the detector editor offers **Default** and the preset's modes under the preset. Default is the preset's own file, and a new detector starts in it. The low-power file differs only in `detection.interval` and `yolo.frames_min`: it analyses a picture less often, which asks less of the computer and notices an event later. Every other setting, the model first of all, is changed in both files together; a test compares them.
+A second file named after a preset, with a mode before `.json`, is one of that preset's modes, named the way presets are: `calving-catcher.low-power.json` is Calving Catcher's **Low Power** mode. It is not listed as a preset of its own: the detector editor offers **Default** and the preset's modes under the preset. Default is the preset's own file, and a new detector starts in it. The file of a mode differs only in `detection.interval` and `yolo.frames_min`: looking less often asks less of the computer and notices an event later. Every other setting, the model first of all, is changed in both files together; a test compares them.
 
-| Calving Catcher | File | A picture every | Matching pictures an event needs |
-| --- | --- | --- | --- |
-| Default | `calving-catcher.json` | second | 10 |
-| Low Power | `calving-catcher.low-power.json` | 5 seconds | 5 |
+| Preset | Mode | File | Pictures it looks at, per camera | Matching pictures an event needs |
+| --- | --- | --- | --- | --- |
+| Calving Catcher | Default | `calving-catcher.json` | 1 a second | 10 |
+| Calving Catcher | Low Power | `calving-catcher.low-power.json` | 1 every 5 seconds | 5 |
+| Cow Catcher | Default | `cow-catcher.json` | 5 a second | 3 |
+| Cow Catcher | High Power | `cow-catcher.high-power.json` | as many as the camera sends and the computer can handle | 3 |
 
 A mode file without a preset of that name is an ordinary preset. Versions from before presets had modes list every mode file as a preset of its own.
 

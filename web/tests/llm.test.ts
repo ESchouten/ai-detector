@@ -53,7 +53,7 @@ for (const editing of [false, true]) {
 		const { files, store } = await settingsStore(t);
 		if (editing) await store.saveLlm(connection);
 		const presets = (await readTestPresets()).filter(({ detector }) => detector.vlm?.length);
-		assert.equal(presets.length, 4);
+		assert.equal(presets.length, 5);
 		for (const { id, name } of presets)
 			await addPresetDetector(store, { label: name, source: 'video.mp4' }, id);
 		const before = await store.read();

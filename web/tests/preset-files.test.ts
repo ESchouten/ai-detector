@@ -73,12 +73,22 @@ test('bundled preset files preserve their models, options and recording destinat
 	const presets = await loadPresets(directory);
 	assert.deepEqual(
 		presets.map(({ id }) => id),
-		['calving-catcher', 'calving-catcher.low-power', 'cow-catcher', 'general']
+		[
+			'calving-catcher',
+			'calving-catcher.low-power',
+			'cow-catcher.high-power',
+			'cow-catcher',
+			'general'
+		]
 	);
 	for (const preset of presets) {
-		// A mode's file holds only what the mode changes.
-		if (preset.id === 'calving-catcher.low-power') continue;
 		const raw = JSON.parse(await readFile(path.join(directory, `${preset.id}.json`), 'utf8'));
+		if (preset.id.includes('.')) {
+			// A mode's file holds only what the mode changes. Version 1.0 skips it for a `yolo` without
+			// a model; without any `yolo` it would take the file for a preset that recognises nothing.
+			assert.ok(raw.yolo && !raw.yolo.model);
+			continue;
+		}
 		assert.deepEqual(preset.detector.yolo, raw.yolo);
 		// No bundled preset checks events locally until a trained model is measured.
 		assert.equal(preset.detector.dino, undefined);
@@ -112,6 +122,21 @@ test('a mode is its preset with what the mode’s file changes', async () => {
 				...calving.detector.yolo,
 				frames_min: { tail_up, waterbag: 5, legs: 5, head: 5, body: 5, calf: 5 }
 			}
+		}
+	});
+	const mounting = presets.find(({ id }) => id === 'cow-catcher')!;
+	const highPower = presets.find(({ id }) => id === 'cow-catcher.high-power')!;
+	assert.deepEqual(
+		[mounting.detector.detection.interval, mounting.detector.yolo?.frames_min],
+		[0.2, 3]
+	);
+	assert.deepEqual(highPower, {
+		...mounting,
+		id: 'cow-catcher.high-power',
+		name: 'Cow Catcher High Power',
+		detector: {
+			...mounting.detector,
+			detection: { ...mounting.detector.detection, interval: 0 }
 		}
 	});
 });

@@ -82,12 +82,10 @@ def build_detector(args) -> Path:
         HOOKS,
         "--collect-all=ultralytics",
     ]
-    # Our exports use FP32/FP16. Exclude the unused reference evaluator and
-    # INT8 tools that import it during PyInstaller's Windows DLL scan.
+    # Our exports use FP32/FP16, without the INT8 tools.
     flags += [
         "--collect-data=onnx",
         "--copy-metadata=onnx",
-        "--exclude-module=onnx.reference",
         "--exclude-module=onnxruntime.quantization",
     ]
     # torchvision 0.29 loads its operators from _C_stable by file path, and the

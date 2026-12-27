@@ -95,7 +95,7 @@ Major versions are not proposed. List them with `uv lock --project detector --up
 | --- | --- | --- |
 | TensorRT on Windows with NVIDIA | The version pinned in `detector/pyproject.toml` | Someone checks a newer one on an NVIDIA computer |
 | NumPy | 2.3, the last that coremltools 9 converts models with on a Mac; other platforms keep the same version | coremltools converts with NumPy 2.4 |
-| Ultralytics | 8.4.243, the last with the tracker names were measured with | A newer tracker keeps cows apart as well in a full barn |
+| Ultralytics | 8.4.263, the version names were measured with | A newer one keeps cows apart as well on recorded pictures |
 | OpenCV | 5.0, which enlarges pictures more exactly than 5.1 on ARM processors | Names on a recorded barn are as good with a newer one |
 | Container base images in the `Dockerfile` | Their pinned digests | Someone qualifies a newer one, as the comments there say |
 

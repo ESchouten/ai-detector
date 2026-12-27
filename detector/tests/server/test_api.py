@@ -412,7 +412,7 @@ def farm(local, outside):
 
 def test_how_a_kind_is_recognised_can_be_changed_and_stopped(local):
     camera = add_camera(local)
-    preset = {"id": "cow", "mode": "low-power", "auto_update": False}
+    preset = {"id": "cow", "mode": None, "auto_update": False}
     change = {"preset": preset, "cameras": {camera: {}}}
     [cow] = ok(local.put("/recognition", json=change))["snapshot"]["kinds"]
     assert cow["recognition"]["preset"] == preset

@@ -148,7 +148,8 @@ class FindingConfig(ConfigModel):
 
     columns: PositiveInt = Field(
         description="The picture is laid out in this many columns of cells; "
-        "an individual first seen counts in its cell and the eight around it."
+        "an individual first seen counts in the cells it was in until it had "
+        "been followed for `lived_min`, and in the eight around each."
     )
     rows: PositiveInt = Field(description="And in this many rows.")
     before: Duration = Field(
@@ -180,13 +181,10 @@ class FindingConfig(ConfigModel):
         description="And individuals are first seen there at least this many "
         "times as often in those times as in the rest of the time."
     )
-    recent_min: PositiveInt = Field(
-        description="The exit is also looked for among the last individuals "
-        "the place let out alone, from this many on: a camera that saw none "
-        "of them come out for a night finds it the next day all the same."
-    )
     recent_max: PositiveInt = Field(
-        description="And among at most this many of them; no more are kept."
+        description="The exit is looked for among the last this many that the "
+        "place let out: a camera that saw none of them come out for a night "
+        "finds it the next day all the same."
     )
     found_min: PositiveInt = Field(
         description="How many times in a row, each after the place let "

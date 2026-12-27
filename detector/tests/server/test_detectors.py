@@ -27,7 +27,7 @@ from aidetector.server.settings.detectors import (
     save_detector,
 )
 from aidetector.server.settings.following import Choice, brought_detector, let_go
-from aidetector.server.settings.model import checked, read, written
+from aidetector.server.settings.model import changed, checked, read, written
 from aidetector.server.settings.presets import Presets
 from aidetector.server.settings.recognition import (
     cameras_following,
@@ -307,7 +307,8 @@ def test_a_kind_that_does_not_move_on_with_its_preset_keeps_what_it_has(
 ):
     settings = following(settings, presets, {"barn": WHOLE})
     before = settings.individuals["cow"].preset.version
-    newer = presets.identities.get("cow.low-power")
+    cow = presets.identities.get("cow")
+    newer = replace(cow, individuals=changed(cow.individuals, precision=0.95))
     held = Choice("cow", auto_update=False)
     settings = checked(save_following(settings, held, newer, {"robot": PART}))
     kept = settings.individuals["cow"].preset

@@ -62,6 +62,12 @@ def _file(followed: PresetConfig | None) -> str | None:
     return in_mode(followed.id, followed.mode) if followed else None
 
 
+def _there_still[P: PresetConfig](followed: P, presets: IdentityPresets) -> P:
+    """The preset itself instead of a mode that it no longer has."""
+    gone = _file(followed) not in presets and followed.id in presets
+    return changed(followed, mode=None) if gone else followed
+
+
 # ---- detectors --------------------------------------------------------------------------
 
 
@@ -314,6 +320,16 @@ def follow(
     return settings
 
 
+def without_gone_modes(settings: Settings, identities: IdentityPresets) -> Settings:
+    """Whoever followed a mode of an identity preset that is gone follows the
+    preset itself, so its newer settings are for them too."""
+    individuals = {
+        kind: changed(i, preset=i.preset and _there_still(i.preset, identities))
+        for kind, i in settings.individuals.items()
+    }
+    return settings.having(individuals=individuals)
+
+
 def newer(
     settings: Settings, detectors: DetectorPresets, identities: IdentityPresets
 ) -> tuple[DetectorPresets, IdentityPresets]:
@@ -364,6 +380,7 @@ def refitted(saved: object, identities: IdentityPresets) -> Settings | None:
             followed = IdentityPresetConfig.model_validate(values["preset"])
         except (KeyError, TypeError, ValueError):
             continue
+        followed = _there_still(followed, identities)
         preset = identities.get(_file(followed) or "")
         if preset and preset.kind == kind:
             individuals[kind] = {

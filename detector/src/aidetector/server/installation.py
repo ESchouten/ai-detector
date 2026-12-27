@@ -59,7 +59,11 @@ from aidetector.server.providers.provider import Individual
 from aidetector.server.recordings import Archive, Event
 from aidetector.server.settings.alerts import renew_models
 from aidetector.server.settings.cameras import Move, move, remember_device
-from aidetector.server.settings.following import follow, newer
+from aidetector.server.settings.following import (
+    follow,
+    newer,
+    without_gone_modes,
+)
 from aidetector.server.settings.kinds import Fields, Teller
 from aidetector.server.settings.model import (
     Settings,
@@ -377,10 +381,11 @@ class Installation(Around):
         """What follows a preset goes on with the one published now, once its
         models are here: watching goes on while they are downloaded."""
         await self.presets.fetch(self.client)
+        identities = self.presets.identities.valid()
+        if without_gone_modes(self.settings, identities) != self.settings:
+            await self.change(lambda s: without_gone_modes(s, identities))
         detectors, identities = newer(
-            self.settings,
-            self.presets.detectors.valid(),
-            self.presets.identities.valid(),
+            self.settings, self.presets.detectors.valid(), identities
         )
         detectors = {
             file: preset

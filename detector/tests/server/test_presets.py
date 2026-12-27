@@ -18,6 +18,7 @@ from aidetector.server.settings.following import (
     let_go,
     newer,
     refitted,
+    without_gone_modes,
 )
 from aidetector.server.settings.model import read, version, written
 from aidetector.server.settings.presets import (
@@ -79,16 +80,13 @@ def test_the_bundled_detector_presets_are_read_as_they_are_and_get_their_kind(pr
     )
 
 
-def test_a_mode_of_an_identity_preset_changes_only_the_model_that_finds_them(presets):
-    found = presets.identities.all()
-    assert {id: p.detector.yolo.model for id, p in found.items()} == {
-        "cow": "yolo26l-seg.pt",
-        "cow.high-power": "yolo26x-seg.pt",
-        "cow.low-power": "yolo26s-seg.pt",
-    }
-    cow = found["cow"]
-    assert all(preset.individuals == cow.individuals for preset in found.values())
-    assert cow.kind == "cow" and list(cow.individuals.readers) == ["ear-tag"]
+def test_the_bundled_identity_preset_brings_a_detector_that_outlines_cows(presets):
+    [(id, cow)] = presets.identities.all().items()
+    yolo = cow.detector.yolo
+    assert (id, cow.kind) == ("cow", "cow")
+    assert (yolo.task, yolo.tracking) == ("segment", True)
+    assert list(cow.individuals.labels) == list(yolo.confidence)
+    assert list(cow.individuals.readers) == ["ear-tag"]
 
 
 def test_the_file_of_a_mode_says_only_what_the_mode_changes_in_its_preset(
@@ -464,6 +462,14 @@ def cows(settings, presets):
     return follow_kind(settings, Choice("cow"), cow, {"barn": WHOLE})
 
 
+@pytest.fixture
+def light(presets):
+    """A lighter mode of `cow`."""
+    file = raw("identity", "cow")
+    file["detector"]["yolo"]["model"] = "light.pt"
+    return presets.identities.read("cow.low-power", file)
+
+
 def with_newer_identity(presets, **numbers):
     """The identity presets once `cow` has other numbers."""
     file = raw("identity", "cow")
@@ -479,6 +485,28 @@ def test_a_kind_and_its_detector_move_on_with_their_preset(cows, presets):
     assert after.detectors.keys() == cows.detectors.keys()
     assert newer(after, {}, released) == ({}, {})
     assert let_go(after) == after
+
+
+def test_a_kind_follows_the_preset_itself_once_the_mode_it_followed_is_gone(
+    cows, presets, light
+):
+    presets = presets.identities.all()
+    both = {**presets, "cow.low-power": light}
+    settings = follow_kind(cows, Choice("cow", "low-power"), light)
+    assert without_gone_modes(settings, both) == settings
+    assert newer(settings, {}, both) == ({}, {})
+    # Nothing says that it is gone while the presets cannot be read.
+    assert without_gone_modes(settings, {}) == settings
+
+    moved = without_gone_modes(settings, presets)
+    assert moved.individuals["cow"].preset.mode is None
+    assert let_go(moved) == moved
+    assert list(newer(moved, {}, presets)[1]) == ["cow"]
+    assert follow(moved, {}, presets) == cows
+    # The same when this version cannot read what an earlier one saved.
+    saved = written(settings)
+    saved["individuals"]["cow"]["gone_by_now"] = 5
+    assert refitted(saved, presets) == cows
 
 
 def test_a_kind_tuned_outside_the_app_stops_following_its_preset(cows):

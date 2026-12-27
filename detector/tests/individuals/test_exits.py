@@ -8,7 +8,8 @@ from tests.support.individuals import cow
 
 START = datetime(2026, 10, 1, 12, 0, 0)
 DEPARTURE = DepartureConfig(**cow()["places"]["departure"])
-FINDING = FindingConfig(**cow()["places"]["finding"])
+# After ten let-outs instead of the preset's, for fewer minutes to walk through.
+FINDING = FindingConfig(**cow()["places"]["finding"] | {"let_out_min": 10})
 # Where the robot's gate is in the picture, and a walkway far from it.
 GATE, WALKWAY = (0.45, 0.4), (0.8, 0.8)
 
@@ -132,6 +133,31 @@ def test_an_exit_is_found_where_cows_walk_off_that_were_followed_in_the_place():
     assert place.exit == (14.5 / 32, 9.5 / 24)
 
 
+def test_an_exit_is_found_where_cows_first_seen_in_different_spots_all_pass():
+    places = unmarked()
+    # One by one they are first seen somewhere else, a second before the gate.
+    spots = [(0.45, 0.1), (0.75, 0.4), (0.45, 0.7), (0.15, 0.4)]
+    minutes = [minute(visit) for visit in range(13)]
+    for visit, boxes in enumerate(minutes):
+        boxes[30] = {visit: box(spots[visit % 4])}
+    assert watch(places, minutes) == {12: (60 * 12 + 33, "12")}
+    [place] = places
+    assert place.exit == (14.5 / 32, 9.5 / 24)
+
+
+def test_a_cow_counts_at_the_gate_from_when_she_comes_to_it():
+    places = unmarked()
+    # First seen elsewhere before the robot may be letting her out, and at the
+    # gate from five seconds before it says so.
+    minutes = [minute(visit) for visit in range(13)]
+    for visit, boxes in enumerate(minutes):
+        for second in range(23, 31):
+            boxes[second] = {visit: box(WALKWAY if second < 25 else GATE)}
+    watch(places, minutes)
+    [place] = places
+    assert place.exit == (14.5 / 32, 9.5 / 24)
+
+
 def test_no_exit_is_found_before_a_place_has_let_out_enough():
     places = unmarked()
     watch(places, [minute(visit) for visit in range(10)])
@@ -201,34 +227,22 @@ def test_the_cows_in_view_as_the_pictures_start_are_not_first_seen_there():
 
 def test_an_exit_shows_in_the_last_cows_let_out_after_a_night_that_showed_none():
     places = unmarked()
-    # Thirty cows are let out that the camera does not see come out, as in
-    # the dark, and then cows it sees. Of all that was counted fewer than
-    # half were first seen at the gate until thirty more are; of the last
-    # twenty-two, half are after eleven, and again after the next.
-    night = [minute(visit, out=None) for visit in range(30)]
-    day = [minute(visit) for visit in range(30, 43)]
-    assert watch(places, night + day) == {42: (60 * 42 + 33, "42")}
+    # Forty cows are let out that the camera does not see come out, as in the
+    # dark, and then cows it sees: half of the last thirty are after fifteen,
+    # and again after the next.
+    night = [minute(visit, out=None) for visit in range(40)]
+    day = [minute(visit) for visit in range(40, 57)]
+    assert watch(places, night + day) == {56: (60 * 56 + 33, "56")}
     [place] = places
     assert place.exit == (14.5 / 32, 9.5 / 24)
 
 
-def test_no_exit_shows_in_fewer_of_the_last_cows_let_out_than_asked():
-    places = unmarked()
-    # Cows are first seen at the gate at other times too while twelve are
-    # let out, and only as they are let out for the next twelve: those
-    # twelve alone would show an exit, but twenty are asked.
-    busy = [minute(visit, other=GATE) for visit in range(12)]
-    watch(places, busy + [minute(visit) for visit in range(12, 24)])
-    [place] = places
-    assert place.exit is None and place.finding.seen is None
-
-
 def test_what_each_let_out_counted_is_kept_for_the_last_of_them():
     places = unmarked()
-    watch(places, [minute(visit, out=None) for visit in range(70)])
+    watch(places, [minute(visit, out=None) for visit in range(40)])
     [place] = places
-    assert len(place.finding.let_outs) == 60
-    watch(places, [minute(70), minute(71)], start=70)
+    assert len(place.finding.let_outs) == 30
+    watch(places, [minute(40), minute(41)], start=40)
     around = [row * 32 + column for row in (8, 9, 10) for column in (13, 14, 15)]
     last = place.finding.let_outs[-1]
     assert last.hits == around and last.inside == dict.fromkeys(around, 1)

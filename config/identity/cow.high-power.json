@@ -1,5 +1,0 @@
-{
-    "detector": {
-        "yolo": { "model": "yolo26x-seg.pt" }
-    }
-}

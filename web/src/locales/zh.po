@@ -1286,14 +1286,6 @@ msgid "API key"
 msgstr "API 密钥"
 
 #: src/lib/components/ai-connection-editor.svelte
-msgid "Kept on this computer. Clips of detected events are sent to Google to be checked."
-msgstr "保存在这台电脑上。检测到的事件片段会发送给 Google 进行检查。"
-
-#: src/lib/components/ai-connection-editor.svelte
-msgid "Google offers a limited free tier. Quotas and billing depend on your project. <0>Google’s pricing and data-use terms</0>."
-msgstr "Google 提供有限的免费额度。配额和计费取决于你的项目。<0>Google 的价格和数据使用条款</0>。"
-
-#: src/lib/components/ai-connection-editor.svelte
 msgid "This connection uses custom settings. You can edit these in Advanced."
 msgstr "此连接使用自定义设置。你可以在“高级”中编辑。"
 
@@ -3922,10 +3914,6 @@ msgstr "预设中的 Telegram 设置不包含接收者。"
 #: src/lib/server/configuration/settings-files.ts
 msgid "The settings file is missing. Restore the last valid settings to continue."
 msgstr "缺少设置文件。请恢复最后一次有效的设置以继续。"
-
-#: src/lib/components/ai-connection-editor.svelte
-msgid "The key is checked with a test image before it is saved. Detectors waiting for an AI check start using this connection. You can turn it off for each detector."
-msgstr "保存前会用一张测试图片检查密钥。等待 AI 复核的检测器将开始使用此连接。你可以为每个检测器单独关闭它。"
 
 #: src/lib/components/camera-add.svelte
 msgid "Give each camera a name you’ll recognize."

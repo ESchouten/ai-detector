@@ -135,20 +135,7 @@
 					required
 					disabled={saving.pending}
 				/>
-				<Field.Description>
-					Kept on this computer. Clips of detected events are sent to Google to be checked.
-				</Field.Description>
 			</Field.Field>
-			<p class="text-sm text-muted-foreground">
-				Google offers a limited free tier. Quotas and billing depend on your project. <a
-					href="https://ai.google.dev/gemini-api/docs/pricing"
-					target="_blank"
-					rel="noopener noreferrer"
-					class="underline underline-offset-4"
-				>
-					Google’s pricing and data-use terms
-				</a>.
-			</p>
 		{:else}
 			<p class="text-sm text-muted-foreground">
 				This connection uses custom settings. You can edit these in Advanced.
@@ -157,10 +144,6 @@
 			<Button href={resolve('advanced')} variant="outline" class="self-start">Open Advanced</Button>
 		{/if}
 	</Field.Group>
-	<p class="text-sm leading-relaxed text-muted-foreground">
-		The key is checked with a test image before it is saved. Detectors waiting for an AI check start
-		using this connection. You can turn it off for each detector.
-	</p>
 	<ErrorAlert title="Connection needs attention" message={saving.error} />
 	<div class="flex flex-wrap gap-3">
 		<Button type="submit" disabled={saving.pending || (isGemini && !key.trim())}>

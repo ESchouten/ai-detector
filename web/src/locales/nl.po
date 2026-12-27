@@ -1286,14 +1286,6 @@ msgid "API key"
 msgstr "API-sleutel"
 
 #: src/lib/components/ai-connection-editor.svelte
-msgid "Kept on this computer. Clips of detected events are sent to Google to be checked."
-msgstr "Blijft op deze computer. Clips van gedetecteerde gebeurtenissen worden naar Google gestuurd om te worden gecontroleerd."
-
-#: src/lib/components/ai-connection-editor.svelte
-msgid "Google offers a limited free tier. Quotas and billing depend on your project. <0>Google’s pricing and data-use terms</0>."
-msgstr "Google biedt een beperkt gratis gebruik. Limieten en kosten hangen af van je project. <0>Prijzen en voorwaarden voor datagebruik van Google</0>."
-
-#: src/lib/components/ai-connection-editor.svelte
 msgid "This connection uses custom settings. You can edit these in Advanced."
 msgstr "Deze verbinding gebruikt eigen instellingen. Je kunt die aanpassen in Geavanceerd."
 
@@ -3939,10 +3931,6 @@ msgstr "Telegram-instellingen in een voorinstelling laten de ontvanger weg."
 #: src/lib/server/configuration/settings-files.ts
 msgid "The settings file is missing. Restore the last valid settings to continue."
 msgstr "Het instellingenbestand ontbreekt. Herstel de laatste geldige instellingen om verder te gaan."
-
-#: src/lib/components/ai-connection-editor.svelte
-msgid "The key is checked with a test image before it is saved. Detectors waiting for an AI check start using this connection. You can turn it off for each detector."
-msgstr "De sleutel wordt met een testbeeld gecontroleerd voordat hij wordt opgeslagen. Detectoren die op een AI-controle wachten, gaan deze verbinding gebruiken. Je kunt dat per detector uitzetten."
 
 #: src/lib/components/camera-add.svelte
 msgid "Give each camera a name you’ll recognize."

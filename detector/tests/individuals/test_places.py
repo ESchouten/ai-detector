@@ -36,8 +36,12 @@ class Robot:
 
     def named(self, place, after, until):
         assert place == "Robot 1"
-        names = [name for moment, name in self.said if after < moment <= until]
+        said = [*self.said, *((moment, name) for moment, name, _ in self.out if name)]
+        names = [name for moment, name in sorted(said) if after < moment <= until]
         return names[-1] if names else None
+
+    def identified(self, place, after):
+        return next((moment for moment, _ in self.said if moment > after), None)
 
     def serving(self, place, at):
         return any(start <= at < end for start, end in self.visits)
@@ -103,6 +107,37 @@ def test_a_track_first_seen_just_beside_the_exit_a_moment_before_came_out_too():
     assert walk(place, steps, start=3) == {1: (7, "73")}
 
 
+# Where one stands while the place serves it, beside the exit.
+STALL = box(0.45, 0.25)
+
+
+def test_one_that_was_followed_in_the_place_is_whom_it_let_out_as_it_walks_off():
+    robot = Robot(named=[(5, "73"), (80, "412")], out=[(60, "73"), (140, "412")])
+    place = ProviderPlace("Robot 1", robot, RULES, EXIT)
+    # Seen from before the place read her until she has walked out of it.
+    steps = [{1: STALL}] * 69 + [{1: box(0.6, 0.25)}] + [{1: COMING}] * 4
+    assert walk(place, steps) == {1: (72, "73")}
+    # Another gets there late, but stands there for most of the visit.
+    steps = [{2: STALL}] * 40 + [{2: COMING}] * 4
+    assert walk(place, steps, start=105) == {2: (147, "412")}
+
+
+def test_one_that_was_followed_elsewhere_did_not_come_out_of_the_place():
+    def named(*steps):
+        robot = Robot(named=[(5, "73")], out=[(60, "73")])
+        place = ProviderPlace("Robot 1", robot, RULES, EXIT)
+        # The next one first seen over the exit still gets the name.
+        return walk(place, [*steps, *[{1: COMING}] * 4, *[{2: COMING}] * 4])
+
+    # Beside the exit, but not for most of the visit.
+    assert named(*[{}] * 40, *[{1: STALL}] * 30) == {2: (76, "73")}
+    # All that time, but it did not walk straight from there to the exit.
+    far = box(0.2, 0.7)
+    assert named(*[{1: far}] * 69, {1: OUTSIDE}) == {2: (76, "73")}
+    # Nor is it known to have after it was out of sight.
+    assert named(*[{1: STALL}] * 67, *[{}] * 3) == {2: (76, "73")}
+
+
 def test_it_is_a_tracks_box_that_comes_over_the_exit_wherever_its_middle_is():
     robot = Robot(out=[(0, "73"), (10, "412")])
     place = ProviderPlace("Robot 1", robot, RULES, EXIT)
@@ -141,6 +176,12 @@ def test_whom_a_place_let_out_is_not_who_comes_out_once_it_has_named_the_next():
     # 412 is refused and comes out as the place says so.
     robot.out.append((at(23), "412", "refused"))
     assert walk(place, [{2: COMING}] * 4, start=22) == {2: (24, "412")}
+
+
+def test_one_may_stand_in_a_place_for_minutes_after_it_let_her_out():
+    visit = Robot(named=[(0, "73")], visits=[(5, 300)], out=[(300, "73")])
+    place = ProviderPlace("Robot 1", visit, RULES, EXIT)
+    assert walk(place, [{1: COMING}] * 3, start=500) == {1: (502, "73")}
 
 
 def test_one_the_camera_missed_at_a_gate_does_not_shift_the_names_after_it():
@@ -269,6 +310,9 @@ class Robots:
             for second, name, kind in self.out.get(place, ())
             if at(second) > after
         ]
+
+    def identified(self, place, after):
+        return None
 
 
 def test_one_that_was_at_another_watched_place_since_is_not_who_comes_out():

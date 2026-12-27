@@ -4,7 +4,12 @@ import { test } from 'node:test';
 import { askThrough, checked, GEMINI_MODELS, withoutCheck } from '../src/lib/ai-check.ts';
 import { ConfigurationStore } from '../src/lib/server/configuration/store.ts';
 import type { DetectorConfig } from '../src/lib/schema.ts';
-import { addMonitoredCamera, detectorOn, settingsStore } from './support/configuration.ts';
+import {
+	addMonitoredCamera,
+	detectorOn,
+	fakeRuntime,
+	settingsStore
+} from './support/configuration.ts';
 
 const connection = {
 	name: 'Shared AI',
@@ -107,4 +112,31 @@ test('a connection needs a model, or several to try in order', async (t) => {
 	for (const model of ['', '   ', [], ['valid', '']])
 		await assert.rejects(store.saveConnection({ connection: { ...connection, model } }), /\/model/);
 	await store.saveConnection({ connection: { ...connection, model: GEMINI_MODELS } });
+});
+
+test('a connection goes along with newer models of Google, unless a person chose others', async (t) => {
+	const { calls, runtime } = fakeRuntime();
+	const { store } = await settingsStore(t, runtime);
+	const former = ['3.8-flash', '3.7-flash', '3.6-flash', '3.5-flash', '3.5-flash-lite'].map(
+		(name) => `gemini/gemini-${name}`
+	);
+	const google = { name: 'Google Gemini', key: 'test-key' };
+	const own = { name: 'Own choice', key: 'test-key', model: former };
+	const id = await store.saveConnection({
+		connection: { ...google, model: [...former, 'gemini/gemini-3.1-flash-lite'] }
+	});
+	await store.saveConnection({ connection: own });
+	await addMonitoredCamera(store, camera, 'cow-catcher');
+	const [detector] = Object.values((await store.read()).detectors);
+	await store.saveDetector({ id: 'detector-1', detector: askThrough(detector, id) });
+	calls.length = 0;
+	assert.equal(await store.renewModels(), true);
+	assert.deepEqual((await store.read()).ai_connections, {
+		[id]: { ...google, model: GEMINI_MODELS },
+		'connection-2': own
+	});
+	// The detector reads its settings when it starts.
+	assert.deepEqual(calls, ['validate', 'apply']);
+	assert.equal(await store.renewModels(), false);
+	assert.deepEqual(calls, ['validate', 'apply']);
 });

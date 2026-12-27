@@ -224,27 +224,27 @@ export function withPresetTelegram(
 	return { ...detector, exporters: { ...exporters, telegram } };
 }
 
-/** What Calving Catcher asked about every sign of a birth, before each had a question of its own. */
-const FORMER_QUESTION =
-	'Does the footage show visible signs of a cow giving birth: a water bag, calf legs, head or body emerging, or a newly born calf beside the cow? Set detected to true only when such a sign is visible.';
-
 /**
- * The questions of a detector as they were saved, with those of its preset for classes that are
- * new to it and in place of the former question.
+ * The questions of a detector as they were saved, with those of its preset for classes that are new
+ * to it. The preset's own question about every class, saved before it had a larger cut-out, gets
+ * that and the preset's questions about classes that it was about until then.
  */
 function questions(detector: DetectorConfig, preset: DetectorConfig) {
 	const { vlm } = detector;
 	const known = detectorClasses(detector);
+	const own = vlm.flatMap(({ classes }) => classes ?? []);
 	const about = (concerns: (name: string) => boolean) =>
 		preset.vlm.filter(({ classes }) => classes?.some(concerns));
-	const own = vlm.flatMap(({ classes }) => classes ?? []);
-	const former = about((name) => known.includes(name) && !own.includes(name));
+	const { prompt, crop_padding } = preset.vlm.find(({ classes }) => !classes?.length) ?? {};
+	const former = vlm.filter(
+		(asked) => crop_padding && asked.crop_padding === undefined && asked.prompt === prompt
+	);
+	const apart = about((name) => known.includes(name) && !own.includes(name));
 	const added = about((name) => !known.includes(name));
 	return [
-		...vlm.flatMap((asked) =>
-			asked.prompt === FORMER_QUESTION && former.length
-				? former.map((question) => ({ ...question, ...asked, prompt: question.prompt }))
-				: [asked]
+		...vlm.map((asked) => (former.includes(asked) ? { ...asked, crop_padding } : asked)),
+		...former.flatMap(({ connection, strategy }) =>
+			apart.map((question) => ({ ...question, strategy, connection }))
 		),
 		...added.map((question) => ({ ...question, connection: vlm[0]?.connection }))
 	];

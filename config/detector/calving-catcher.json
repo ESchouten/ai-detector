@@ -59,14 +59,7 @@
     },
     "vlm": [
         {
-            "classes": ["waterbag"],
-            "prompt": "Does the footage show the water bag of a cow giving birth: a fluid-filled sac, whitish, yellowish, reddish or bluish, that bulges or hangs out of her below the tail? Do not mistake her tail, udder, manure or slime for one. Set detected to true when a water bag is visible, and also when part of a calf is coming out of her instead.",
-            "strategy": "VIDEO",
-            "crop_padding": 3
-        },
-        {
-            "classes": ["legs", "head", "body"],
-            "prompt": "Does the footage show part of a calf coming out of a cow: its legs or hooves, its head or its body, perhaps still inside a membrane? Do not mistake the cow's own legs, tail or udder, manure, or another cow behind her for it. Set detected to true when any part of a calf is coming out of her, and also when a water bag is, or when the calf was just born.",
+            "prompt": "Does the footage show visible signs of a cow giving birth: a water bag, calf legs, head or body emerging, or a newly born calf beside the cow? Set detected to true only when such a sign is visible.",
             "strategy": "VIDEO",
             "crop_padding": 3
         },

@@ -117,43 +117,35 @@ test('a class that a preset gets begins as the preset has it, with its own quest
 	assert.deepEqual(await saved(store), looking);
 });
 
-test('the question that Calving Catcher asked about every sign makes way for one about each', async (t) => {
+test('the question that Calving Catcher asked about every sign gets its larger cut-out, and one about a calf beside it', async (t) => {
 	const { store } = await settingsStore(t);
 	for (const name of ['Gemini', 'Own computer'])
 		await store.saveConnection({
 			connection: { name, model: 'gemini/gemini-3.5-flash', key: 'key' }
 		});
-	const { preset } = await addMonitoredCamera(store, pen, 'calving-catcher').then(() =>
-		saved(store)
-	);
+	await addMonitoredCamera(store, pen, 'calving-catcher');
+	const { preset } = await saved(store);
 	const presets = await readTestPresets();
-	const [waterbag, coming, calf, tail] = presets.find(({ id }) => id === 'calving-catcher')!
-		.detector.vlm;
-	const former = {
-		prompt:
-			'Does the footage show visible signs of a cow giving birth: a water bag, calf legs, head or body emerging, or a newly born calf beside the cow? Set detected to true only when such a sign is visible.',
-		strategy: 'IMAGE' as const
-	};
+	const [shared, calf, tail] = presets.find(({ id }) => id === 'calving-catcher')!.detector.vlm;
+	const { crop_padding, ...former } = { ...shared, strategy: 'IMAGE' as const };
 	const [first, second] = [{ connection: 'connection-1' }, { connection: 'connection-2' }];
-	const image = { strategy: 'IMAGE' };
 	await change(store, { preset, vlm: [{ ...former, ...first }, { ...former, ...second }, tail] });
 
 	assert.deepEqual(await store.followPresets(presets), ['Calving pen']);
-	assert.deepEqual((await saved(store)).vlm, [
-		...[waterbag, coming, calf].map((question) => ({ ...question, ...image, ...first })),
-		...[waterbag, coming, calf].map((question) => ({ ...question, ...image, ...second })),
-		tail
+	const { vlm } = await saved(store);
+	assert.deepEqual(vlm, [
+		{ ...former, crop_padding, ...first },
+		{ ...former, crop_padding, ...second },
+		tail,
+		{ ...calf, strategy: 'IMAGE', ...first },
+		{ ...calf, strategy: 'IMAGE', ...second }
 	]);
 	assert.deepEqual(await store.followPresets(presets), []);
 
-	// A preset without such questions, as one of an installation's own, leaves it.
-	const { vlm } = await change(store, { preset, vlm: [former] });
-	const plain = presets.map((other) => ({
-		...other,
-		detector: { ...other.detector, vlm: [former] }
-	}));
-	assert.deepEqual(await store.followPresets(plain), []);
-	assert.deepEqual((await saved(store)).vlm, vlm);
+	// What a person then no longer asks, or cuts out otherwise, stays so.
+	const own = await change(store, { preset, vlm: [{ ...former, crop_padding: 1 }] });
+	assert.deepEqual(await store.followPresets(presets), []);
+	assert.deepEqual((await saved(store)).vlm, own.vlm);
 });
 
 test('a detector in one of its preset’s modes follows that mode', async (t) => {

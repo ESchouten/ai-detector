@@ -52,9 +52,11 @@ The file of a mode holds only what it changes and is laid over the preset's own 
 }
 ```
 
+Cow Catcher looks 5 times a second and needs 3 matching pictures. Its **High Power** mode, `cow-catcher.high-power.json`, looks at every picture that the computer can handle.
+
 A preset may include a `dino` block; no bundled preset has one yet. The preset controls local filtering independently of the optional VLM connection. The detector processes `yolo` first, then checks eligible events with `dino`, then calls the configured `vlm` only for events that continued. See [local DINOv2 checks](../detector/README.md#local-dinov2-checks).
 
-A mode file without a preset of that name is an ordinary preset. Version 1.0 expects a whole preset in every file and skips the file of a mode: a detector that follows one keeps the settings it has until the application is updated.
+A mode file without a preset of that name is an ordinary preset. Version 1.0 expects a whole preset in every file and skips the file of a mode: a detector that follows one keeps the settings it has until the application is updated. It skips the file only because of a `yolo` without a model, so a mode's file always has something under `yolo`.
 
 A preset is one entry of `detectors` in the [configuration schema](config.schema.json), without what each installation chooses for itself: its name, its cameras, whom it alerts and which AI it asks.
 

@@ -66,6 +66,31 @@ class IndividualCooldownConfig(ConfigModel):
     )
 
 
+class ContainsConfig(ConfigModel):
+    """What another model must find inside a box for the box to count, such as the
+    two animals of a mounting. It only looks at a picture that has a box."""
+
+    model: NonEmptyString = Field(
+        description="A segmentation model: what it finds is measured by its outline.",
+    )
+    confidence: Probability | ProbabilityMap = Field(
+        description="As of `yolo`: a map selects only those classes.",
+    )
+    count_min: PositiveInt = Field(description="How many it must find in a box.")
+    share_min: Probability = Field(
+        description="The share of the box that each of them must fill at least.",
+    )
+    imgsz: PositiveInt = 640
+
+    @property
+    def task(self) -> str:
+        return "segment"
+
+    @property
+    def tracking(self) -> bool:
+        return False
+
+
 class YoloConfig(ConfigModel):
     model: NonEmptyString
     task: Literal["detect", "segment"] = "detect"
@@ -90,6 +115,7 @@ class YoloConfig(ConfigModel):
         "what goes on for long; with 0, all of them. " + _PER_CLASS,
     )
     imgsz: PositiveInt = 640
+    contains: ContainsConfig | None = None
 
     @model_validator(mode="after")
     def followed_classes(self) -> YoloConfig:

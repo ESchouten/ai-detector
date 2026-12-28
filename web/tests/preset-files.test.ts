@@ -78,6 +78,7 @@ test('bundled preset files preserve their models, options and recording destinat
 			'calving-catcher.low-power',
 			'cow-catcher.high-power',
 			'cow-catcher',
+			'cow-catcher.two-cows',
 			'general'
 		]
 	);
@@ -139,6 +140,11 @@ test('a mode is its preset with what the mode’s file changes', async () => {
 			detection: { ...mounting.detector.detection, interval: 0 }
 		}
 	});
+	const twoCows = presets.find(({ id }) => id === 'cow-catcher.two-cows')!;
+	const { confidence, contains, ...rest } = twoCows.detector.yolo!;
+	assert.deepEqual({ ...rest, confidence: 0.88 }, mounting.detector.yolo);
+	assert.equal(confidence, 0.7);
+	assert.deepEqual([contains?.confidence, contains?.count_min], [{ cow: 0.3 }, 2]);
 });
 
 test('a preset’s Telegram object sets part of its alerts, never the recipient', async (t) => {

@@ -22,6 +22,7 @@ from aidetector.adapters.health import Healthcheck
 from aidetector.adapters.individuals.outside import OutsideSystems
 from aidetector.adapters.individuals.readers import Finder
 from aidetector.adapters.inference import runtime as inference_mod
+from aidetector.adapters.inference.conversion import Checkpoint
 from aidetector.adapters.inference.half_precision import half_precision
 from aidetector.adapters.inference.model_assets import resolve_model_path
 from aidetector.adapters.inference.onnx import ModelRequirements
@@ -318,6 +319,26 @@ def _event_policy(settings: YoloConfig) -> PolicyOf:
     return policy
 
 
+def _with_files(settings: YoloConfig, file: Callable[[str], str]) -> YoloConfig:
+    """The settings with each model as a file here."""
+    contains = settings.contains and settings.contains.model_copy(
+        update={"model": file(settings.contains.model)}
+    )
+    return settings.model_copy(
+        update={"model": file(settings.model), "contains": contains}
+    )
+
+
+def _checkpoints(yolo: Mapping[str, YoloConfig]) -> list[tuple[str, Checkpoint]]:
+    """Every model that looks at pictures for a detector, with the detector's ID."""
+    return [
+        (name, one)
+        for name, settings in yolo.items()
+        for one in (settings, settings.contains)
+        if one is not None
+    ]
+
+
 def _onnx_engine_targets(
     individuals: Mapping[str, IdentityModels],
     dino_paths: Mapping[tuple[str, int], str],
@@ -353,7 +374,7 @@ def _prepare_engines(
     )
     from aidetector.adapters.inference.text import TextCheckpoint
 
-    for name, one in yolo.items():
+    for name, one in _checkpoints(yolo):
         if one.model.endswith(".pt"):
             cameras = len(config.detectors[name].cameras)
             prepare_engine(one, cameras, runtime, _reporter(report_status, name))
@@ -472,6 +493,19 @@ def _open_worker(run: _Run, name: str) -> DetectorWorker:
             )
         )
         detector = opened
+        if yolo.contains is not None:
+            from aidetector.adapters.inference.contents import open_contents
+
+            detector = run.resources.enter_context(
+                open_contents(
+                    opened,
+                    yolo.contains,
+                    len(settings.cameras),
+                    run.runtime,
+                    report_status,
+                    yolo.followed,
+                )
+            )
         labels, followed = opened.labels, yolo.followed
         policy = _event_policy(yolo)
     media = EventMedia()
@@ -539,15 +573,14 @@ def run_application(
         )
     model_cache = data_directory / "models"
     yolo = {
-        name: settings.yolo.model_copy(
-            update={
-                "model": resolve_model_path(
-                    settings.yolo.model,
-                    config_directory,
-                    model_cache,
-                    _reporter(report_status, name),
-                )
-            }
+        name: _with_files(
+            settings.yolo,
+            partial(
+                resolve_model_path,
+                directory=config_directory,
+                cache=model_cache,
+                report_status=_reporter(report_status, name),
+            ),
         )
         for name, settings in config.detectors.items()
         if settings.yolo is not None
@@ -564,7 +597,7 @@ def run_application(
     required = (
         *(
             ModelRequirements(one.model, one.imgsz, len(config.detectors[name].cameras))
-            for name, one in yolo.items()
+            for name, one in _checkpoints(yolo)
         ),
         *(needed for one in individuals.values() for needed in one.requirements()),
     )

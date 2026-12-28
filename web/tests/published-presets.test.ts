@@ -109,16 +109,21 @@ test('an identity preset names its own models, those of its readers and those of
 		readers: { 'ear-tag': { finder: 'words.pt', reader: 'reader.onnx', ...readerRules } }
 	});
 	const individuals = { ...base, pictures: { ...base.pictures, model: 'likeness.onnx' } };
-	const detector = detectorOn([], { yolo: { model: 'seg.pt' }, dino: { model: 'dino.pt' } });
+	const contains = { model: 'inside.pt', confidence: 0.3, count_min: 2, share_min: 0.15 };
+	const detector = detectorOn([], {
+		yolo: { model: 'seg.pt', contains },
+		dino: { model: 'dino.pt' }
+	});
 	assert.deepEqual(identityModels({ individuals, detector }), [
 		'herd.onnx',
 		'likeness.onnx',
 		'words.pt',
 		'reader.onnx',
 		'seg.pt',
+		'inside.pt',
 		'dino.pt'
 	]);
-	assert.deepEqual(detectorModels(detector), ['seg.pt', 'dino.pt']);
+	assert.deepEqual(detectorModels(detector), ['seg.pt', 'inside.pt', 'dino.pt']);
 });
 
 test('cached URL models count as available offline without network probes', async (t) => {

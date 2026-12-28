@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { readFile, stat } from 'node:fs/promises';
+import { readFile, stat, writeFile } from 'node:fs/promises';
 import { test } from 'node:test';
 import type { DetectorConfig } from '../src/lib/schema.ts';
 import { newerPresets, presetVersion } from '../src/lib/server/configuration/followed-presets.ts';
@@ -202,7 +202,7 @@ test('a detector whose automatic updates are switched off keeps its model until 
 	assert.deepEqual((await saved(store)).yolo, preset.yolo);
 });
 
-test('a name, other cameras or other delivery keep the preset; other detection settings end it', async (t) => {
+test('a name, other cameras or other delivery keep the preset; a model of its own ends it', async (t) => {
 	const { store } = await settingsStore(t);
 	const { camera } = await addMonitoredCamera(store, barn, 'cow-catcher');
 	const { preset, yolo, exporters } = await saved(store);
@@ -213,9 +213,9 @@ test('a name, other cameras or other delivery keep the preset; other detection s
 		exporters: { ...exporters, disk: [{ directory: 'entrance', strategy: 'ALL' }] }
 	});
 	assert.deepEqual(chosen.preset, preset);
-	const tuned = await change(store, { yolo: { ...yolo!, confidence: 0.7 } });
+	const own = { ...yolo!, model: 'https://models.example.test/own.pt' };
 	const { preset: ended, ...rest } = chosen;
-	assert.deepEqual(tuned, { ...rest, yolo: { ...yolo, confidence: 0.7 } });
+	assert.deepEqual(await change(store, { yolo: own }), { ...rest, yolo: own });
 	const { presets } = await presetsWithNewModel();
 	assert.deepEqual(await store.followPresets(presets), []);
 	// A preset that is gone leaves its detectors as they are.
@@ -223,16 +223,137 @@ test('a name, other cameras or other delivery keep the preset; other detection s
 	assert.deepEqual(await store.followPresets(presets.filter(({ id }) => id !== preset!.id)), []);
 });
 
-test('settings tuned in config.json itself stop following a preset', async (t) => {
+test('a detection setting that was changed stays, and all others follow the preset', async (t) => {
 	const { files, store } = await settingsStore(t);
 	await addMonitoredCamera(store, barn, 'cow-catcher');
-	const config = JSON.parse(await readFile(files.config, 'utf8'));
-	config.detectors['detector-1'].yolo.confidence = 0.7;
-	await writeJson(files.config, config);
-	const { presets } = await presetsWithNewModel();
-	assert.equal((await saved(store)).preset, undefined);
+	/** Changes the detector as the Advanced page does. */
+	const edit = async (change: (detector: DetectorConfig) => void) => {
+		const opened = await store.read();
+		const config = structuredClone(opened);
+		change(config.detectors['detector-1']);
+		await store.replace(config, opened);
+		return saved(store);
+	};
+	const { yolo, preset: chosen } = await saved(store);
+	const changed = await edit(({ yolo, detection }) => {
+		yolo!.confidence = 0.8;
+		yolo!.cooldown = 60;
+		delete yolo!.time_max;
+		detection.interval = 0.5;
+	});
+	assert.deepEqual(changed.preset, {
+		...chosen,
+		original: {
+			yolo: { confidence: 0.88, cooldown: null, time_max: 50 },
+			detection: { interval: 0.2 }
+		}
+	});
+
+	const { presets, preset } = await presetsWithNewModel();
+	Object.assign(preset.yolo!, { confidence: 0.6, timeout: 9 });
+	assert.deepEqual(await store.followPresets(presets), ['Barn']);
+	const { time_max, ...others } = preset.yolo!;
+	const followed = await saved(new ConfigurationStore(files));
+	assert.deepEqual(followed.yolo, { ...others, confidence: 0.8, cooldown: 60 });
+	assert.deepEqual(followed.detection, { interval: 0.5 });
+	assert.deepEqual(followed.preset, {
+		...chosen,
+		version: presetVersion(preset),
+		original: { yolo: { confidence: 0.6, cooldown: null, time_max }, detection: { interval: 0.2 } }
+	});
+	assert.deepEqual(await newer(store, presets), []);
+
+	// What is given back its value follows the preset again.
+	const restored = await edit((detector) => {
+		detector.yolo = structuredClone(preset.yolo);
+		detector.detection = { interval: 0.2 };
+	});
+	assert.deepEqual(restored.preset, { ...chosen, version: presetVersion(preset) });
+	preset.yolo!.confidence = 0.7;
+	await store.followPresets(presets);
+	assert.deepEqual((await saved(store)).yolo, preset.yolo);
+	assert.notDeepEqual(preset.yolo, yolo);
+});
+
+test('a setting that was changed in config.json itself stays as well', async (t) => {
+	const { files, store } = await settingsStore(t);
+	await addMonitoredCamera(store, barn, 'cow-catcher');
+	const write = async (setting: object) => {
+		const config = JSON.parse(await readFile(files.config, 'utf8'));
+		Object.assign(config.detectors['detector-1'].yolo, setting);
+		await writeJson(files.config, config);
+	};
+	await write({ confidence: 0.7 });
+	assert.deepEqual((await saved(store)).preset?.original, { yolo: { confidence: 0.88 } });
+	// Again, by a person who had closed the application.
+	await write({ timeout: 20 });
+	const reopened = new ConfigurationStore(files);
+	const { presets, preset } = await presetsWithNewModel();
+	assert.deepEqual(await reopened.followPresets(presets), ['Barn']);
+	const { yolo } = await saved(reopened);
+	assert.deepEqual(yolo, { ...preset.yolo, confidence: 0.7, timeout: 20 });
+
+	// Without settings that tell what the preset gave, nothing can say what was changed.
+	await write({ timeout: 25, time_max: 40 });
+	await writeFile(`${files.config}.last-valid`, 'damaged');
+	const { preset: followed, ...own } = await saved(new ConfigurationStore(files));
+	assert.equal(followed, undefined);
+	assert.deepEqual(own.yolo, { ...yolo, timeout: 25, time_max: 40 });
+});
+
+test('a class that a preset loses goes with what was changed for it', async (t) => {
+	const { store } = await settingsStore(t);
+	await addMonitoredCamera(store, pen, 'calving-catcher');
+	const { yolo } = await saved(store);
+	const confidence = yolo!.confidence as Record<string, number>;
+	await change(store, {
+		yolo: {
+			...yolo!,
+			confidence: { ...confidence, legs: 0.5, head: 0.5 },
+			cooldown: { ...(yolo!.cooldown as object), legs: 60 },
+			include_trailing_time: 2
+		},
+		classes_off: ['calf']
+	});
+	const presets = await readTestPresets();
+	const calving = presets.find(({ id }) => id === 'calving-catcher')!.detector;
+	const renamed = JSON.parse(JSON.stringify(calving.yolo).replaceAll('"legs"', '"feet"'));
+	calving.yolo = { ...renamed, model: 'https://models.example.test/calvingV12.pt' };
+	assert.deepEqual(await store.followPresets(presets), ['Calving pen']);
+	const followed = await saved(store);
+	assert.deepEqual(followed.yolo, {
+		...calving.yolo,
+		confidence: { ...renamed.confidence, head: 0.5 },
+		include_trailing_time: 2
+	});
+	assert.deepEqual(followed.classes_off, ['calf']);
 	assert.deepEqual(await store.followPresets(presets), []);
-	assert.equal((await saved(store)).yolo?.confidence, 0.7);
+});
+
+test('classes stay on and off as they were when one confidence for all or a choice of classes was set', async (t) => {
+	const { store } = await settingsStore(t);
+	await addMonitoredCamera(store, pen, 'calving-catcher');
+	await addMonitoredCamera(store, barn, 'general');
+	const calving = await saved(store);
+	await change(store, { yolo: { ...calving.yolo!, confidence: 0.5 }, classes_off: ['calf'] });
+	const general = await saved(store, 'detector-2');
+	const cows = { ...general.yolo!, confidence: { cow: 0.4, person: 0.6 } };
+	await store.saveDetector({
+		id: 'detector-2',
+		detector: { ...general, yolo: cows, classes_off: ['person'] }
+	});
+	const presets = await readTestPresets();
+	for (const { detector } of presets) detector.yolo!.imgsz = 960;
+	assert.deepEqual(await store.followPresets(presets), ['Calving pen', 'Barn']);
+	const followed = [await saved(store), await saved(store, 'detector-2')];
+	assert.deepEqual(
+		followed.map(({ yolo, classes_off }) => [yolo?.imgsz, yolo?.confidence, classes_off]),
+		[
+			[960, 0.5, ['calf']],
+			[960, cows.confidence, ['person']]
+		]
+	);
+	assert.deepEqual(await store.followPresets(presets), []);
 });
 
 test('the version of a preset does not depend on how the settings are written down', () => {

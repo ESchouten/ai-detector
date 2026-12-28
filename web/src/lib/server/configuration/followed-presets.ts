@@ -10,10 +10,11 @@ import type {
 	IndividualsConfig,
 	Watched
 } from '../../schema.ts';
-import { detectorClasses, lookingAs } from '../../detector-editor.ts';
+import { classesOff, detectorClasses, without } from '../../detector-editor.ts';
 import { wordsFor } from '../../kinds.ts';
 import { UserError } from '../../user-error.ts';
 import { knownKinds } from '../kinds.ts';
+import { asGiven, originals, withChanges, withoutNames } from './layers.ts';
 
 /** A preset as settings name it, in one of its modes or none. */
 export interface PresetChoice {
@@ -38,12 +39,32 @@ function ordered(_key: string, value: unknown): unknown {
 const version = (settings: unknown): string =>
 	createHash('sha256').update(JSON.stringify(settings, ordered)).digest('hex');
 
+type DetectionSettings = ReturnType<typeof detectorSettings>;
+
 /**
  * Names the detection settings a preset gives. A detector keeps the version it was given, which
- * tells later whether it still has those settings and whether the preset has moved on.
+ * tells later what was changed since and whether the preset has moved on.
  */
 export const presetVersion = (detector: DetectorConfig): string =>
 	version(detectorSettings(detector));
+
+/** The detection settings as the preset gave them, without what was changed since. */
+const givenSettings = (detector: DetectorConfig) =>
+	asGiven({ ...detectorSettings(detector) }, detector.preset?.original ?? {}) as DetectionSettings;
+
+/** Follows a preset that gave these settings, of which the detector now has its `own`. */
+function following(
+	{ original: _, ...preset }: NonNullable<DetectorConfig['preset']>,
+	given: DetectionSettings,
+	own: DetectionSettings
+): DetectorConfig['preset'] {
+	const original = originals({ ...given }, { ...own });
+	return {
+		...preset,
+		version: version(given),
+		...(Object.keys(original).length && { original })
+	};
+}
 
 /** The detector that a preset gives, which follows it as it was chosen. */
 export const fromPreset = (
@@ -71,11 +92,24 @@ export function identityDetector(
 export const followedKind = (config: Config, detector: string): string | undefined =>
 	Object.keys(config.individuals).find((kind) => identityDetector(config, kind) === detector);
 
-/** Detectors and identities whose settings were changed outside this application follow no preset. */
-export function forgetChangedPresets(config: Config): Config {
-	for (const detector of Object.values(config.detectors))
-		if (detector.preset && detector.preset.version !== presetVersion(detector))
-			delete detector.preset;
+/**
+ * Notes what was changed of the settings that a preset gave a detector, which it keeps when the
+ * preset moves on. What that gave is in the detector itself or, when it was changed since, in the
+ * settings `before`. A detector for which neither knows it follows no preset any more, and nor do
+ * a detector that got a model of its own and identities of which any setting was changed.
+ */
+export function noteChanges(config: Config, before?: Config | null): Config {
+	for (const [id, detector] of Object.entries(config.detectors)) {
+		const { preset } = detector;
+		if (!preset) continue;
+		const own = detectorSettings(detector);
+		const given = [detector, before?.detectors[id]]
+			.map((known) => known && givenSettings(known))
+			.find((settings) => settings && version(settings) === preset.version);
+		if (given && given.yolo?.model === own.yolo?.model)
+			detector.preset = following(preset, given, own);
+		else delete detector.preset;
+	}
 	for (const [kind, individuals] of Object.entries(config.individuals)) {
 		const following = identityDetector(config, kind);
 		const detector = following ? config.detectors[following] : undefined;
@@ -229,36 +263,66 @@ export function withPresetTelegram(
 	return { ...detector, exporters: { ...exporters, telegram } };
 }
 
+/** The classes that settings name, of the detector's own model and of one that looks in its boxes. */
+const namedClasses = ({ yolo }: DetectionSettings): string[] =>
+	[yolo?.confidence, yolo?.contains?.confidence].flatMap((confidence) =>
+		typeof confidence === 'object' ? Object.keys(confidence) : []
+	);
+
+/**
+ * The preset's detection settings with what was changed in the detector of those it was given. A
+ * class that the preset no longer names goes with all that was set for it: the detector does not
+ * start with a class that its model does not have.
+ */
+function withOwnChanges(
+	newer: DetectionSettings,
+	given: DetectionSettings,
+	own: DetectionSettings
+): DetectionSettings {
+	const named = namedClasses(newer);
+	const gone = namedClasses(given).filter((name) => !named.includes(name));
+	return withoutNames(withChanges(newer, given, own), gone) as DetectionSettings;
+}
+
 /**
  * The detector with the current detection and Telegram settings of the preset it follows, unless
- * a person switched that off for it. Its name, cameras, recipients, other delivery, AI check and
- * the classes that are off stay as saved; a class that is new to it comes with its own question,
- * and nothing is asked any more when the preset asks nothing.
+ * a person switched that off for it. Its name, cameras, recipients, other delivery, AI check, the
+ * classes that are off and the detection settings that were changed stay as saved; a class that is
+ * new to it comes with its own question, and nothing is asked any more when the preset asks nothing.
  * The same detector when it has these settings already.
  */
 function updated(detector: DetectorConfig, presets: DetectorPreset[]): DetectorConfig {
-	const preset = followedPreset(detector, presets);
+	const preset = followedPreset(detector, presets)?.detector;
 	if (!detector.preset || !preset || detector.preset.auto_update === false) return detector;
 	const { name, cameras, vlm, exporters } = detector;
-	const known = detectorClasses(detector);
-	const added = detectorClasses(preset.detector).filter((name) => !known.includes(name));
-	const questions = preset.detector.vlm.filter(({ classes }) =>
+	const given = givenSettings(detector);
+	const newer = detectorSettings(preset);
+	const settings = withOwnChanges(newer, given, detectorSettings(detector));
+	const known = [...detectorClasses(given), ...detectorClasses(detector)];
+	const added = detectorClasses(newer).filter((name) => !known.includes(name));
+	const questions = preset.vlm.filter(({ classes }) =>
 		classes?.some((name) => added.includes(name))
 	);
+	const classes = [settings, preset].map(detectorClasses).find(({ length }) => length);
+	const off = classes ? classesOff(detector, preset, known, classes) : detector.classes_off;
 	const next = withPresetTelegram(
-		{
-			...lookingAs(detector, preset.detector),
-			name,
-			cameras,
-			vlm: preset.detector.vlm.length
-				? [
-						...vlm,
-						...questions.map((question) => ({ ...question, connection: vlm[0]?.connection }))
-					]
-				: [],
-			exporters,
-			preset: { ...detector.preset, version: presetVersion(preset.detector) }
-		},
+		without(
+			{
+				...settings,
+				...(preset.kind && { kind: preset.kind }),
+				name,
+				cameras,
+				vlm: preset.vlm.length
+					? [
+							...vlm,
+							...questions.map((question) => ({ ...question, connection: vlm[0]?.connection }))
+						]
+					: [],
+				exporters,
+				preset: following(detector.preset, newer, settings)
+			},
+			off ?? []
+		),
 		presets
 	);
 	return isDeepStrictEqual(next, detector) ? detector : next;

@@ -6,6 +6,7 @@ import { readableName } from '../../format.ts';
 import type { DetectorPreset, IdentityPreset, PresetInfo } from '../../schema.ts';
 import { UserError } from '../../user-error.ts';
 import { aboutPreset, type KindPreset } from '../kinds.ts';
+import { isSettings, laidOver, type Settings } from './layers.ts';
 
 /** A file `<preset>.<mode>` beside its preset is one of that preset's modes. */
 function presetMode(id: string, ids: Set<string>): { preset: string; mode: string } | undefined {
@@ -139,22 +140,6 @@ export const identityFromFile = (file: string, input: unknown): IdentityPreset =
 /** What the application knows of the kind that the file is named after. */
 export const kindFromFile = (file: string, input: unknown): KindPreset =>
 	fromFile(file, input, kindSettings);
-
-type Settings = Record<string, unknown>;
-
-const isSettings = (value: unknown): value is Settings =>
-	typeof value === 'object' && value !== null && !Array.isArray(value);
-
-/** The settings with others laid over them, which need to hold only what they change. */
-const laidOver = (settings: Settings, over: Settings): Settings => ({
-	...settings,
-	...Object.fromEntries(
-		Object.entries(over).map(([key, value]) => {
-			const own = settings[key];
-			return [key, isSettings(own) && isSettings(value) ? laidOver(own, value) : value];
-		})
-	)
-});
 
 /** The files of one folder in order, the file of a mode laid over that of its preset. */
 export function completePresets(files: Settings): [file: string, input: unknown][] {

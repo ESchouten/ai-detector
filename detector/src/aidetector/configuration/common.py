@@ -135,7 +135,7 @@ class ConfigModel(BaseModel):
 
 class PresetConfig(ConfigModel):
     """The preset that settings come from. The web application gives them its
-    newer settings, for as long as they are still the ones it gave."""
+    newer settings."""
 
     id: NonEmptyString
     mode: NonEmptyString | None = Field(

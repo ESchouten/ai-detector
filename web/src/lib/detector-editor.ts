@@ -15,7 +15,7 @@ export function withArea(watched: Watched, camera: string, area: Area): Watched 
  * The classes that start events of a detector, as far as its settings name them: a model has them
  * all without a confidence per class, and then there is nothing here to choose from.
  */
-export function detectorClasses({ yolo }: DetectorConfig): string[] {
+export function detectorClasses({ yolo }: Pick<DetectorConfig, 'yolo'>): string[] {
 	const { confidence, tracking } = yolo ?? {};
 	if (typeof confidence !== 'object') return [];
 	const followed = (name: string) => (typeof tracking === 'object' ? tracking[name] : tracking);
@@ -23,7 +23,7 @@ export function detectorClasses({ yolo }: DetectorConfig): string[] {
 }
 
 /** The detector that looks for all of its classes but these. */
-function without(detector: DetectorConfig, classes: string[]): DetectorConfig {
+export function without(detector: DetectorConfig, classes: string[]): DetectorConfig {
 	const { classes_off: _, ...looking } = detector;
 	return classes.length ? { ...looking, classes_off: classes } : looking;
 }
@@ -40,14 +40,17 @@ export function lookingFor(detector: DetectorConfig, name: string, on: boolean):
 }
 
 /**
- * The settings of a preset, which look for what the detector that gets them looked for. A class
- * that is new to that detector begins as the preset has it.
+ * Which of these `classes` of a preset are off for a detector that gets its settings: those that
+ * were off among the ones it `knew`, and of the others those that the preset has off.
  */
-export function lookingAs(detector: DetectorConfig, preset: DetectorConfig): DetectorConfig {
-	const known = detectorClasses(detector);
-	const classes = detectorClasses(preset);
-	const off = classes.filter((name) => isOff(known.includes(name) ? detector : preset, name));
-	return off.length < classes.length ? without(preset, off) : preset;
+export function classesOff(
+	detector: DetectorConfig,
+	preset: DetectorConfig,
+	knew = detectorClasses(detector),
+	classes = detectorClasses(preset)
+): string[] {
+	const off = classes.filter((name) => isOff(knew.includes(name) ? detector : preset, name));
+	return off.length < classes.length ? off : (preset.classes_off ?? []);
 }
 
 /** A detector before a preset is chosen for it. It records what it sees. */
@@ -88,7 +91,7 @@ export function choosePreset(
 	};
 	const { exporters } = detector;
 	const chosen: DetectorConfig = {
-		...lookingAs(detector, preset),
+		...without(preset, classesOff(detector, preset)),
 		name:
 			detector.name && detector.name !== nameOf(detector)
 				? detector.name

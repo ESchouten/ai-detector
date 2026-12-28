@@ -1,5 +1,7 @@
 /** Generated from config/config.schema.json. Run pnpm schema:generate; do not edit. */
 
+export type JsonValue = unknown;
+
 /**
  * All that a person sets. What only the web application uses, such as names
  * and presets, is here too, so that nothing has to be kept in step.
@@ -94,7 +96,7 @@ export interface DeviceConfig {
 }
 export interface DetectorConfig {
 	name?: string | null;
-	preset?: PresetConfig | null;
+	preset?: DetectorPresetConfig | null;
 	/**
 	 * The kind of individual it is about, such as cow. Its recordings and webhooks say so.
 	 */
@@ -119,11 +121,7 @@ export interface DetectorConfig {
 	vlm?: VLMConfig | VLMConfig[] | null;
 	exporters?: ExportersConfig | null;
 }
-/**
- * The preset that settings come from. The web application gives them its
- * newer settings, for as long as they are still the ones it gave.
- */
-export interface PresetConfig {
+export interface DetectorPresetConfig {
 	id: string;
 	/**
 	 * The preset's mode, such as low-power.
@@ -137,6 +135,12 @@ export interface PresetConfig {
 	 * Take the preset's newer settings by itself.
 	 */
 	auto_update?: boolean;
+	/**
+	 * What the preset gave for each detection setting that was changed since, or null where it gave nothing. The web application notes it and leaves those settings as they are when the preset changes.
+	 */
+	original?: {
+		[k: string]: JsonValue;
+	};
 }
 /**
  * How a detector watches one of its cameras.

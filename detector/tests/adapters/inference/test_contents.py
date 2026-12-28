@@ -84,6 +84,8 @@ class Cows:
     [
         (Cows(UPPER, LOWER), True),
         (Cows(UPPER), False),
+        (Cows(UPPER, (0, 0, 40, 24)), False),
+        (Cows(UPPER, (0, 14, 40, 40)), True),
         (Cows(UPPER, CORNER), False),
         (Cows(UPPER, BESIDE), False),
         (Cows(UPPER, LOWER, score=0.2), False),

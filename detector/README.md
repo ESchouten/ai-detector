@@ -113,7 +113,7 @@ One model can check another. A mounting takes two cows, but a model that looks f
 "contains": { "model": "cows.pt", "confidence": { "cow": 0.3 }, "count_min": 2, "share_min": 0.15 }
 ```
 
-This asks for at least two cows that each fill 15% of the box or more. The second model is a segmentation model, and what fills the box is measured by the outlines that it finds in the whole picture. A box that holds too little is gone before an event is made of it: it is not drawn, not recorded and starts nothing. The classes that a `tracking` map follows are left alone.
+This asks for at least two cows that each fill 15% of the box or more. The second model is a segmentation model, and what fills the box is measured by the outlines that it finds in the whole picture. Two outlines that lie half or more in each other are one cow that was found twice. A box that holds too little is gone before an event is made of it: it is not drawn, not recorded and starts nothing. The classes that a `tracking` map follows are left alone.
 
 The second model looks only at pictures in which the first found something, so it costs little on a quiet camera. It lets `confidence` be lower than the first model could be trusted with by itself. An animal that is hidden behind another is not counted, and then a real one is missed.
 

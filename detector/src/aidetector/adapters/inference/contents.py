@@ -1,7 +1,7 @@
 """Count only the boxes in which another model finds enough, such as two cows in
 that of a mounting."""
 
-from collections.abc import Collection, Generator
+from collections.abc import Collection, Generator, Iterable
 from contextlib import contextmanager
 from dataclasses import replace
 from typing import Any, cast
@@ -25,6 +25,10 @@ from aidetector.application.ports import (
 )
 from aidetector.configuration.detectors import ContainsConfig
 from aidetector.domain.models import BoundingBox, Observation, Pixels
+
+# How much of the smaller of two outlines in a box lies in the other when they are of
+# one object that was found twice.
+SAME_OBJECT = 0.5
 
 
 class ContentsDetector:
@@ -87,6 +91,21 @@ class ContentsDetector:
     def _checked(self, box: BoundingBox) -> bool:
         return box.label not in self.followed
 
+    def _holds_enough(self, box: BoundingBox, found: Iterable[BoundingBox]) -> bool:
+        parts: list[Pixels] = []
+        for one in found:
+            new = part(one, box)
+            size = np.count_nonzero(new)
+            if size and size >= self.config.share_min * new.size:
+                twice = any(
+                    np.count_nonzero(new & old)
+                    >= SAME_OBJECT * min(size, np.count_nonzero(old))
+                    for old in parts
+                )
+                if not twice:
+                    parts.append(new)
+        return len(parts) >= self.config.count_min
+
     def _kept(
         self, observations: tuple[Observation, ...], inside: Observation
     ) -> tuple[Observation, ...]:
@@ -94,9 +113,7 @@ class ContentsDetector:
         boxes = tuple(
             box
             for box in latest.boxes
-            if not self._checked(box)
-            or sum(share(one, box) >= self.config.share_min for one in inside.boxes)
-            >= self.config.count_min
+            if not self._checked(box) or self._holds_enough(box, inside.boxes)
         )
         confidence = {
             name: max(scores)
@@ -109,14 +126,13 @@ class ContentsDetector:
         )
 
 
-def share(one: BoundingBox, box: BoundingBox) -> float:
-    """How much of a box something fills, by its outline."""
+def part(one: BoundingBox, box: BoundingBox) -> Pixels:
+    """Where in a box something is, by its outline."""
     inside: Pixels = np.zeros((box.y2 - box.y1, box.x2 - box.x1), np.uint8)
-    if not one.outline or not inside.size:
-        return 0
-    outline = np.asarray(one.outline, np.int32) - (box.x1, box.y1)
-    cv2.drawContours(inside, [outline], -1, 1, cv2.FILLED)
-    return float(inside.mean())
+    if one.outline and inside.size:
+        outline = np.asarray(one.outline, np.int32) - (box.x1, box.y1)
+        cv2.drawContours(inside, [outline], -1, 1, cv2.FILLED)
+    return inside
 
 
 @contextmanager

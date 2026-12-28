@@ -26,6 +26,8 @@ export interface DetectorCommand {
 	file: string;
 	args: string[];
 	env?: NodeJS.ProcessEnv;
+	/** What a person can do for faster detection, such as a newer driver. */
+	advice?: UserError;
 	/** Installs what only makes detection faster, while it runs. True when that is there from the next start. */
 	later?: () => Promise<boolean>;
 }

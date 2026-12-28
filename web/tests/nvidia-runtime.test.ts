@@ -183,6 +183,28 @@ for (const provider of [undefined, 'NvTensorRTRTXExecutionProvider']) {
 }
 
 test(
+	'an older driver keeps the bundled detector and asks for a newer one',
+	posixOnly,
+	async (t) => {
+		const { detector, root, bundle } = await windowsFixture(t);
+		const card = `${device.uuid}, NVIDIA RTX 5060, 12.0, `;
+		await writeFile(path.join(root, 'nvidia-smi'), `#!/bin/sh\necho "${card}579.10"\n`);
+		await detector.start();
+		await waitFor(async () => (await detector.log.read()).includes('Camera rtsp://'));
+		assert.equal(detector.status().phase, 'running');
+		assert.match(detector.status().notice ?? '', /Update the NVIDIA graphics driver/);
+		assert.match(detector.status().helpUrl ?? '', /nvidia\.com/);
+		await assert.rejects(readFile(path.join(bundle, 'commands.jsonl')), { code: 'ENOENT' });
+		await detector.stop();
+		await writeFile(path.join(root, 'nvidia-smi'), `#!/bin/sh\necho "${card}580.88"\n`);
+		await detector.start();
+		await waitFor(async () => (await detector.log.read()).includes('Using NVIDIA runtime'));
+		assert.equal(detector.status().notice, undefined);
+		await detector.stop();
+	}
+);
+
+test(
 	'an installation failure keeps diagnostic details and offers a clean retry',
 	posixOnly,
 	async (t) => {

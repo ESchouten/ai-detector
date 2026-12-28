@@ -208,6 +208,7 @@ export interface YoloConfig {
 				[k: string]: number;
 		  };
 	imgsz?: number;
+	contains?: ContainsConfig | null;
 }
 /**
  * How long nobody is alerted again of a step of an individual whose name is
@@ -219,6 +220,33 @@ export interface IndividualCooldownConfig {
 	 * The classes that say the same of an individual, step by step, such as a water bag and the legs of a calf. A class in no step alerts as it does for one that has no name.
 	 */
 	steps: string[][];
+}
+/**
+ * What another model must find inside a box for the box to count, such as the
+ * two animals of a mounting. It only looks at a picture that has a box.
+ */
+export interface ContainsConfig {
+	/**
+	 * A segmentation model: what it finds is measured by its outline.
+	 */
+	model: string;
+	/**
+	 * As of `yolo`: a map selects only those classes.
+	 */
+	confidence:
+		| number
+		| {
+				[k: string]: number;
+		  };
+	/**
+	 * How many it must find in a box.
+	 */
+	count_min: number;
+	/**
+	 * The share of the box that each of them must fill at least.
+	 */
+	share_min: number;
+	imgsz?: number;
 }
 /**
  * Check an event's boxes locally with an image model, before any VLM.

@@ -214,6 +214,12 @@ def log_detector_configuration(
             ),
             "model": resource_label(settings.yolo.model),
             "model_id": hashlib.sha256(settings.yolo.model.encode()).hexdigest()[:16],
+            "contains": None
+            if settings.yolo.contains is None
+            else {
+                **settings.yolo.contains.model_dump(exclude={"model"}),
+                "model": resource_label(settings.yolo.contains.model),
+            },
         },
         "verification": [
             {

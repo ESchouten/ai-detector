@@ -92,6 +92,7 @@ All options are in [`config.schema.json`](../config/config.schema.json), and the
 | `include_trailing_time` | `1` | Maximum trailing context after the last match |
 | `cooldown` | `0` | Per-camera cooldown after acceptance, in seconds or a class map |
 | `individual_cooldown` | none | For how many `seconds` (a day by default) nobody is alerted again of a step of an individual whose name is known. `steps` are lists of classes that say the same; see [individuals](#individuals) |
+| `contains` | none | What another model must find inside a box for it to count; see [below](#what-a-box-must-hold) |
 | `tracking` | `false` | `true` follows every class with the Ultralytics Tracker. A class map follows only the classes set to `true`; see below |
 
 `tracking` is one value for every class or a value per class, like `confidence`. With `true`, every class is followed and an object counts from the second or third picture it is in. With a map such as `{"cow": true, "mounting": false}`, the classes set to `true` are followed for the live view and identities and start no events. The other classes, set to `false` or left out, start events without being followed.
@@ -103,6 +104,18 @@ A cow remains visible in the live view without causing an alert. A mounting box 
 - Standard names such as `yolo11n.pt` are downloaded by Ultralytics; model URLs are downloaded once into the cache. Prepared ONNX models, TensorRT engines and Windows ML compiled models are cached under `models/prepared/`, which can be deleted while detection is stopped. See [inference backends](ARCHITECTURE.md#inference-backends).
 - An event needs `frames_min` observations containing a class outside its cooldown. Each observation counts once; context and observations containing only classes still in cooldown do not count. Approved and deliberately unvalidated events start cooldown for the classes outside cooldown, using each class's best qualifying observation. A class still in cooldown keeps its previous timer; rejected and failed events do not start cooldown.
 - Without `yolo`, each sampled frame goes straight to the verifier and the exporters, and disk files it under `unclassified` unless `directory` is set.
+
+### What a box must hold
+
+One model can check another. A mounting takes two cows, but a model that looks for mountings sometimes sees one in a single cow that lies down. With `yolo.contains`, a box counts only when a second model finds enough inside it:
+
+```json
+"contains": { "model": "cows.pt", "confidence": { "cow": 0.3 }, "count_min": 2, "share_min": 0.15 }
+```
+
+This asks for at least two cows that each fill 15% of the box or more. The second model is a segmentation model, and what fills the box is measured by the outlines that it finds in the whole picture. Two outlines that lie half or more in each other are one cow that was found twice. A box that holds too little is gone before an event is made of it: it is not drawn, not recorded and starts nothing. The classes that a `tracking` map follows are left alone.
+
+The second model looks only at pictures in which the first found something, so it costs little on a quiet camera. It lets `confidence` be lower than the first model could be trusted with by itself. An animal that is hidden behind another is not counted, and then a real one is missed.
 
 ### Local DINOv2 checks
 

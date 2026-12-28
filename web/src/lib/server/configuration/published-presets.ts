@@ -57,7 +57,9 @@ export function withPublished<T extends { id: string }>(bundled: T[], published:
 
 /** The models a detector names. */
 export function detectorModels(detector: DetectorConfig | undefined): string[] {
-	return [detector?.yolo?.model, detector?.dino?.model].filter((item) => typeof item === 'string');
+	return [detector?.yolo?.model, detector?.yolo?.contains?.model, detector?.dino?.model].filter(
+		(item) => typeof item === 'string'
+	);
 }
 
 /** The models that following a kind of individual names, with those of the detector it brings. */

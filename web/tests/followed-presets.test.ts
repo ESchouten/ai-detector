@@ -1,8 +1,13 @@
 import assert from 'node:assert/strict';
 import { readFile, stat, writeFile } from 'node:fs/promises';
 import { test } from 'node:test';
+import { changedSince, choosePreset } from '../src/lib/detector-editor.ts';
 import type { DetectorConfig } from '../src/lib/schema.ts';
-import { newerPresets, presetVersion } from '../src/lib/server/configuration/followed-presets.ts';
+import {
+	fromPreset,
+	newerPresets,
+	presetVersion
+} from '../src/lib/server/configuration/followed-presets.ts';
 import { ConfigurationStore } from '../src/lib/server/configuration/store.ts';
 import { writeJson } from '../src/lib/server/json-file.ts';
 import {
@@ -24,6 +29,15 @@ const newer = async (store: ConfigurationStore, presets: Parameters<typeof newer
 async function change(store: ConfigurationStore, changes: Partial<DetectorConfig>) {
 	const detector = { ...(await saved(store)), ...changes };
 	await store.saveDetector({ id: 'detector-1', detector });
+	return saved(store);
+}
+
+/** Changes a detector as the Advanced page does. */
+async function edit(store: ConfigurationStore, change: (detector: DetectorConfig) => void) {
+	const opened = await store.read();
+	const config = structuredClone(opened);
+	change(config.detectors['detector-1']);
+	await store.replace(config, opened);
 	return saved(store);
 }
 
@@ -176,15 +190,87 @@ test('a preset’s Telegram settings replace the defaults in the alerts of detec
 	]);
 	assert.deepEqual(await alerts('detector-2'), [{ recipient: 'recipient-1' }]);
 
-	// Changed Telegram settings alone are followed, over what the preset set before.
+	// Changed Telegram settings alone are followed, and what the preset no longer sets goes.
 	calving.telegram = { include_video: true, alert_every: 3 };
 	assert.deepEqual(await newer(store, presets), ['calving-catcher']);
 	assert.deepEqual(await store.followPresets(presets), ['Calving pen']);
 	assert.deepEqual(await alerts('detector-1'), [
-		{ recipient: 'recipient-1', include_video: true, include_image: true, alert_every: 3 }
+		{ recipient: 'recipient-1', include_video: true, alert_every: 3 }
 	]);
 	assert.deepEqual(await alerts('detector-2'), [{ recipient: 'recipient-1' }]);
 	assert.deepEqual(await newer(store, presets), []);
+});
+
+test('a Telegram setting that was changed stays, and all others follow the preset', async (t) => {
+	const { store } = await settingsStore(t);
+	const presets = await readTestPresets();
+	const calving = presets.find(({ id }) => id === 'calving-catcher')!;
+	calving.telegram = { include_video: false, include_plot: true };
+	await addMonitoredCamera(store, pen, 'calving-catcher');
+	const alertTo = (name: string, chat: string) =>
+		store.saveRecipient(
+			{ recipient: { name, token: 'token', chat }, detectors: ['detector-1'], received: true },
+			presets
+		);
+	await alertTo('Group', '456');
+	const chosen = await saved(store);
+	assert.deepEqual(chosen.preset?.telegram, calving.telegram);
+	assert.equal(changedSince(chosen), false);
+
+	const group = { recipient: 'recipient-1', include_video: true, include_plot: true, timeout: 60 };
+	const changed = await edit(store, ({ exporters }) => {
+		exporters.telegram = [group];
+	});
+	assert.equal(changedSince(changed), true);
+	assert.deepEqual(await store.followPresets(presets), []);
+	await store.saveDetector({ id: 'detector-1', detector: { ...changed, name: 'Pen' } }, presets);
+	assert.deepEqual((await saved(store)).exporters.telegram, [group]);
+
+	// Who is alerted from now on gets what the preset gives.
+	await alertTo('Phone', '123');
+	calving.telegram = { include_video: false, include_plot: false, alert_every: 2 };
+	assert.deepEqual(await store.followPresets(presets), ['Pen']);
+	const followed = await saved(store);
+	assert.deepEqual(followed.exporters.telegram, [
+		{ ...group, include_plot: false, alert_every: 2 },
+		{ recipient: 'recipient-2', ...calving.telegram }
+	]);
+	assert.deepEqual(await newer(store, presets), []);
+
+	// Choosing the preset again undoes the change and leaves what the preset does not set.
+	const again = choosePreset(fromPreset(calving, { id: calving.id }), {
+		detector: followed,
+		added: false,
+		presets: [],
+		names: []
+	});
+	assert.equal(changedSince(again), false);
+	await store.saveDetector({ id: 'detector-1', detector: again }, presets);
+	const [first] = (await saved(store)).exporters.telegram;
+	assert.deepEqual(first, { ...group, ...calving.telegram });
+});
+
+test('alerts from before the Telegram settings of a preset were noted take them once', async (t) => {
+	const { store } = await settingsStore(t);
+	const presets = await readTestPresets();
+	const calving = presets.find(({ id }) => id === 'calving-catcher')!;
+	calving.telegram = { include_video: false };
+	await addMonitoredCamera(store, pen, 'calving-catcher');
+	await store.saveRecipient({
+		recipient: { name: 'Group', token: 'token', chat: '456' },
+		detectors: ['detector-1'],
+		received: true
+	});
+	const alert = { recipient: 'recipient-1', alert_every: 2 };
+	const before = await edit(store, ({ exporters }) => {
+		exporters.telegram = [{ ...alert, include_video: true }];
+	});
+	assert.equal(before.preset?.telegram, undefined);
+	assert.deepEqual(await store.followPresets(presets), ['Calving pen']);
+	const { preset, exporters } = await saved(store);
+	assert.deepEqual(exporters.telegram, [{ ...alert, include_video: false }]);
+	assert.deepEqual(preset, { ...before.preset, telegram: { include_video: false } });
+	assert.deepEqual(await store.followPresets(presets), []);
 });
 
 test('a detector whose automatic updates are switched off keeps its model until they are on again', async (t) => {
@@ -226,16 +312,8 @@ test('a name, other cameras or other delivery keep the preset; a model of its ow
 test('a detection setting that was changed stays, and all others follow the preset', async (t) => {
 	const { files, store } = await settingsStore(t);
 	await addMonitoredCamera(store, barn, 'cow-catcher');
-	/** Changes the detector as the Advanced page does. */
-	const edit = async (change: (detector: DetectorConfig) => void) => {
-		const opened = await store.read();
-		const config = structuredClone(opened);
-		change(config.detectors['detector-1']);
-		await store.replace(config, opened);
-		return saved(store);
-	};
 	const { yolo, preset: chosen } = await saved(store);
-	const changed = await edit(({ yolo, detection }) => {
+	const changed = await edit(store, ({ yolo, detection }) => {
 		yolo!.confidence = 0.8;
 		yolo!.cooldown = 60;
 		delete yolo!.time_max;
@@ -264,7 +342,7 @@ test('a detection setting that was changed stays, and all others follow the pres
 	assert.deepEqual(await newer(store, presets), []);
 
 	// What is given back its value follows the preset again.
-	const restored = await edit((detector) => {
+	const restored = await edit(store, (detector) => {
 		detector.yolo = structuredClone(preset.yolo);
 		detector.detection = { interval: 0.2 };
 	});

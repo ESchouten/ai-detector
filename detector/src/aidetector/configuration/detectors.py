@@ -243,6 +243,11 @@ class DetectorPresetConfig(PresetConfig):
         "changed since, or null where it gave nothing. The web application notes "
         "it and leaves those settings as they are when the preset changes.",
     )
+    telegram: dict[str, JsonValue] = Field(
+        default_factory=dict,
+        description="What the preset gave for Telegram alerts. The web "
+        "application notes it to tell what was changed in an alert since.",
+    )
 
 
 class DetectorConfig(ConfigModel):

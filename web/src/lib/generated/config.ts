@@ -141,6 +141,12 @@ export interface DetectorPresetConfig {
 	original?: {
 		[k: string]: JsonValue;
 	};
+	/**
+	 * What the preset gave for Telegram alerts. The web application notes it to tell what was changed in an alert since.
+	 */
+	telegram?: {
+		[k: string]: JsonValue;
+	};
 }
 /**
  * How a detector watches one of its cameras.

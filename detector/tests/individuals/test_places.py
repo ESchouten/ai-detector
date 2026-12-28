@@ -184,16 +184,44 @@ def test_one_may_stand_in_a_place_for_minutes_after_it_let_her_out():
     assert walk(place, [{1: COMING}] * 3, start=500) == {1: (502, "73")}
 
 
+def gate(*passed):
+    """A place that lets each out the moment it identifies it."""
+    return ProviderPlace("Robot 1", Robot(named=passed, out=passed), RULES, EXIT)
+
+
+def test_a_gate_never_gives_one_the_name_of_the_one_behind():
+    place = gate((0, "73"), (30, "412"), (60, "87"))
+    assert walk(place, [{1: COMING}] * 3, start=5) == {1: (7, "73")}
+    # The gate did not identify the second, and 412 passes it right after.
+    steps = [{2: COMING}] * 4 + [{2: OUTSIDE, 3: COMING}] * 20
+    assert walk(place, steps, start=27) == {3: (33, "412")}
+    assert walk(place, [{4: COMING}] * 3, start=62) == {4: (64, "87")}
+
+
 def test_one_the_camera_missed_at_a_gate_does_not_shift_the_names_after_it():
-    # Each is let out the moment it is identified, and 73 was not seen. The
-    # exit is marked a little before the gate, so the camera sees each first.
-    passed = [(0, "73"), (30, "412"), (60, "87")]
-    place = ProviderPlace("Robot 1", Robot(named=passed, out=passed), RULES, EXIT)
-    assert walk(place, [{1: COMING}] * 3, start=28) == {1: (30, "412")}
-    assert walk(place, [{2: COMING}] * 3, start=58) == {2: (60, "87")}
-    # One that comes over the exit a little after the gate has its name too.
-    place = ProviderPlace("Robot 1", Robot(named=passed, out=passed), RULES, EXIT)
-    assert walk(place, [{1: COMING}] * 3, start=35) == {1: (37, "412")}
+    # 73 was not seen, so the next one seen may be either of the two.
+    place = gate((0, "73"), (30, "412"), (60, "87"))
+    assert walk(place, [{1: COMING}] * 24, start=35) == {}
+    assert walk(place, [{2: COMING}] * 3, start=62) == {2: (64, "87")}
+
+
+def test_one_that_waits_behind_a_gate_keeps_her_own_name():
+    # The camera sees her a minute after the gate identified her.
+    place = gate((0, "73"), (75, "412"))
+    assert walk(place, [{1: COMING}] * 3, start=60) == {1: (62, "73")}
+    # She stands still beside the exit, and walks on once the next was
+    # identified, who comes in behind her.
+    place = gate((0, "73"), (18, "412"))
+    steps = [{1: INSIDE}] * 15 + [{1: COMING}] * 5 + [{1: OUTSIDE, 2: COMING}] * 3
+    assert walk(place, steps, start=2) == {1: (19, "73"), 2: (24, "412")}
+
+
+def test_a_second_track_of_one_at_a_gate_does_not_take_the_next_name():
+    place = gate((0, "73"), (10, "412"))
+    assert walk(place, [{1: COMING}] * 10, start=2) == {1: (4, "73")}
+    within = box(0.7, 0.25, size=0.15)
+    assert walk(place, [{1: COMING, 2: within}] * 5, start=12) == {}
+    assert walk(place, [{3: COMING}] * 3, start=17) == {3: (19, "412")}
 
 
 def test_a_place_tells_how_many_it_let_out_and_how_many_of_them_got_the_name():

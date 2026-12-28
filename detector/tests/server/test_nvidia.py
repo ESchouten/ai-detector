@@ -3,6 +3,7 @@
 import json
 import os
 import time
+from dataclasses import replace
 from pathlib import Path
 
 import pytest
@@ -150,16 +151,21 @@ async def test_the_environment_of_an_earlier_version_goes_with_what_only_it_used
 
 
 @pytest.mark.anyio
-async def test_a_driver_too_old_for_cuda_13_is_asked_to_be_updated(computer, tmp_path):
+async def test_with_a_driver_too_old_for_cuda_13_the_own_detector_goes_on(
+    computer, tmp_path
+):
     bundle, card, _ = computer
-    card(driver="572.83")
-    nvidia, _ = runtime(bundle, tmp_path / "data")
-    with pytest.raises(Problem) as refused:
-        await prepared(nvidia)
-    assert (refused.value.code, refused.value.params["driver"]) == (
-        "nvidia_driver_old",
-        "572.83",
-    )
+    card(driver="579.10")
+    nvidia, notes = runtime(bundle, tmp_path / "data")
+    command, steps = await prepared(nvidia)
+    assert command == replace(DETECTOR, advice="nvidia_driver_old")
+    assert steps == []
+    assert notes == ["Using NVIDIA RTX 5060 with driver 579.10"]
+    # A newer one is used from the next start, and nothing is asked any more.
+    card(driver="580.88")
+    command, steps = await prepared(nvidia)
+    assert command.program != DETECTOR.program and command.advice is None
+    assert "nvidia_download" in steps
 
 
 @pytest.mark.anyio

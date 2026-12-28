@@ -36,7 +36,13 @@ from aidetector.contract.messages import (
 )
 from aidetector.server.logs import Transcript
 from aidetector.server.monitoring.progress import Progress
-from aidetector.server.monitoring.status import Preparing, State, Status, Trouble
+from aidetector.server.monitoring.status import (
+    Notice,
+    Preparing,
+    State,
+    Status,
+    Trouble,
+)
 from aidetector.server.notes import Notes
 from aidetector.server.problems import Problem
 from aidetector.server.settings.model import Settings
@@ -62,6 +68,8 @@ class DetectorCommand:
     program: str
     arguments: tuple[str, ...] = ()
     environment: dict[str, str] | None = None
+    advice: Notice | None = None
+    """What a person can do for faster detection, such as a newer driver."""
     later: Callable[[], Awaitable[bool]] | None = field(default=None, compare=False)
     """Installs what only makes detection faster, while the detector runs.
     True when it has that from its next start on."""
@@ -232,7 +240,6 @@ class Supervisor:
         if state == "preparing":
             own = Preparing(step=self._step) if self._step else None
             preparing = own or self.progress.preparing
-        notice = self.progress.notice
         return Status(
             state=state,
             on=self.on,
@@ -241,7 +248,7 @@ class Supervisor:
             and (state == "failed" or not self.progress.ready),
             again_at=self._again_at,
             preparing=preparing,
-            notice=notice.reason if notice else None,
+            notice=self.progress.advice or self.progress.notice,
             cameras=cameras,
             undelivered=self.progress.undelivered,
             engines=self.progress.engines,
@@ -349,6 +356,7 @@ class Supervisor:
             self.around.prepare(settings, self.command, self._report)
         )
         self._step = None
+        self.progress.advice = command.advice
         process = await command.start(
             "--config",
             str(self.data / "config.json"),

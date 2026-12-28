@@ -98,7 +98,6 @@ Code = Literal[
     "model_refused",
     "model_unreachable",
     "model_untrusted",
-    "nvidia_driver_old",
     "nvidia_files_missing",
     "nvidia_not_prepared",
 ]

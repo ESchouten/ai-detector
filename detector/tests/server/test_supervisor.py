@@ -38,6 +38,7 @@ class Data(Around):
         self.prepared = asyncio.Event()
         self.prepared.set()
         self.later = None
+        self.advice = None
         self.write("config.json", BARN)
 
     def write(self, name, value):
@@ -55,7 +56,7 @@ class Data(Around):
         self.preparing.set()
         report("nvidia_download")
         await self.prepared.wait()
-        return replace(command, later=self.later)
+        return replace(command, later=self.later, advice=self.advice)
 
     async def beside(self, settings, tell):
         try:
@@ -220,6 +221,22 @@ async def test_a_detector_that_ends_is_started_again_ever_later_until_it_is_swit
     pauses.over.set()
     await asyncio.sleep(0.05)
     assert data.starts == starts
+
+
+async def test_what_makes_detection_faster_is_told_while_it_runs_without(serving, data):
+    data.advice = "nvidia_driver_old"
+    record = {"event": "notice", "reason": "no_downloaded_acceleration"}
+    at = datetime.now(UTC).isoformat()
+    data.write("fixture-options.json", {"status": [{**record, "at": at}]})
+    supervisor = await serving()
+    supervisor.start()
+    await until(lambda: supervisor.progress.notice)
+    # What a person can do about it goes before what the detector says of it.
+    status = supervisor.status()
+    assert (status.notice, status.trouble) == ("nvidia_driver_old", None)
+    data.advice = None
+    supervisor.restart("the driver was updated")
+    await until(lambda: supervisor.status().notice == "no_downloaded_acceleration")
 
 
 async def test_why_the_detector_could_not_get_ready_is_the_trouble(

@@ -4124,7 +4124,7 @@
           },
           "modes": {
             "items": {
-              "type": "string"
+              "$ref": "#/components/schemas/Mode"
             },
             "type": "array",
             "title": "Modes"
@@ -4804,7 +4804,7 @@
           },
           "modes": {
             "items": {
-              "type": "string"
+              "$ref": "#/components/schemas/Mode"
             },
             "type": "array",
             "title": "Modes"
@@ -5307,6 +5307,37 @@
           "on"
         ],
         "title": "Milestone"
+      },
+      "Mode": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "title": "Id"
+          },
+          "name": {
+            "type": "string",
+            "title": "Name"
+          },
+          "about": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "About"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "name",
+          "about"
+        ],
+        "title": "Mode",
+        "description": "Another way to do what a preset does."
       },
       "Moment": {
         "properties": {
@@ -6749,11 +6780,15 @@
                 "type": "string"
               },
               {
+                "const": "nvidia_driver_old",
+                "type": "string"
+              },
+              {
                 "type": "null"
               }
             ],
             "default": null,
-            "description": "What detection goes on without, such as acceleration.",
+            "description": "What detection goes on without, such as acceleration or a newer driver.",
             "title": "Notice"
           },
           "cameras": {
@@ -7039,7 +7074,6 @@
               "model_refused",
               "model_unreachable",
               "model_untrusted",
-              "nvidia_driver_old",
               "nvidia_files_missing",
               "nvidia_not_prepared"
             ],

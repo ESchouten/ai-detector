@@ -1,4 +1,0 @@
-{
-    "detection": { "interval": 0 },
-    "yolo": { "frames_min": 3 }
-}

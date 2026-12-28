@@ -50,7 +50,7 @@ from aidetector.configuration.detectors import (
 )
 from aidetector.configuration.individuals import IndividualsConfig
 from aidetector.server.problems import Problem
-from aidetector.server.settings.kinds import Kind
+from aidetector.server.settings.kinds import Kind, KindWords, ModeWords
 from aidetector.server.settings.model import Json, changed, faults, version, written
 from aidetector.server.texts import text
 
@@ -193,7 +193,9 @@ def identity_models(individuals: IndividualsConfig) -> list[str]:
 
 
 def detector_models(detector: DetectorConfig | PresetDetector) -> list[str]:
-    return [part.model for part in (detector.yolo, detector.dino) if part]
+    contains = detector.yolo.contains if detector.yolo else None
+    parts = (detector.yolo, contains, detector.dino)
+    return [part.model for part in parts if part]
 
 
 # ---- kinds ------------------------------------------------------------------------------
@@ -213,11 +215,23 @@ def detects(kinds: Mapping[str, Kind], preset: str, language: str | None) -> str
     return text(language, "general") if preset == GENERAL else name_of(preset)
 
 
+def _words(kind: Kind | None, language: str | None) -> tuple[KindWords, ...]:
+    """Those of a language, and the English ones for what that has none of."""
+    return (kind.called(language), kind.words["en"]) if kind else ()
+
+
 def class_name(kind: Kind | None, name: str, language: str | None) -> str:
     """What a person calls a class of a detector that is about this kind."""
-    words = (kind.called(language), kind.words["en"]) if kind else ()
+    words = _words(kind, language)
     found = (its.classes[name] for its in words if name in its.classes)
     return next(found, name_of(name))
+
+
+def mode_words(kind: Kind | None, mode: str, language: str | None) -> ModeWords:
+    """What a person is told of a mode of a preset that is about this kind."""
+    words = _words(kind, language)
+    found = (its.modes[mode] for its in words if mode in its.modes)
+    return next(found, ModeWords(name=name_of(mode)))
 
 
 # ---- reading the files ------------------------------------------------------------------

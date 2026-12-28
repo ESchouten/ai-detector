@@ -154,16 +154,18 @@ private fun NextButton(next: Health.Next?) {
   ProblemNote(work.problem)
 }
 
-/** Says on the page itself that nobody would hear of it when something happens. */
+/** Says on the page itself that nobody would hear of it when something happens, or else what a person
+ *  can do to have it watch faster. */
 @Composable
 fun AlarmingNote(modifier: Modifier = Modifier, onMore: () -> Unit) {
-  val health = LocalSession.current.health
+  val session = LocalSession.current
+  val health = session.health
   if (health.alarming || health.next == Health.Next.Choose) {
     Note(health.detail, health.tone, modifier, health.title) {
       if (health.next != Health.Next.Pause) NextButton(health.next)
       if (health.next != Health.Next.Choose) QuietButton(t("More about this"), onMore)
     }
-  }
+  } else if (session.status.notice == Status.OLD_DRIVER) Note(notice(Status.OLD_DRIVER), modifier = modifier)
 }
 
 /** All there is to say of it. */

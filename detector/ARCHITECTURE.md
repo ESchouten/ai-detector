@@ -98,6 +98,7 @@ Tests mirror the `domain`, `application`, `individuals` and `adapters` packages.
 | The picture of a fisheye | [fisheye](src/aidetector/adapters/sources/fisheye.py) | [fisheye](tests/adapters/sources/test_fisheye.py) |
 | What runs the models: PyTorch, ONNX Runtime or Core ML | [runtime](src/aidetector/adapters/inference/runtime.py), [ONNX Runtime and its providers](src/aidetector/adapters/inference/onnx.py) | [providers](tests/adapters/inference/test_onnx.py), [model loading](tests/adapters/inference/test_model_loading.py) |
 | YOLO, or the file of a model | [YOLO](src/aidetector/adapters/inference/yolo.py), [opening a model](src/aidetector/adapters/inference/loading.py), [model files](src/aidetector/adapters/inference/model_assets.py) | [YOLO](tests/adapters/inference/test_yolo.py), [model loading](tests/adapters/inference/test_model_loading.py), [model files](tests/adapters/inference/test_model_assets.py) |
+| What a box must hold to count | [contents](src/aidetector/adapters/inference/contents.py) | [contents](tests/adapters/inference/test_contents.py) |
 | Inference timing logs | [YOLO adapter](src/aidetector/adapters/inference/yolo.py), [streams](src/aidetector/adapters/sources/streams.py), [measurement guide](PERFORMANCE.md) | [timing summary](tests/adapters/inference/test_yolo.py), [shared resize](tests/adapters/sources/test_shared_streams.py) |
 | Work in a process of its own | [helper](src/aidetector/adapters/inference/helper.py) | [helper](tests/adapters/inference/test_helper.py) |
 | Windows ML startup or provider downloads | [Windows ML](src/aidetector/adapters/inference/windows_ml.py), [probe of DirectML](src/aidetector/adapters/inference/provider_probe.py) | [Windows ML](tests/adapters/inference/test_windows_ml.py), [probe](tests/adapters/inference/test_provider_probe.py), [providers](tests/adapters/inference/test_onnx.py) |
@@ -244,6 +245,10 @@ A camera that hangs in the dark is recognised once there is light, and stays so 
 When `yolo.tracking` is a class map, the YOLO adapter calls `predict` once for the active sources. `ClassTracker` then gives those of the classes set to `true` a track ID, with an Ultralytics Tracker of its own for each source. The SDK's `track` returns only what it follows, which would hold back the classes that start events. The IDs come by the position of a detection, so masks stay with their boxes. This mode tells neighbours apart by their boxes alone and omits the tracker's feature-map export. With `"tracking": true`, every class goes through the Ultralytics Tracker described under resource ownership.
 
 `DetectionPipeline` publishes the complete observation to live view and the identity follower. Before event assembly it removes the followed classes from scores and boxes, including context. This keeps tracks out of event crops, cooldowns and delivery. Who was in an event is told by [where the tracks were](#events), so a large event box carries the individuals inside it, and a small one is of the only individual whose box it lies in. An animal nearby gives it no name.
+
+### What a box must hold
+
+With `yolo.contains`, `ContentsDetector` stands between `YoloDetector` and the pipeline as an `ObjectDetector` of its own, so tracking, live view and events only get the boxes that count. It decides per picture: an event then has `frames_min` pictures that each hold enough, and its best picture is one of them. Its model is opened, converted and prepared like the detector's own. A detector does not start without it, because its `confidence` was chosen with the second model behind it. The model is not shared with a detector that follows individuals with the same file, because each detector runs in a thread of its own.
 
 ## Verification and delivery
 

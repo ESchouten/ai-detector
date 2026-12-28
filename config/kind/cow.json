@@ -48,6 +48,7 @@
             "tasks": { "cow-catcher": "Heat", "calving-catcher": "Calving" },
             "now": { "cow-catcher": "In heat", "calving-catcher": "Calving" },
             "classes": { "tail_up": "Raised tail", "waterbag": "Water bag", "legs": "Legs of the calf", "head": "Head of the calf", "body": "Body of the calf", "calf": "Calf" },
+            "modes": { "two-cows": { "name": "Two cows", "about": "Two cows is a trial. It also counts a mounting it is less sure of, as long as two cows can be seen in it. When one cow hides the other, it misses that." } },
             "texts": {
                 "in_milk": "{daysInMilk:days} in milk", "lactation": "Lactation {lactation}",
                 "not_inseminated": "Not inseminated", "inseminated_ago": "Inseminated {daysSinceInsemination:ago}",
@@ -69,6 +70,7 @@
             "tasks": { "cow-catcher": "Tochtigheid", "calving-catcher": "Afkalven" },
             "now": { "cow-catcher": "Tochtig", "calving-catcher": "Kalft" },
             "classes": { "tail_up": "Staart omhoog", "waterbag": "Waterblaas", "legs": "Poten van het kalf", "head": "Kop van het kalf", "body": "Lijf van het kalf", "calf": "Kalf" },
+            "modes": { "two-cows": { "name": "Twee koeien", "about": "Twee koeien is een proef. Een bespringing telt dan ook als die minder zeker is, zolang er twee koeien op te zien zijn. Verbergt de ene koe de andere, dan wordt die gemist." } },
             "texts": {
                 "in_milk": "{daysInMilk:days} in lactatie", "lactation": "Lactatie {lactation}",
                 "not_inseminated": "Niet geïnsemineerd", "inseminated_ago": "Geïnsemineerd {daysSinceInsemination:ago}",
@@ -90,6 +92,7 @@
             "tasks": { "cow-catcher": "Brunst", "calving-catcher": "Kalbung" },
             "now": { "cow-catcher": "Brünstig", "calving-catcher": "Kalbt" },
             "classes": { "tail_up": "Erhobener Schwanz", "waterbag": "Fruchtblase", "legs": "Beine des Kalbes", "head": "Kopf des Kalbes", "body": "Körper des Kalbes", "calf": "Kalb" },
+            "modes": { "two-cows": { "name": "Zwei Kühe", "about": "Zwei Kühe ist ein Versuch. Ein Aufsprung zählt dann auch, wenn er weniger sicher ist, solange darauf zwei Kühe zu sehen sind. Verdeckt eine Kuh die andere, wird er übersehen." } },
             "texts": {
                 "in_milk": "{daysInMilk:days} in Laktation", "lactation": "Laktation {lactation}",
                 "not_inseminated": "Nicht besamt", "inseminated_ago": "Besamt {daysSinceInsemination:ago}",
@@ -111,6 +114,7 @@
             "tasks": { "cow-catcher": "Chaleurs", "calving-catcher": "Vêlage" },
             "now": { "cow-catcher": "En chaleur", "calving-catcher": "En train de vêler" },
             "classes": { "tail_up": "Queue levée", "waterbag": "Poche des eaux", "legs": "Pattes du veau", "head": "Tête du veau", "body": "Corps du veau", "calf": "Veau" },
+            "modes": { "two-cows": { "name": "Deux vaches", "about": "Deux vaches est un essai. Un chevauchement compte alors aussi quand il est moins sûr, tant que deux vaches y sont visibles. Si une vache cache l’autre, il est manqué." } },
             "texts": {
                 "in_milk": "{daysInMilk:days} de lactation", "lactation": "Lactation {lactation}",
                 "not_inseminated": "Non inséminée", "inseminated_ago": "Inséminée {daysSinceInsemination:ago}",
@@ -132,6 +136,7 @@
             "tasks": { "cow-catcher": "Celo", "calving-catcher": "Parto" },
             "now": { "cow-catcher": "En celo", "calving-catcher": "De parto" },
             "classes": { "tail_up": "Cola levantada", "waterbag": "Bolsa de aguas", "legs": "Patas del ternero", "head": "Cabeza del ternero", "body": "Cuerpo del ternero", "calf": "Ternero" },
+            "modes": { "two-cows": { "name": "Dos vacas", "about": "Dos vacas es una prueba. Una monta cuenta también cuando es menos segura, siempre que se vean dos vacas en ella. Si una vaca tapa a la otra, se pasa por alto." } },
             "texts": {
                 "in_milk": "{daysInMilk:days} de lactación", "lactation": "Lactación {lactation}",
                 "not_inseminated": "No inseminada", "inseminated_ago": "Inseminada {daysSinceInsemination:ago}",
@@ -153,6 +158,7 @@
             "tasks": { "cow-catcher": "Calore", "calving-catcher": "Parto" },
             "now": { "cow-catcher": "In calore", "calving-catcher": "Sta partorendo" },
             "classes": { "tail_up": "Coda alzata", "waterbag": "Sacco delle acque", "legs": "Zampe del vitello", "head": "Testa del vitello", "body": "Corpo del vitello", "calf": "Vitello" },
+            "modes": { "two-cows": { "name": "Due mucche", "about": "Due mucche è una prova. Una monta conta anche quando è meno sicura, purché vi si vedano due mucche. Se una mucca nasconde l’altra, sfugge." } },
             "texts": {
                 "in_milk": "{daysInMilk:days} di lattazione", "lactation": "Lattazione {lactation}",
                 "not_inseminated": "Non inseminata", "inseminated_ago": "Inseminata {daysSinceInsemination:ago}",
@@ -174,6 +180,7 @@
             "tasks": { "cow-catcher": "Cio", "calving-catcher": "Parto" },
             "now": { "cow-catcher": "No cio", "calving-catcher": "Em trabalho de parto" },
             "classes": { "tail_up": "Cauda levantada", "waterbag": "Bolsa d’água", "legs": "Patas do bezerro", "head": "Cabeça do bezerro", "body": "Corpo do bezerro", "calf": "Bezerro" },
+            "modes": { "two-cows": { "name": "Duas vacas", "about": "Duas vacas é um teste. Uma monta conta também quando é menos segura, desde que nela se vejam duas vacas. Se uma vaca esconde a outra, passa despercebida." } },
             "texts": {
                 "in_milk": "{daysInMilk:days} em lactação", "lactation": "Lactação {lactation}",
                 "not_inseminated": "Não inseminada", "inseminated_ago": "Inseminada {daysSinceInsemination:ago}",
@@ -195,6 +202,7 @@
             "tasks": { "cow-catcher": "Ruja", "calving-catcher": "Wycielenie" },
             "now": { "cow-catcher": "W rui", "calving-catcher": "Cieli się" },
             "classes": { "tail_up": "Uniesiony ogon", "waterbag": "Pęcherz płodowy", "legs": "Nogi cielęcia", "head": "Głowa cielęcia", "body": "Tułów cielęcia", "calf": "Cielę" },
+            "modes": { "two-cows": { "name": "Dwie krowy", "about": "Dwie krowy to wariant próbny. Obskakiwanie liczy się także wtedy, gdy jest mniej pewne, o ile widać na nim dwie krowy. Gdy jedna krowa zasłania drugą, zostaje pominięte." } },
             "texts": {
                 "in_milk": "{daysInMilk:days} laktacji", "lactation": "Laktacja {lactation}",
                 "not_inseminated": "Nieinseminowana", "inseminated_ago": "Inseminacja: {daysSinceInsemination:ago}",
@@ -216,6 +224,7 @@
             "tasks": { "cow-catcher": "Охота", "calving-catcher": "Отёл" },
             "now": { "cow-catcher": "В охоте", "calving-catcher": "Телится" },
             "classes": { "tail_up": "Поднятый хвост", "waterbag": "Плодный пузырь", "legs": "Ноги телёнка", "head": "Голова телёнка", "body": "Туловище телёнка", "calf": "Телёнок" },
+            "modes": { "two-cows": { "name": "Две коровы", "about": "«Две коровы» — пробный вариант. Садка засчитывается и тогда, когда она менее очевидна, если на ней видны две коровы. Если одна корова закрывает другую, садка пропускается." } },
             "texts": {
                 "in_milk": "{daysInMilk:days} лактации", "lactation": "Лактация {lactation}",
                 "not_inseminated": "Не осеменена", "inseminated_ago": "Осеменение: {daysSinceInsemination:ago}",
@@ -237,6 +246,7 @@
             "tasks": { "cow-catcher": "Охота", "calving-catcher": "Отелення" },
             "now": { "cow-catcher": "В охоті", "calving-catcher": "Телиться" },
             "classes": { "tail_up": "Піднятий хвіст", "waterbag": "Плідний міхур", "legs": "Ноги теляти", "head": "Голова теляти", "body": "Тулуб теляти", "calf": "Теля" },
+            "modes": { "two-cows": { "name": "Дві корови", "about": "«Дві корови» — пробний варіант. Садка зараховується й тоді, коли вона менш очевидна, якщо на ній видно двох корів. Якщо одна корова закриває іншу, садку буде пропущено." } },
             "texts": {
                 "in_milk": "{daysInMilk:days} лактації", "lactation": "Лактація {lactation}",
                 "not_inseminated": "Не осіменена", "inseminated_ago": "Осіменіння: {daysSinceInsemination:ago}",
@@ -258,6 +268,7 @@
             "tasks": { "cow-catcher": "Kızgınlık", "calving-catcher": "Buzağılama" },
             "now": { "cow-catcher": "Kızgınlıkta", "calving-catcher": "Buzağılıyor" },
             "classes": { "tail_up": "Kalkmış kuyruk", "waterbag": "Su kesesi", "legs": "Buzağının bacakları", "head": "Buzağının başı", "body": "Buzağının gövdesi", "calf": "Buzağı" },
+            "modes": { "two-cows": { "name": "İki inek", "about": "İki inek bir denemedir. Daha az kesin olan bir atlama da, içinde iki inek görüldüğü sürece sayılır. Bir inek diğerini gizlerse atlama kaçırılır." } },
             "texts": {
                 "in_milk": "Laktasyonda {daysInMilk:days}", "lactation": "Laktasyon {lactation}",
                 "not_inseminated": "Tohumlanmadı", "inseminated_ago": "Tohumlama: {daysSinceInsemination:ago}",
@@ -279,6 +290,7 @@
             "tasks": { "cow-catcher": "发情", "calving-catcher": "产犊" },
             "now": { "cow-catcher": "发情中", "calving-catcher": "正在产犊" },
             "classes": { "tail_up": "抬尾", "waterbag": "羊膜囊", "legs": "犊牛腿", "head": "犊牛头", "body": "犊牛身体", "calf": "犊牛" },
+            "modes": { "two-cows": { "name": "两头奶牛", "about": "“两头奶牛”是试用版本。只要画面中能看到两头奶牛，把握较小的爬跨也会计入。如果一头奶牛挡住另一头，则会漏掉。" } },
             "texts": {
                 "in_milk": "泌乳{daysInMilk:days}", "lactation": "第 {lactation} 胎次",
                 "not_inseminated": "未配种", "inseminated_ago": "{daysSinceInsemination:ago}配种",

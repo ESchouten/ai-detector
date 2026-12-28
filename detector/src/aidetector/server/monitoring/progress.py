@@ -10,6 +10,7 @@ from aidetector.contract.messages import StatusRecord
 from aidetector.server.monitoring.status import (
     Behind,
     CameraStatus,
+    Notice,
     Preparing,
     State,
     Undelivered,
@@ -63,7 +64,9 @@ class Progress:
         self.failure: StatusRecord | None = None
         """Why it could not get ready."""
         self.preparing: Preparing | None = None
-        self.notice: StatusRecord | None = None
+        self.notice: Notice | None = None
+        self.advice: Notice | None = None
+        """What a person can do about it, which goes before what is only so."""
         self.engines: dict[str, str] = {}
         self._undelivered: set[tuple[str, str]] = set()
         self._last: float | None = None
@@ -90,7 +93,7 @@ class Progress:
             case "ready":
                 self.ready, self.preparing = True, None
             case "notice":
-                self.notice = record
+                self.notice = record.reason
 
     def _of_camera(self, camera: _Camera, record: StatusRecord) -> None:
         at = record.at.timestamp()

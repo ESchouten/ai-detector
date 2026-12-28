@@ -12,6 +12,7 @@ from aidetector.server.settings.presets import (
     Presets,
     bundled_directory,
     classes_of,
+    with_modes,
 )
 from aidetector.server.texts import LANGUAGES
 
@@ -77,9 +78,13 @@ def test_a_kind_that_comes_with_the_app_has_all_its_words_in_every_language(
     told = {fact for facts in file["presets"].values() for fact in facts}
     assert told <= set(file["facts"])
     # A person chooses which of these a detector looks for.
-    found = Presets(tmp_path, preview=True).detectors.all().values()
-    chosen = {name for d in found if d.kind == kind for name in classes_of(d)}
+    found = Presets(tmp_path, preview=True).detectors.all()
+    its = {id: preset for id, preset in found.items() if preset.kind == kind}
+    chosen = {name for preset in its.values() for name in classes_of(preset)}
     assert set(file["hints"]) <= chosen == set(file["words"]["en"]["classes"])
+    # The app itself has words for the lighter mode of any preset.
+    modes = {mode for each in with_modes(its).values() for mode in each}
+    assert set(file["words"]["en"]["modes"]) == modes - {"low-power"}
 
 
 @pytest.mark.parametrize(

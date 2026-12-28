@@ -38,6 +38,7 @@ from aidetector.server.settings.presets import (
     class_name,
     classes_of,
     detects,
+    mode_words,
     with_modes,
 )
 from aidetector.server.settings.recognition import (
@@ -157,10 +158,18 @@ class KindOf(BaseModel):
     """Agrigate knows them."""
 
 
+class Mode(BaseModel):
+    """Another way to do what a preset does."""
+
+    id: str
+    name: str
+    about: str | None
+
+
 class DetectorPreset(BaseModel):
     id: str
     name: str
-    modes: list[str]
+    modes: list[Mode]
     kind: str | None
     classes: list[LookedFor]
     """As a detector begins."""
@@ -171,7 +180,7 @@ class DetectorPreset(BaseModel):
 class IdentityPreset(BaseModel):
     id: str
     kind: str
-    modes: list[str]
+    modes: list[Mode]
     watches: bool
     """It brings the detector that follows them, for which cameras are chosen."""
 
@@ -258,12 +267,17 @@ class _Presets:
             for id in classes_of(detector)
         ]
 
+    def modes(self, kind: str | None, modes: list[str]) -> list[Mode]:
+        its = self.kinds.get(kind or "")
+        told = {mode: mode_words(its, mode, self.language) for mode in modes}
+        return [Mode(id=mode, **dict(words)) for mode, words in told.items()]
+
     def of_detectors(self) -> list[DetectorPreset]:
         return [
             DetectorPreset(
                 id=id,
                 name=detects(self.kinds, id, self.language),
-                modes=modes,
+                modes=self.modes(self.detectors[id].kind, modes),
                 kind=self.detectors[id].kind,
                 classes=self.classes(self.detectors[id]),
                 asks=bool(self.detectors[id].vlm),
@@ -276,7 +290,7 @@ class _Presets:
             IdentityPreset(
                 id=id,
                 kind=self.identities[id].kind,
-                modes=modes,
+                modes=self.modes(self.identities[id].kind, modes),
                 watches=self.identities[id].detector is not None,
             )
             for id, modes in with_modes(self.identities).items()

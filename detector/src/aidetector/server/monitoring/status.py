@@ -14,6 +14,7 @@ State = Literal[
     "paused", "preparing", "connecting", "watching", "degraded", "stopping", "failed"
 ]
 CameraState = Literal["unwatched", "connecting", "watched", "offline"]
+Notice = StatusReason | Literal["nvidia_driver_old"]
 
 
 class Told(BaseModel):
@@ -81,8 +82,8 @@ class Status(Told):
     again_at: datetime | None = None
     """When it is started again after it failed."""
     preparing: Preparing | None = None
-    notice: StatusReason | None = None
-    """What detection goes on without, such as acceleration."""
+    notice: Notice | None = None
+    """What detection goes on without, such as acceleration or a newer driver."""
     cameras: list[CameraStatus] = []
     undelivered: list[Undelivered] = []
     out_of_reach: list[OutOfReach] = []

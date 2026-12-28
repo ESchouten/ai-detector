@@ -2,6 +2,7 @@
 package com.eschouten.aidetector.texts
 
 import com.eschouten.aidetector.api.Problem
+import com.eschouten.aidetector.api.Status
 import com.eschouten.aidetector.api.Trouble
 
 fun words(trouble: Trouble): String = words(Problem(trouble))
@@ -94,7 +95,6 @@ fun words(problem: Problem): String {
     "nobody_named" -> t("Nobody has a name yet.")
     "no_reader" -> t("There is nothing available here to read the numbers with.")
 
-    "nvidia_driver_old" -> t("The NVIDIA driver of the computer ({driver}) is too old. Install the newest one from nvidia.com.", "driver" to its("driver"))
     "nvidia_files_missing" -> t("A part of AI Detector for NVIDIA cards is missing. Install AI Detector again.")
     "nvidia_not_prepared" -> t("The software for the NVIDIA card could not be prepared.")
     "detector_stopped" -> t("The detector stopped unexpectedly ({exit}).", "exit" to its("exit"))
@@ -127,6 +127,7 @@ fun step(step: String): String = when (step) {
 /** What it does without. */
 fun notice(notice: String): String = when (notice) {
   "no_directml" -> t("The graphics card cannot be used, so detection is slower.")
+  Status.OLD_DRIVER -> t("The NVIDIA driver of the computer is too old to use its card fully. Install the newest one from nvidia.com.")
   "no_downloaded_acceleration" -> t("Part of the software for the graphics card could not be prepared. Detection continues with what Windows has.")
   else -> t("Detection runs on the processor, which is slower.")
 }

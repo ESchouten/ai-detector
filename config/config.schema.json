@@ -230,6 +230,71 @@
       "title": "CameraConfig",
       "type": "object"
     },
+    "ContainsConfig": {
+      "additionalProperties": false,
+      "description": "What another model must find inside a box for the box to count, such as the\ntwo animals of a mounting. It only looks at a picture that has a box.",
+      "properties": {
+        "model": {
+          "description": "A segmentation model: what it finds is measured by its outline.",
+          "minLength": 1,
+          "pattern": "\\S",
+          "title": "Model",
+          "type": "string"
+        },
+        "confidence": {
+          "anyOf": [
+            {
+              "maximum": 1,
+              "minimum": 0,
+              "type": "number"
+            },
+            {
+              "minProperties": 1,
+              "patternProperties": {
+                "\\S": {
+                  "maximum": 1,
+                  "minimum": 0,
+                  "type": "number"
+                }
+              },
+              "propertyNames": {
+                "minLength": 1
+              },
+              "type": "object"
+            }
+          ],
+          "description": "As of `yolo`: a map selects only those classes.",
+          "title": "Confidence"
+        },
+        "count_min": {
+          "description": "How many it must find in a box.",
+          "exclusiveMinimum": 0,
+          "title": "Count Min",
+          "type": "integer"
+        },
+        "share_min": {
+          "description": "The share of the box that each of them must fill at least.",
+          "maximum": 1,
+          "minimum": 0,
+          "title": "Share Min",
+          "type": "number"
+        },
+        "imgsz": {
+          "default": 640,
+          "exclusiveMinimum": 0,
+          "title": "Imgsz",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "model",
+        "confidence",
+        "count_min",
+        "share_min"
+      ],
+      "title": "ContainsConfig",
+      "type": "object"
+    },
     "DepartureConfig": {
       "additionalProperties": false,
       "description": "When an individual has come out of a place where an identity provider\nsays who is, and whether the provider's word is about it.",
@@ -2117,6 +2182,17 @@
           "exclusiveMinimum": 0,
           "title": "Imgsz",
           "type": "integer"
+        },
+        "contains": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/ContainsConfig"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
         }
       },
       "required": [

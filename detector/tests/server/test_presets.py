@@ -27,6 +27,7 @@ from aidetector.server.settings.presets import (
     bundled_directory,
     detection_of,
     detection_version,
+    detector_models,
     with_modes,
 )
 
@@ -64,7 +65,7 @@ def test_the_bundled_detector_presets_are_read_as_they_are_and_get_their_kind(pr
     found = presets.detectors.all()
     assert with_modes(found) == {
         "calving-catcher": ["low-power"],
-        "cow-catcher": ["high-power"],
+        "cow-catcher": ["two-cows"],
         "general": [],
     }
     for id, preset in found.items():
@@ -74,6 +75,9 @@ def test_the_bundled_detector_presets_are_read_as_they_are_and_get_their_kind(pr
         # It skips the file of a mode for a `yolo` without a model.
         assert ("model" in file["yolo"]) == ("." not in id)
         assert preset.kind == (None if id == "general" else "cow")
+    # The model that looks into a box comes along with the one that finds it.
+    trial = found["cow-catcher.two-cows"]
+    assert detector_models(trial) == [trial.yolo.model, trial.yolo.contains.model]
     # Its file says too what an alert tells of a cow.
     assert found["cow-catcher"].facts == ("fertility", "inseminated", "production")
     assert found["general"].facts == ()

@@ -62,6 +62,7 @@ import com.eschouten.aidetector.api.LookedFor
 import com.eschouten.aidetector.api.MapCamera
 import com.eschouten.aidetector.api.Matter
 import com.eschouten.aidetector.api.Milestone
+import com.eschouten.aidetector.api.Mode
 import com.eschouten.aidetector.api.Named
 import com.eschouten.aidetector.api.Naming
 import com.eschouten.aidetector.api.NewConnection
@@ -549,6 +550,31 @@ class AppTest {
   }
 
   @Test
+  fun aPresetWithAnotherModeSaysWhatThatDoes() {
+    server.watches()
+    val trial = Mode("two-cows", "Two cows", "Two cows is a trial.")
+    server.snapshot = server.snapshot.copy(detectorPresets = listOf(mounting.copy(modes = listOf(trial))))
+    val pages = Pages(mutableStateListOf(Route.Today, Route.Edit(Editable.Detector, "heat")))
+    shown(app = { App(device, Server(server.address), pages) }) {
+      see("Two cows is a trial.")
+      press("Two cows")
+      press("Save")
+      waitUntil("the choice", 20_000) { server.asked.any { it.call == "PUT detectors/heat" } }
+      assertEquals(PresetChoice("cow-catcher", "two-cows"), sent<DetectorChange>("PUT detectors/heat").preset)
+    }
+  }
+
+  @Test
+  fun aDriverThatIsTooOldIsAskedToBeUpdatedWhileItWatches() {
+    server.watches()
+    server.status = watching.copy(notice = Status.OLD_DRIVER)
+    shown {
+      see("All is quiet")
+      see("The NVIDIA driver of the computer is too old to use its card fully. Install the newest one from nvidia.com.")
+    }
+  }
+
+  @Test
   fun whatADetectorLooksForIsChosenFromWhatItsModelKnows() {
     server.watches()
     val tail = LookedFor("tail_up", "Raised tail", on = false, hint = true)
@@ -557,7 +583,7 @@ class AppTest {
       "calving", "Calving", "cow", PresetChoice("calving-catcher"), brought = false, mapOf("barn" to Watched()), known, emptyList(), alarm = false, connection = null, asks = false,
     )
     server.snapshot = server.snapshot.copy(
-      detectors = listOf(calving), detectorPresets = listOf(mounting, DetectorPreset("calving-catcher", "Calving", listOf("low-power"), "cow", known, asks = false)),
+      detectors = listOf(calving), detectorPresets = listOf(mounting, DetectorPreset("calving-catcher", "Calving", listOf(Mode("low-power", "Low Power")), "cow", known, asks = false)),
     )
     val night = recording(1).copy(detector = "calving", confidences = mapOf("tail_up" to 0.8))
     server.answer("GET recordings/categories") { listOf(Category("mounts", listOf("calving"))) }

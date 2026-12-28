@@ -171,7 +171,8 @@ class NvidiaRuntime:
             return command
         self.note(f"Using {card.name} with driver {card.driver}")
         if card.driver_branch < OLDEST_DRIVER:
-            raise Problem("nvidia_driver_old", status=503, driver=card.driver)
+            # Windows ML runs on an older driver too, so detection goes on.
+            return replace(command, advice="nvidia_driver_old")
         try:
             return await self._prepared(card, report)
         except FAILURES as error:

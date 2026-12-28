@@ -20,7 +20,7 @@ data class Status(
   val failing: Boolean = false,
   @SerialName("again_at") val againAt: Instant? = null,
   val preparing: Preparing? = null,
-  /** What detection goes on without, such as acceleration. */
+  /** What detection goes on without, such as acceleration or a newer driver. */
   val notice: String? = null,
   val cameras: List<CameraStatus> = emptyList(),
   val undelivered: List<Undelivered> = emptyList(),
@@ -42,6 +42,11 @@ data class Status(
   }
 
   fun camera(id: String) = cameras.find { it.id == id }
+
+  companion object {
+    /** The one notice that a person can do something about. */
+    const val OLD_DRIVER = "nvidia_driver_old"
+  }
 }
 
 @Serializable

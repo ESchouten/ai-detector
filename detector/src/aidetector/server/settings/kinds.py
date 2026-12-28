@@ -49,6 +49,12 @@ class FileModel(BaseModel):
 # ---- the file ---------------------------------------------------------------------------
 
 
+class ModeWords(FileModel):
+    name: str
+    about: str | None = None
+    """What it does otherwise than the preset itself, for who has to choose."""
+
+
 class KindWords(FileModel):
     """What a language calls them, as a dictionary has it and as it stands
     within a sentence. The app's own sentences take these in."""
@@ -65,6 +71,8 @@ class KindWords(FileModel):
     """What one is when such a preset finds her, by preset: in heat."""
     classes: dict[str, str] = {}
     """What the classes of those presets' models are called: a raised tail."""
+    modes: dict[str, ModeWords] = {}
+    """What the modes of those presets are, by mode."""
     texts: dict[str, str] = {}
     """What there is to tell of one, with fields in it."""
     values: dict[str, dict[str, str]] = {}

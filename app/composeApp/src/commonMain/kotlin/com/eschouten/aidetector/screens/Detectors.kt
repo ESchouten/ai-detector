@@ -15,9 +15,9 @@ import com.eschouten.aidetector.api.Detector
 import com.eschouten.aidetector.api.DetectorChange
 import com.eschouten.aidetector.api.DetectorPreset
 import com.eschouten.aidetector.api.LookedFor
+import com.eschouten.aidetector.api.Mode
 import com.eschouten.aidetector.api.PresetChoice
 import com.eschouten.aidetector.api.Watched
-import com.eschouten.aidetector.texts.capital
 import com.eschouten.aidetector.texts.t
 import com.eschouten.aidetector.texts.words
 import com.eschouten.aidetector.ui.AskedButton
@@ -69,28 +69,18 @@ fun DetectorEditor(id: String?) {
   if (id != null && detector == null) GonePage(t("This detector no longer exists.")) else DetectorForm(detector)
 }
 
-/** The modes of the presets that come with AI Detector, from little to much work. */
-private val knownModes = listOf("low-power", null, "high-power")
+private const val LIGHTER = "low-power"
 
-private fun modeName(mode: String?): String = when (mode) {
-  null -> t("Standard")
-  "low-power" -> t("Lighter")
-  "high-power" -> t("Heavier")
-  else -> capital(mode)
-}
-
-private fun whatFor(mode: String): String? = when (mode) {
-  "low-power" -> t("Lighter is for a computer that cannot keep up. It misses a little more.")
-  "high-power" -> t("Heavier is for a fast computer. It misses a little less.")
-  else -> null
-}
-
-/** How much a computer has to do for a preset, when that can be chosen. */
+/** Another way to do what a preset does, when it has one. */
 @Composable
-fun ModeChoice(modes: List<String>, preset: PresetChoice, onChange: (PresetChoice) -> Unit) {
-  val all = knownModes.filter { it == null || it in modes } + (modes - knownModes.toSet())
-  if (modes.isNotEmpty()) Section(t("Load on the computer"), all.filterNotNull().mapNotNull(::whatFor).joinToString(" ").ifEmpty { null }) {
-    OneOf(all.map { it to modeName(it) }, preset.mode, { onChange(preset.copy(mode = it)) })
+fun ModeChoice(modes: List<Mode>, preset: PresetChoice, onChange: (PresetChoice) -> Unit) {
+  val (lighter, others) = modes.partition { it.id == LIGHTER }
+  if (modes.isNotEmpty()) {
+    val about = lighter.map { t("Lighter is for a computer that cannot keep up. It misses a little more.") } + others.mapNotNull { it.about }
+    val all = lighter.map { it.id to t("Lighter") } + (null to t("Standard")) + others.map { it.id to it.name }
+    Section(t("Variant"), about.joinToString(" ").ifEmpty { null }) {
+      OneOf(all, preset.mode, { onChange(preset.copy(mode = it)) })
+    }
   }
   Group {
     SwitchLine(t("Use better models automatically"), preset.autoUpdate, { onChange(preset.copy(autoUpdate = it)) }, t("As soon as a better one is available."))

@@ -138,11 +138,15 @@ data class DetectorChange(
   @SerialName("classes_off") val classesOff: Set<String>,
 )
 
+/** Another way to do what a preset does. */
+@Serializable
+data class Mode(val id: String, val name: String, val about: String? = null)
+
 @Serializable
 data class DetectorPreset(
   val id: String,
   val name: String,
-  val modes: List<String>,
+  val modes: List<Mode>,
   val kind: String?,
   /** What its model knows, as a new detector begins with it. */
   val classes: List<LookedFor>,
@@ -274,7 +278,7 @@ data class Recognition(
 data class IdentityPreset(
   val id: String,
   val kind: String,
-  val modes: List<String>,
+  val modes: List<Mode>,
   /** It brings a detector, so it is offered for a kind that nothing watches yet. */
   val watches: Boolean,
 )

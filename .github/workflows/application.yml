@@ -193,7 +193,7 @@ jobs:
   native-macos:
     name: macOS binaries
     needs: configuration
-    runs-on: macos-latest
+    runs-on: macos-15
     timeout-minutes: 120
     permissions: *native-permissions
     defaults: {run: {shell: bash}}
@@ -228,7 +228,7 @@ jobs:
   installer-macos:
     name: macOS installer
     needs: [configuration, native-macos]
-    runs-on: macos-latest
+    runs-on: macos-15
     timeout-minutes: 60
     defaults: {run: {shell: bash}}
     env: *release-environment

@@ -76,7 +76,6 @@ test('bundled preset files preserve their models, options and recording destinat
 		[
 			'calving-catcher',
 			'calving-catcher.low-power',
-			'cow-catcher.high-power',
 			'cow-catcher',
 			'cow-catcher.two-cows',
 			'general'
@@ -126,20 +125,10 @@ test('a mode is its preset with what the mode’s file changes', async () => {
 		}
 	});
 	const mounting = presets.find(({ id }) => id === 'cow-catcher')!;
-	const highPower = presets.find(({ id }) => id === 'cow-catcher.high-power')!;
 	assert.deepEqual(
 		[mounting.detector.detection.interval, mounting.detector.yolo?.frames_min],
 		[0.2, 3]
 	);
-	assert.deepEqual(highPower, {
-		...mounting,
-		id: 'cow-catcher.high-power',
-		name: 'Cow Catcher High Power',
-		detector: {
-			...mounting.detector,
-			detection: { ...mounting.detector.detection, interval: 0 }
-		}
-	});
 	const twoCows = presets.find(({ id }) => id === 'cow-catcher.two-cows')!;
 	const { confidence, contains, ...rest } = twoCows.detector.yolo!;
 	assert.deepEqual({ ...rest, confidence: 0.88 }, mounting.detector.yolo);

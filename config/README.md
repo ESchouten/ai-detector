@@ -52,7 +52,7 @@ The file of a mode holds only what it changes and is laid over the preset's own 
 }
 ```
 
-Cow Catcher looks 5 times a second and needs 3 matching pictures. Its **High Power** mode, `cow-catcher.high-power.json`, looks at every picture that the computer can handle. Its **Two Cows** mode, `cow-catcher.two-cows.json`, is a trial: it takes a mounting from a confidence of 0.7 instead of 0.88, but only when the model that follows cows sees [two of them in the box](../detector/README.md#what-a-box-must-hold).
+Cow Catcher looks 5 times a second and needs 3 matching pictures. Its **Two Cows** mode, `cow-catcher.two-cows.json`, is a trial: it takes a mounting from a confidence of 0.7 instead of 0.88, but only when the model that follows cows sees [two of them in the box](../detector/README.md#what-a-box-must-hold).
 
 A preset may include a `dino` block; no bundled preset has one yet. The preset controls local filtering independently of the optional VLM connection. The detector processes `yolo` first, then checks eligible events with `dino`, then calls the configured `vlm` only for events that continued. See [local DINOv2 checks](../detector/README.md#local-dinov2-checks).
 

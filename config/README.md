@@ -30,7 +30,6 @@ A second file named after a preset, with a mode before `.json`, is one of that p
 | Calving Catcher | Default | `calving-catcher.json` | 1 a second | 10 |
 | Calving Catcher | Low Power | `calving-catcher.low-power.json` | 1 every 5 seconds | 5 |
 | Cow Catcher | Default | `cow-catcher.json` | 5 a second | 3 |
-| Cow Catcher | High Power | `cow-catcher.high-power.json` | as many as the camera sends and the computer can handle | 3 |
 
 A mode file without a preset of that name is an ordinary preset. Versions from before presets had modes list every mode file as a preset of its own.
 

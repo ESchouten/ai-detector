@@ -73,7 +73,6 @@ test('bundled preset files preserve their models, options and recording destinat
 			'calving-catcher-tailup',
 			'calving-catcher',
 			'calving-catcher.low-power',
-			'cow-catcher.high-power',
 			'cow-catcher',
 			'general'
 		]
@@ -110,10 +109,7 @@ test('a mode differs from its preset only in how often it looks and how much it 
 		assert.deepEqual(shared(mode), shared(preset));
 		return [[mode.id, looks(preset), looks(mode)]];
 	});
-	assert.deepEqual(modes, [
-		['calving-catcher.low-power', [1, 10], [5, 5]],
-		['cow-catcher.high-power', [0.2, 3], [0, 3]]
-	]);
+	assert.deepEqual(modes, [['calving-catcher.low-power', [1, 10], [5, 5]]]);
 });
 
 test('a preset’s Telegram object sets part of its alerts, never the recipient', async (t) => {

@@ -84,12 +84,20 @@ def test_the_bundled_detector_presets_are_read_as_they_are_and_get_their_kind(pr
 
 
 def test_the_bundled_identity_preset_brings_a_detector_that_outlines_cows(presets):
-    [(id, cow)] = presets.identities.all().items()
+    assert with_modes(presets.identities.all()) == {"cow": ["low-power"]}
+    cow = presets.identities.get("cow")
     yolo = cow.detector.yolo
-    assert (id, cow.kind) == ("cow", "cow")
+    assert cow.kind == "cow"
     assert (yolo.task, yolo.tracking) == ("segment", True)
     assert list(cow.individuals.labels) == list(yolo.confidence)
     assert list(cow.individuals.readers) == ["ear-tag"]
+    # Its other mode is the same, and looks less often.
+    light = presets.identities.get("cow", "low-power")
+    assert light.individuals == cow.individuals
+    often, seldom = written(cow.detector), written(light.detector)
+    assert often["detection"].pop("interval") == 0.1
+    assert seldom["detection"].pop("interval") == 0.4
+    assert seldom == often
 
 
 def test_the_file_of_a_mode_says_only_what_the_mode_changes_in_its_preset(
@@ -466,11 +474,11 @@ def cows(settings, presets):
 
 
 @pytest.fixture
-def light(presets):
-    """A lighter mode of `cow`."""
+def heavy(presets):
+    """A heavier mode of `cow`, which none of the bundled files is."""
     file = raw("identity", "cow")
-    file["detector"]["yolo"]["model"] = "light.pt"
-    return presets.identities.read("cow.low-power", file)
+    file["detector"]["yolo"]["model"] = "heavy.pt"
+    return presets.identities.read("cow.high-power", file)
 
 
 def with_newer_identity(presets, **numbers):
@@ -491,11 +499,11 @@ def test_a_kind_and_its_detector_move_on_with_their_preset(cows, presets):
 
 
 def test_a_kind_follows_the_preset_itself_once_the_mode_it_followed_is_gone(
-    cows, presets, light
+    cows, presets, heavy
 ):
     presets = presets.identities.all()
-    both = {**presets, "cow.low-power": light}
-    settings = follow_kind(cows, Choice("cow", "low-power"), light)
+    both = {**presets, "cow.high-power": heavy}
+    settings = follow_kind(cows, Choice("cow", "high-power"), heavy)
     assert without_gone_modes(settings, both) == settings
     assert newer(settings, {}, both) == ({}, {})
     # Nothing says that it is gone while the presets cannot be read.

@@ -106,10 +106,12 @@ def linux_tree(folder: Path, version: str) -> Path:
         f"Package: ai-detector\nVersion: {version}\nArchitecture: amd64\n"
         "Maintainer: AI Detector contributors\n"
         "Section: video\nPriority: optional\n"
-        "Depends: libc6 (>= 2.35), libstdc++6, libgl1, libglib2.0-0, libgomp1, libcap2-bin, xdg-utils, psmisc, gnome-startup-applications, zenity\n"
+        "Depends: libc6 (>= 2.35), libstdc++6, libgl1, libglib2.0-0, libgomp1, libcap2-bin, xdg-utils, psmisc, zenity\n"
+        # Ubuntu 26.04 no longer has it.
+        "Recommends: gnome-startup-applications\n"
         "Homepage: https://github.com/ESchouten/ai-detector\n"
         "Description: Local camera monitoring and recordings\n"
-        " Bundled desktop application for Ubuntu 22.04 and 24.04 amd64.\n"
+        " Bundled desktop application for Ubuntu 22.04, 24.04 and 26.04 amd64.\n"
         " Opens at desktop login; use Startup Applications to disable automatic opening.\n"
         " Settings and recordings remain in the user's data directory on removal.\n",
         encoding="utf-8",

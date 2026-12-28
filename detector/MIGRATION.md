@@ -4,7 +4,7 @@ What someone who comes from version 1.0, or reads the detector's files from othe
 
 ## Settings of version 1.0
 
-`config.json` now holds everything a person sets, with cameras, recipients and AI connections each told once and used by their ID; the [configuration guide](../config/README.md#how-configjson-is-laid-out) shows how. The application converts the settings of version 1.0 when it starts. To go back to that version, put the copies ending in `.version-1.0` back; recordings need nothing.
+`config.json` now holds everything a person sets, with cameras, recipients and AI connections each told once and used by their ID; the [configuration guide](../config/README.md#how-configjson-is-laid-out) shows how. The application converts the settings of version 1.0 when it starts. To go back to that version, put the copies ending in `.version-1.0` back. Recordings stay, but it does not show the ones made since.
 
 A detector that runs without the application refuses the old form. Start from what `--init-config` writes, or convert the file:
 

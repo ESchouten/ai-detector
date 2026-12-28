@@ -545,6 +545,14 @@
           "description": "What the preset gave for each detection setting that was changed since, or null where it gave nothing. The web application notes it and leaves those settings as they are when the preset changes.",
           "title": "Original",
           "type": "object"
+        },
+        "telegram": {
+          "additionalProperties": {
+            "$ref": "#/$defs/JsonValue"
+          },
+          "description": "What the preset gave for Telegram alerts. The web application notes it to tell what was changed in an alert since.",
+          "title": "Telegram",
+          "type": "object"
         }
       },
       "required": [

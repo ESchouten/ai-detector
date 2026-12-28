@@ -22,7 +22,13 @@
 	import { askThrough } from '#lib/ai-check.ts';
 	import { alertsTo, type WithId } from '#lib/configuration.ts';
 	import { readDraft, restoreDraft, writeDraft } from '#lib/detector-draft.ts';
-	import { choosePreset, detectorClasses, lookingFor, newDetector } from '#lib/detector-editor.ts';
+	import {
+		changedSince,
+		choosePreset,
+		detectorClasses,
+		lookingFor,
+		newDetector
+	} from '#lib/detector-editor.ts';
 	import { Attempt } from '#lib/hooks/attempt.svelte.ts';
 	import { wordsFor } from '#lib/kinds.ts';
 	import { refresh } from '#lib/remote-calls.ts';
@@ -241,7 +247,7 @@
 							disabled={saving.pending}
 						/>
 					</div>
-					{#if detector.preset?.original}
+					{#if changedSince(detector)}
 						<div class="flex flex-wrap items-center justify-between gap-x-6 gap-y-3 px-4 py-3.5">
 							<div class="flex min-w-0 flex-1 basis-64 flex-col">
 								<p class="text-sm font-medium">Changed settings</p>

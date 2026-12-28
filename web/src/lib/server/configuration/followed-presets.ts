@@ -251,16 +251,31 @@ export function presetAsFollowed(config: Config, preset: IdentityPreset): Identi
 const followedPreset = ({ preset }: DetectorConfig, presets: DetectorPreset[]) =>
 	preset ? presets.find(({ id }) => id === presetFile(preset)) : undefined;
 
-/** The detector with what its preset sets for Telegram alerts in place of their defaults. */
+/**
+ * The detector with what its preset sets for Telegram alerts in place of their defaults, and with
+ * what was changed of that in an alert. One with nothing but a recipient is new and takes it all.
+ */
 export function withPresetTelegram(
 	detector: DetectorConfig,
 	presets: DetectorPreset[]
 ): DetectorConfig {
-	const { exporters } = detector;
-	const settings = followedPreset(detector, presets)?.telegram;
-	if (!settings) return detector;
-	const telegram = exporters.telegram.map((alert) => ({ ...alert, ...settings }));
-	return { ...detector, exporters: { ...exporters, telegram } };
+	const { preset, exporters } = detector;
+	const followed = followedPreset(detector, presets);
+	if (!preset || !followed || !exporters.telegram.length) return detector;
+	const { telegram: given, ...following } = preset;
+	const { telegram: newer } = followed;
+	if (!given && !newer) return detector;
+	const telegram = exporters.telegram.map(({ recipient, ...own }) => ({
+		recipient,
+		...(given && Object.keys(own).length
+			? (withChanges(newer ?? {}, given, own) as typeof own)
+			: { ...own, ...newer })
+	}));
+	return {
+		...detector,
+		preset: { ...following, ...(newer && { telegram: { ...newer } }) },
+		exporters: { ...exporters, telegram }
+	};
 }
 
 /** The classes that settings name, of the detector's own model and of one that looks in its boxes. */
@@ -287,8 +302,9 @@ function withOwnChanges(
 /**
  * The detector with the current detection and Telegram settings of the preset it follows, unless
  * a person switched that off for it. Its name, cameras, recipients, other delivery, AI check, the
- * classes that are off and the detection settings that were changed stay as saved; a class that is
- * new to it comes with its own question, and nothing is asked any more when the preset asks nothing.
+ * classes that are off and the settings of the preset that were changed stay as saved; a class that
+ * is new to it comes with its own question, and nothing is asked any more when the preset asks
+ * nothing.
  * The same detector when it has these settings already.
  */
 function updated(detector: DetectorConfig, presets: DetectorPreset[]): DetectorConfig {

@@ -53,6 +53,19 @@ export function classesOff(
 	return off.length < classes.length ? off : (preset.classes_off ?? []);
 }
 
+/** Whether any setting that its preset gave was changed since, for detection or in an alert. */
+export function changedSince({ preset, exporters }: DetectorConfig): boolean {
+	const given = Object.entries(preset?.telegram ?? {});
+	return (
+		!!preset?.original ||
+		exporters.telegram.some(({ recipient: _, ...alert }) => {
+			const own: Record<string, unknown> = alert;
+			// An alert with only a recipient is new: it gets what the preset gives when it is saved.
+			return Object.keys(own).length > 0 && given.some(([key, value]) => own[key] !== value);
+		})
+	);
+}
+
 /** A detector before a preset is chosen for it. It records what it sees. */
 export function newDetector(): DetectorConfig {
 	return {

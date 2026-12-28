@@ -565,6 +565,21 @@ class AppTest {
   }
 
   @Test
+  fun settingsThatWereChangedAreKeptUntilAPersonUndoesThat() {
+    server.watches()
+    server.snapshot = server.snapshot.copy(detectors = listOf(heat.copy(changed = listOf("yolo.confidence", "include_video"))))
+    val pages = Pages(mutableStateListOf(Route.Today, Route.Edit(Editable.Detector, "heat")))
+    shown(app = { App(device, Server(server.address), pages) }) {
+      see("Changed under Settings as text: yolo.confidence, include_video. Everything else follows the preset.")
+      find(hasText("Keep changed settings") and isToggleable()).assertIsOn()
+      press("Keep changed settings")
+      press("Save")
+      waitUntil("the change", 20_000) { server.asked.any { it.call == "PUT detectors/heat" } }
+      assertTrue(sent<DetectorChange>("PUT detectors/heat").undoChanges)
+    }
+  }
+
+  @Test
   fun aDriverThatIsTooOldIsAskedToBeUpdatedWhileItWatches() {
     server.watches()
     server.status = watching.copy(notice = Status.OLD_DRIVER)

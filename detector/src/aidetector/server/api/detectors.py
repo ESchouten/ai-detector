@@ -36,6 +36,8 @@ class DetectorChange(BaseModel):
     classes_off: list[str] | None = None
     """Those of its classes that it does not look for; None leaves that as it
     is, or to the preset of a new one."""
+    undo_changes: bool = False
+    """What was changed of the settings that its preset gave goes back to those."""
 
 
 async def _save(edit: Edit, id: str | None, body: DetectorChange) -> Changed:
@@ -56,6 +58,7 @@ async def _save(edit: Edit, id: str | None, body: DetectorChange) -> Changed:
         alarm=body.alarm,
         connection=body.connection,
         classes_off=body.classes_off,
+        undo_changes=body.undo_changes,
     )
     presets = server.presets.detectors.valid()
     return await edit.save(lambda s: save_detector(s, id, chosen, presets))

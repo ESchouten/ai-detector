@@ -134,8 +134,8 @@ class ConfigModel(BaseModel):
 
 
 class PresetConfig(ConfigModel):
-    """The preset that settings come from. The server gives them its
-    newer settings, for as long as they are still the ones it gave."""
+    """The preset that settings come from. The server gives them its newer
+    settings."""
 
     id: NonEmptyString
     mode: NonEmptyString | None = Field(

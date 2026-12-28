@@ -5,9 +5,12 @@ import json
 
 import pytest
 
+from aidetector.configuration.detectors import WatchedConfig
 from aidetector.server.notes import Notes
 from aidetector.server.problems import Problem
 from aidetector.server.settings.cameras import at_host, remove_camera, save_camera
+from aidetector.server.settings.detectors import Chosen, save_detector
+from aidetector.server.settings.following import Choice, changes_of
 from aidetector.server.settings.model import for_detector, read, written
 from aidetector.server.settings.presets import Presets
 from aidetector.server.settings.store import SettingsStore
@@ -201,6 +204,32 @@ async def test_edited_settings_replace_only_those_a_person_opened(config):
     settings = await store.replace({**present, "language": "nl"}, present)
     assert settings.language == "nl"
     assert settings.cameras["barn"].name == "Main barn"
+
+
+@pytest.mark.anyio
+async def test_a_setting_that_was_changed_in_the_file_itself_is_noted(config):
+    store = opened(config, {**SAVED, "detectors": {}})
+    found = store.presets.detectors.all()
+    heat = Chosen("Heat", Choice("cow-catcher"), {"barn": WatchedConfig()})
+    await store.update(lambda s: save_detector(s, None, heat, found))
+
+    async def read_after(store, **changes):
+        saved = json.loads(config.read_text())
+        saved["detectors"]["detector-1"]["yolo"].update(changes)
+        config.write_text(json.dumps(saved))
+        [detector] = (await store.read()).detectors.values()
+        return detector
+
+    detector = await read_after(store, confidence=0.7)
+    assert changes_of(detector) == ["yolo.confidence"]
+    # Again, by a person who had closed the application.
+    detector = await read_after(opened(config, None), timeout=20)
+    assert detector.preset.original == {"yolo": {"confidence": 0.88, "timeout": 6}}
+    # Without the settings from before, nothing says what the preset gave.
+    config.with_name("config.json.last-valid").write_text("damaged")
+    detector = await read_after(opened(config, None), timeout=25)
+    assert detector.preset is None
+    assert (detector.yolo.confidence, detector.yolo.timeout) == (0.7, 25)
 
 
 @pytest.mark.anyio

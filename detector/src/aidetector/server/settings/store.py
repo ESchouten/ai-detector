@@ -18,7 +18,7 @@ from typing import Any
 from aidetector.server.files import read_json, write_json
 from aidetector.server.notes import Notes
 from aidetector.server.problems import Problem
-from aidetector.server.settings.following import let_go, refitted
+from aidetector.server.settings.following import note_changes, refitted
 from aidetector.server.settings.model import (
     Json,
     Settings,
@@ -72,12 +72,14 @@ class SettingsStore:
                 raise Problem("settings_missing")
             return new_settings()
         try:
-            settings = let_go(read(self._present_form(config, app)))
+            settings = read(self._present_form(config, app))
         except Problem as problem:
             wrong = problem.params.get("detail")
             raise Problem(
                 "settings_damaged", file=str(self.config), detail=wrong
             ) from None
+        if written(settings) != self._remembered:
+            settings = note_changes(settings, self._before())
         if is_version_1_0(config, app):
             self._save_converted(settings)
         self._remember(settings)
@@ -111,6 +113,15 @@ class SettingsStore:
             # Up to version 1.0 it held both files under their names.
             saved = self._present_form(saved["config"], saved.get("app"))
         return read(saved)
+
+    def _before(self) -> Settings | None:
+        """The last valid settings, which tell what was changed in the file since."""
+        try:
+            return self._last_valid()
+        except Problem:
+            # Without them the present ones hold all the same.
+            logger.exception("Could not read the last valid settings")
+            return None
 
     def _save(self, settings: Settings) -> None:
         write_json(self.config, written(settings))
@@ -165,16 +176,17 @@ class SettingsStore:
     async def restore(self, config: Any, app: Any = None) -> Settings:
         """Takes the settings of a backup, whether these can be read or not."""
         async with self._one_at_a_time:
-            settings = let_go(read(self._present_form(config, app)))
+            settings = note_changes(read(self._present_form(config, app)))
             return self._replace(settings, "replaced")
 
     async def replace(self, edited: Json, opened: Json) -> Settings:
         """All settings as a person edited them, `opened` being those they
         started from."""
         async with self._one_at_a_time:
-            if written(self._load()) != opened:
+            present = self._load()
+            if written(present) != opened:
                 raise Problem("settings_changed_meanwhile", status=409)
-            settings = let_go(read(edited))
+            settings = note_changes(read(edited), present)
             self._save(settings)
             return settings
 

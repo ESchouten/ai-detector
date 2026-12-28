@@ -125,6 +125,14 @@ private fun DetectorForm(detector: Detector?) {
     }
     ClassChoice(classes(preset), draft.classesOff) { draft = draft.copy(classesOff = it) }
     draft.preset?.let { chosen -> ModeChoice(preset?.modes.orEmpty(), chosen) { draft = draft.copy(preset = it) } }
+    // With another preset or mode it gets all of its settings anew.
+    val same = draft.preset?.copy(autoUpdate = true) == detector?.preset?.copy(autoUpdate = true)
+    if (detector != null && detector.changed.isNotEmpty() && same) Group {
+      SwitchLine(
+        t("Keep changed settings"), !draft.undoChanges, { draft = draft.copy(undoChanges = !it) },
+        t("Changed under Settings as text: {settings}. Everything else follows the preset.", "settings" to detector.changed.joinToString()),
+      )
+    }
     CameraChoice(t("On which cameras."), draft.cameras) { draft = draft.copy(cameras = it) }
     AlertChoice(draft) { draft = it }
     if (preset?.asks ?: (detector?.asks == true)) AiChoice(draft.connection) { draft = draft.copy(connection = it) }

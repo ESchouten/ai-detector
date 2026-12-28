@@ -5,7 +5,7 @@ from __future__ import annotations
 
 from typing import Annotated, Literal
 
-from pydantic import Field, field_validator, model_validator
+from pydantic import Field, JsonValue, field_validator, model_validator
 
 from aidetector.configuration.common import (
     ONLY_IDS,
@@ -236,9 +236,23 @@ class DinoConfig(ConfigModel):
     margin_min: Probability = 0.05
 
 
+class DetectorPresetConfig(PresetConfig):
+    original: dict[str, JsonValue] = Field(
+        default_factory=dict,
+        description="What the preset gave for each detection setting that was "
+        "changed since, or null where it gave nothing. The server notes it and "
+        "leaves those settings as they are when the preset changes.",
+    )
+    telegram: dict[str, JsonValue] = Field(
+        default_factory=dict,
+        description="What the preset gave for Telegram alerts. The server notes "
+        "it to tell what was changed in an alert since.",
+    )
+
+
 class DetectorConfig(ConfigModel):
     name: NonEmptyString | None = None
-    preset: PresetConfig | None = None
+    preset: DetectorPresetConfig | None = None
     kind: Id | None = Field(
         default=None,
         description="The kind of individual it is about, such as cow. Its "

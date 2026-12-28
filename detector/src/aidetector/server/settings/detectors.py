@@ -19,6 +19,7 @@ from aidetector.server.settings.following import (
     delivering,
     from_preset,
     look_as_preset,
+    without_changes,
 )
 from aidetector.server.settings.model import (
     Settings,
@@ -47,6 +48,8 @@ class Chosen:
     classes_off: Collection[str] | None = None
     """What it does not look for; None for what its preset leaves out, or what
     it did not look for before."""
+    undo_changes: bool = False
+    """What was changed of the settings that its preset gave goes back to those."""
 
 
 def detector(settings: Settings, id: str) -> DetectorConfig:
@@ -159,6 +162,8 @@ def save_detector(
     if choice and saved.preset:
         changes["preset"] = changed(saved.preset, auto_update=choice.auto_update)
     saved = _without(changed(saved, **changes), chosen.classes_off)
+    if chosen.undo_changes:
+        saved = without_changes(saved)
     saved = ringing(alerting(saved, chosen.recipients), chosen.alarm)
     id = id or new_id("detector", settings.detectors)
     detectors = {**settings.detectors, id: look_as_preset(saved, presets)}

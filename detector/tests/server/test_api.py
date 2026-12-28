@@ -210,6 +210,19 @@ def test_a_detector_is_made_from_a_preset_named_after_it_and_watches(
     }
     [changed] = ok(local.put(f"/detectors/{id}", json=change))["snapshot"]["detectors"]
     assert (changed["name"], changed["cameras"][camera]["area"]) == ("Mounting", area)
+
+    # What is changed as text stays when it is saved, until a person undoes it.
+    opened = ok(local.get("/settings"))
+    own = json.loads(json.dumps(opened))
+    own["detectors"][id]["yolo"]["confidence"] = 0.8
+    ok(local.put("/settings", json={"settings": own, "opened": opened}))
+    [kept] = ok(local.put(f"/detectors/{id}", json=change))["snapshot"]["detectors"]
+    assert (kept["preset"], kept["changed"]) == (change["preset"], ["yolo.confidence"])
+    undo = {**change, "undo_changes": True}
+    [undone] = ok(local.put(f"/detectors/{id}", json=undo))["snapshot"]["detectors"]
+    assert undone == changed
+    assert ok(local.get("/settings")) == opened
+
     unknown = {"preset": {"id": "none"}, "cameras": {camera: {}}}
     problem(local.post("/detectors", json=unknown), 404, "preset_gone")
 

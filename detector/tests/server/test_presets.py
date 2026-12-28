@@ -13,14 +13,15 @@ from aidetector.server.settings.alerts import save_connection, save_recipient
 from aidetector.server.settings.detectors import Chosen, save_detector
 from aidetector.server.settings.following import (
     Choice,
+    changes_of,
     follow,
     follow_kind,
-    let_go,
     newer,
+    note_changes,
     refitted,
     without_gone_modes,
 )
-from aidetector.server.settings.model import read, version, written
+from aidetector.server.settings.model import changed, read, version, written
 from aidetector.server.settings.presets import (
     PresetDetector,
     Presets,
@@ -280,15 +281,13 @@ def test_a_detector_takes_the_new_model_of_its_preset_and_keeps_what_was_chosen(
 
     after = follow(before, released, {})
     assert written(after.detectors[id].yolo) == NEW_MODEL
-    then, now = written(before.detectors[id]), written(after.detectors[id])
-    for changed in ("yolo", "preset"):
-        del then[changed], now[changed]
-    assert now == then
+    then, now = before.detectors[id], after.detectors[id]
+    assert changed(now, yolo=then.yolo, preset=then.preset) == then
     assert after.detectors["detector-1"] == before.detectors["detector-1"]
     # There is nothing left to do then.
     assert newer(after, released, {}) == ({}, {})
     assert follow(after, released, {}) == after
-    assert let_go(after) == after
+    assert note_changes(after) == after
 
 
 @pytest.mark.anyio
@@ -348,7 +347,7 @@ def test_a_class_that_a_preset_gets_begins_as_the_preset_has_it_with_its_questio
     }
     looking = read(own)
     assert follow(looking, asking, {}) == looking
-    assert let_go(looking) == looking
+    assert note_changes(looking) == looking
 
 
 def test_ai_is_asked_nothing_any_more_once_the_preset_has_no_question(
@@ -403,11 +402,8 @@ def test_the_alerts_of_a_detector_look_as_its_preset_says(settings, presets):
     assert alert(settings) == {"recipient": me, **look}
     exporters = {"disk": {}, "telegram": {"alert_every": 3}}
     released = with_newer(presets, "calving-catcher", exporters=exporters)
-    assert alert(follow(settings, released, {})) == {
-        "recipient": me,
-        **look,
-        "alert_every": 3,
-    }
+    # What the preset no longer sets goes.
+    assert alert(follow(settings, released, {})) == {"recipient": me, "alert_every": 3}
 
 
 def test_a_detector_with_automatic_updates_off_keeps_its_model_until_they_are_on(
@@ -426,16 +422,6 @@ def test_a_detector_with_automatic_updates_off_keeps_its_model_until_they_are_on
     assert held.detectors["detector-1"].yolo.confidence == 0.88
     [detector] = follow(updating(held, True), released, {}).detectors.values()
     assert detector.yolo.imgsz == 800
-
-
-def test_a_detector_tuned_outside_the_app_stops_following_its_preset(settings, presets):
-    settings = watching(settings, presets, "cow-catcher")
-    tuned = written(settings)
-    tuned["detectors"]["detector-1"]["yolo"]["confidence"] = 0.7
-    kept = let_go(read(tuned))
-    assert kept.detectors["detector-1"].preset is None
-    released = with_newer(presets, "cow-catcher", yolo=NEW_MODEL)
-    assert follow(kept, released, {}) == kept
 
 
 @pytest.mark.parametrize(
@@ -465,6 +451,254 @@ def test_numbers_are_named_as_a_browser_writes_them():
     numbers = [0.00001, 1e-7, 1.5e-7, 2.0, 1e21, 1e20, True, None]
     text = "[0.00001,1e-7,1.5e-7,2,1e+21,100000000000000000000,true,null]"
     assert version(numbers) == hashlib.sha256(text.encode()).hexdigest()
+
+
+# ---- what a person changed of a preset's settings ----------------------------------------
+
+
+def edited(settings, id="detector-1", **changes):
+    """The settings after a person changed some of a detector as text. None
+    takes a setting out."""
+    saved = written(settings)
+    for part, values in changes.items():
+        present = saved["detectors"][id].setdefault(part, {})
+        for name, value in values.items():
+            present.pop(name, None)
+            if value is not None:
+                present[name] = value
+    return note_changes(read(saved), settings)
+
+
+def test_a_setting_that_was_changed_stays_and_all_others_follow_the_preset(
+    settings, presets
+):
+    before = watching(settings, presets, "cow-catcher")
+    chosen = before.detectors["detector-1"]
+    assert changes_of(chosen) == []
+    settings = edited(
+        before,
+        yolo={"confidence": 0.8, "cooldown": 60, "time_max": None},
+        detection={"interval": 0.5},
+    )
+    detector = settings.detectors["detector-1"]
+    assert written(detector.preset) == {
+        **written(chosen.preset),
+        "original": {
+            "detection": {"interval": 0.2},
+            "yolo": {"confidence": 0.88, "cooldown": None, "time_max": 50},
+        },
+    }
+    assert set(changes_of(detector)) == {
+        "detection.interval",
+        *("yolo.confidence", "yolo.cooldown", "yolo.time_max"),
+    }
+    assert newer(settings, presets.detectors.all(), {}) == ({}, {})
+
+    gives = {**written(chosen.yolo), **NEW_MODEL, "confidence": 0.6}
+    released = with_newer(presets, "cow-catcher", yolo=gives)
+    settings = follow(settings, released, {})
+    detector = settings.detectors["detector-1"]
+    expected = {**gives, "confidence": 0.8, "cooldown": 60}
+    del expected["time_max"]
+    assert written(detector.yolo) == expected
+    assert detector.detection.interval == 0.5
+    assert detector.preset.version == detection_version(released["cow-catcher"])
+    assert detector.preset.original["yolo"]["confidence"] == 0.6
+    assert newer(settings, released, {}) == ({}, {})
+    assert note_changes(settings) == settings
+
+    # What is given its value back follows the preset again.
+    settings = edited(
+        settings,
+        yolo={"confidence": 0.6, "cooldown": None, "time_max": 50},
+        detection={"interval": 0.2},
+    )
+    assert settings == follow(before, released, {})
+
+
+def test_changes_are_undone_for_what_the_preset_gave(settings, presets):
+    settings, me = save_recipient(
+        settings, None, RecipientConfig(name="Me", token="t", chat="1"), None, True, {}
+    )
+    chosen = watching(settings, presets, "calving-catcher", recipients=[me])
+    own = edited(chosen, yolo={"confidence": 0.5, "imgsz": 960})
+    alerts = [{"recipient": me, "include_video": True, "timeout": 60}]
+    own = edited(own, exporters={"telegram": alerts})
+    [detector] = own.detectors.values()
+    assert detector.classes_off == ("tail_up",)
+    assert changes_of(detector) == [
+        *("yolo.confidence", "yolo.imgsz"),
+        *("include_plot", "include_video"),
+    ]
+
+    def saving(**more):
+        # It names no classes with one confidence for all, so none are chosen.
+        choice = Choice("calving-catcher")
+        pen = Chosen("Pen", choice, {"pen": WHOLE}, [me], classes_off=[], **more)
+        saved, id = save_detector(own, "detector-1", pen, presets.detectors.all())
+        return saved.detectors[id]
+
+    kept = saving()
+    assert (kept.yolo, kept.exporters) == (detector.yolo, detector.exporters)
+    undone = saving(undo_changes=True)
+    [before] = chosen.detectors.values()
+    assert (undone.name, undone.preset) == ("Pen", before.preset)
+    assert (undone.yolo, undone.classes_off) == (before.yolo, before.classes_off)
+    # What the preset says nothing of stays.
+    [alert] = undone.exporters.telegram
+    assert (alert.include_video, alert.include_plot, alert.timeout) == (False, True, 60)
+    assert changes_of(undone) == []
+
+
+def test_a_model_of_its_own_ends_following_a_preset(settings, presets):
+    settings = watching(settings, presets, "cow-catcher")
+    own = edited(settings, yolo={"model": "own.pt"})
+    [detector] = own.detectors.values()
+    assert detector.preset is None and detector.yolo.model == "own.pt"
+    released = with_newer(presets, "cow-catcher", yolo=NEW_MODEL)
+    assert follow(own, released, {}) == own
+
+
+def test_nothing_says_what_was_changed_when_nobody_knows_what_the_preset_gave(
+    settings, presets
+):
+    settings = watching(settings, presets, "cow-catcher")
+    saved = written(settings)
+    saved["detectors"]["detector-1"]["yolo"]["confidence"] = 0.7
+    [detector] = note_changes(read(saved)).detectors.values()
+    assert detector.preset is None and detector.yolo.confidence == 0.7
+
+
+def test_a_class_that_a_preset_loses_goes_with_what_was_changed_for_it(
+    settings, presets
+):
+    settings = watching(settings, presets, "calving-catcher", classes_off=["calf"])
+    [detector] = settings.detectors.values()
+    yolo = written(detector.yolo)
+    settings = edited(
+        settings,
+        yolo={
+            "confidence": {**yolo["confidence"], "legs": 0.5, "head": 0.5},
+            "cooldown": {**yolo["cooldown"], "legs": 60},
+            "include_trailing_time": 2,
+        },
+    )
+    [detector] = settings.detectors.values()
+    assert "yolo.confidence.legs" in changes_of(detector)
+    renamed = json.loads(json.dumps(yolo).replace('"legs"', '"feet"'))
+    released = with_newer(
+        presets, "calving-catcher", yolo={**renamed, "model": "v12.pt"}
+    )
+    settings = follow(settings, released, {})
+    [detector] = settings.detectors.values()
+    assert written(detector.yolo) == {
+        **renamed,
+        "model": "v12.pt",
+        "confidence": {**renamed["confidence"], "head": 0.5},
+        "include_trailing_time": 2,
+    }
+    assert detector.classes_off == ("calf",)
+    assert follow(settings, released, {}) == settings
+
+
+def test_classes_stay_on_and_off_when_the_confidence_is_changed_for_all_or_for_some(
+    settings, presets
+):
+    settings = watching(settings, presets, "calving-catcher", classes_off=["calf"])
+    settings = watching(settings, presets, "general")
+    settings = edited(settings, yolo={"confidence": 0.5})
+    cows = {"cow": 0.4, "person": 0.6}
+    settings = edited(settings, "detector-2", yolo={"confidence": cows})
+    saved = written(settings)
+    saved["detectors"]["detector-2"]["classes_off"] = ["person"]
+    settings = read(saved)
+    found = presets.detectors.all()
+    for id in ("calving-catcher", "general"):
+        yolo = {**written(found[id].yolo), "imgsz": 960}
+        found = {**found, id: with_newer(presets, id, yolo=yolo)[id]}
+    settings = follow(settings, found, {})
+    assert [
+        (d.yolo.imgsz, d.yolo.confidence, d.classes_off)
+        for d in settings.detectors.values()
+    ] == [(960, 0.5, ("calf",)), (960, cows, ("person",))]
+    assert follow(settings, found, {}) == settings
+
+
+def test_newer_settings_that_do_not_go_with_what_was_changed_are_left(
+    settings, presets
+):
+    settings = watching(settings, presets, "cow-catcher")
+    settings = watching(settings, presets, "general")
+    settings = edited(settings, yolo={"confidence": {"mounting": 0.7}})
+    follows = {
+        "model": "both.pt",
+        "confidence": {"mounting": 0.8, "cow": 0.3},
+        "tracking": {"cow": True},
+    }
+    released = with_newer(presets, "cow-catcher", yolo=follows)
+    released |= {"general": with_newer(presets, "general", yolo=NEW_MODEL)["general"]}
+    after = follow(settings, released, {})
+    assert after.detectors["detector-1"] == settings.detectors["detector-1"]
+    assert after.detectors["detector-2"].yolo.imgsz == 800
+
+
+def test_a_telegram_setting_that_was_changed_stays_and_all_others_follow_the_preset(
+    settings, presets
+):
+    def someone(settings, name, chat):
+        person = RecipientConfig(name=name, token="t", chat=chat)
+        return save_recipient(settings, None, person, ["detector-1"], True, released)[0]
+
+    def alerts(settings):
+        [detector] = settings.detectors.values()
+        return [written(alert) for alert in detector.exporters.telegram]
+
+    released = presets.detectors.all()
+    settings = watching(settings, presets, "calving-catcher")
+    settings = someone(settings, "Group", "456")
+    group = {
+        "recipient": "recipient-1",
+        **{"include_video": True, "include_plot": True, "timeout": 60},
+    }
+    settings = edited(settings, exporters={"telegram": [group]})
+    [detector] = settings.detectors.values()
+    assert changes_of(detector) == ["include_video"]
+    assert follow(settings, released, {}) == settings
+
+    # Whom it alerts from now on gets what the preset gives.
+    settings = someone(settings, "Phone", "123")
+    look = {"include_video": False, "include_plot": False, "alert_every": 2}
+    exporters = {"disk": {}, "telegram": look}
+    released = with_newer(presets, "calving-catcher", exporters=exporters)
+    settings = follow(settings, released, {})
+    assert alerts(settings) == [
+        {**group, "include_plot": False, "alert_every": 2},
+        {"recipient": "recipient-2", **look},
+    ]
+    assert newer(settings, released, {}) == ({}, {})
+
+
+def test_alerts_from_before_the_look_of_a_preset_was_noted_take_it_once(
+    settings, presets
+):
+    settings, me = save_recipient(
+        settings, None, RecipientConfig(name="Me", token="t", chat="1"), None, True, {}
+    )
+    saved = written(watching(settings, presets, "calving-catcher", recipients=[me]))
+    detector = saved["detectors"]["detector-1"]
+    del detector["preset"]["telegram"]
+    detector["exporters"]["telegram"] = [
+        {"recipient": me, "include_video": True, "alert_every": 2}
+    ]
+    settings = follow(read(saved), presets.detectors.all(), {})
+    [detector] = settings.detectors.values()
+    [alert] = detector.exporters.telegram
+    assert (alert.include_video, alert.include_plot, alert.alert_every) == (
+        *(False, True),
+        2,
+    )
+    assert detector.preset.telegram == {"include_video": False, "include_plot": True}
+    assert follow(settings, presets.detectors.all(), {}) == settings
 
 
 # ---- kinds that follow a preset ---------------------------------------------------------
@@ -499,7 +733,7 @@ def test_a_kind_and_its_detector_move_on_with_their_preset(cows, presets):
     assert after.individuals["cow"].precision == 0.95
     assert after.detectors.keys() == cows.detectors.keys()
     assert newer(after, {}, released) == ({}, {})
-    assert let_go(after) == after
+    assert note_changes(after) == after
 
 
 def test_a_kind_follows_the_preset_itself_once_the_mode_it_followed_is_gone(
@@ -515,7 +749,7 @@ def test_a_kind_follows_the_preset_itself_once_the_mode_it_followed_is_gone(
 
     moved = without_gone_modes(settings, presets)
     assert moved.individuals["cow"].preset.mode is None
-    assert let_go(moved) == moved
+    assert note_changes(moved) == moved
     assert list(newer(moved, {}, presets)[1]) == ["cow"]
     assert follow(moved, {}, presets) == cows
     # The same when this version cannot read what an earlier one saved.
@@ -527,7 +761,7 @@ def test_a_kind_follows_the_preset_itself_once_the_mode_it_followed_is_gone(
 def test_a_kind_tuned_outside_the_app_stops_following_its_preset(cows):
     tuned = written(cows)
     tuned["individuals"]["cow"]["precision"] = 0.5
-    assert let_go(read(tuned)).individuals["cow"].preset is None
+    assert note_changes(read(tuned)).individuals["cow"].preset is None
 
 
 def test_settings_from_before_a_number_was_asked_are_refitted_to_the_preset(

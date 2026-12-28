@@ -51,6 +51,7 @@ from aidetector.configuration.detectors import (
 from aidetector.configuration.individuals import IndividualsConfig
 from aidetector.server.problems import Problem
 from aidetector.server.settings.kinds import Kind, KindWords, ModeWords
+from aidetector.server.settings.layers import laid_over
 from aidetector.server.settings.model import Json, changed, faults, version, written
 from aidetector.server.texts import text
 
@@ -114,13 +115,17 @@ class PresetDetector(ConfigModel):
         ]
 
 
+DETECTION = ("detection", "yolo", "dino")
+"""What a preset sets of how a detector detects."""
+
+
 def detection_of(detector: DetectorConfig | PresetDetector) -> Json:
     """What a preset gives a detector: not its name, cameras, question and
     delivery."""
     given = written(detector)
     return {
         "detection": {},
-        **{key: given[key] for key in ("detection", "yolo", "dino") if key in given},
+        **{key: given[key] for key in DETECTION if key in given},
     }
 
 
@@ -261,19 +266,12 @@ def _identity(_: str, value: Any) -> IdentityPreset:
     return IdentityPreset(kind, individuals, detector)
 
 
-def _laid_over(given: Any, change: Any) -> Any:
-    """What is given, with a change that says only what is different."""
-    if not (isinstance(given, dict) and isinstance(change, dict)):
-        return change
-    return given | {k: _laid_over(given.get(k), v) for k, v in change.items()}
-
-
 def _with_whole_modes(files: Json) -> Json:
     """The files of a folder, in which a mode has the rest of its preset too."""
 
     def whole(id: str, value: Any) -> Any:
         preset, _, mode = id.partition(".")
-        return _laid_over(files.get(preset, {}), value) if mode else value
+        return laid_over(files.get(preset, {}), value) if mode else value
 
     return {id: whole(id, value) for id, value in sorted(files.items())}
 

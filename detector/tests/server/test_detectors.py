@@ -26,7 +26,7 @@ from aidetector.server.settings.detectors import (
     remove_detector,
     save_detector,
 )
-from aidetector.server.settings.following import Choice, brought_detector, let_go
+from aidetector.server.settings.following import Choice, brought_detector, note_changes
 from aidetector.server.settings.model import changed, checked, read, written
 from aidetector.server.settings.presets import Presets
 from aidetector.server.settings.recognition import (
@@ -133,7 +133,7 @@ def test_a_person_chooses_which_classes_of_its_model_a_detector_looks_for(
     settings, detector = saving(settings, "detector-1", off=["calf"])
     assert detector.classes_off == ("calf",)
     # The choice is no part of what the preset gives, and stays in another mode.
-    assert let_go(settings) == settings
+    assert note_changes(settings) == settings
     settings, detector = saving(settings, "detector-1", mode="low-power")
     assert detector.classes_off == ("calf",)
     everything = list(detector.yolo.confidence)

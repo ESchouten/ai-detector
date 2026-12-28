@@ -3981,6 +3981,13 @@
               }
             ]
           },
+          "changed": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Changed"
+          },
           "brought": {
             "type": "boolean",
             "title": "Brought"
@@ -4032,6 +4039,7 @@
           "name",
           "kind",
           "preset",
+          "changed",
           "brought",
           "cameras",
           "classes",
@@ -4104,6 +4112,11 @@
               }
             ],
             "title": "Classes Off"
+          },
+          "undo_changes": {
+            "type": "boolean",
+            "title": "Undo Changes",
+            "default": false
           }
         },
         "type": "object",

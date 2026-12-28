@@ -1,14 +1,18 @@
-"""Settings that follow a preset: made from it, moved on with it, and let go
-of when a person changed them."""
+"""Settings that follow a preset: made from it, and moved on with it but for
+what a person changed of them."""
 
 from __future__ import annotations
 
-from collections.abc import Iterable, Mapping
+import logging
+from collections.abc import Collection, Iterable, Mapping
 from dataclasses import dataclass
+
+from pydantic import ValidationError
 
 from aidetector.configuration.common import PresetConfig
 from aidetector.configuration.detectors import (
     DetectorConfig,
+    DetectorPresetConfig,
     TelegramConfig,
     VLMConfig,
     WatchedConfig,
@@ -18,18 +22,28 @@ from aidetector.configuration.individuals import (
     IndividualsConfig,
 )
 from aidetector.server.problems import Problem
+from aidetector.server.settings.layers import (
+    as_given,
+    changed_names,
+    originals,
+    with_changes,
+    without_names,
+)
 from aidetector.server.settings.model import (
     Json,
     Settings,
     called,
     changed,
+    faults,
     new_id,
     read,
     unique_name,
+    version,
     without,
     written,
 )
 from aidetector.server.settings.presets import (
+    DETECTION,
     IdentityPreset,
     PresetDetector,
     classes_of,
@@ -39,6 +53,8 @@ from aidetector.server.settings.presets import (
     in_mode,
     name_of,
 )
+
+logger = logging.getLogger(__name__)
 
 type Watched = Mapping[str, WatchedConfig]
 type DetectorPresets = Mapping[str, PresetDetector]
@@ -85,30 +101,21 @@ def asked_through(
     )
 
 
-def _still_off(present: DetectorConfig, preset: PresetDetector) -> tuple[str, ...]:
-    """The classes that a detector does not look for with the settings of this
-    preset: those it did not look for before. A class that is new to it begins
-    as the preset has it."""
-    known, classes = classes_of(present), classes_of(preset)
+def _still_off(
+    present: DetectorConfig,
+    preset: PresetDetector,
+    known: Collection[str],
+    classes: tuple[str, ...],
+) -> tuple[str, ...]:
+    """Which of these classes a detector does not look for with the settings of
+    this preset: of those it had `known`, the ones it did not look for before.
+    Any other begins as the preset has it."""
     off = tuple(
         name
         for name in classes
         if name in (present if name in known else preset).classes_off
     )
     return off if len(off) < len(classes) else preset.classes_off
-
-
-def _looking(
-    alerts: Iterable[TelegramConfig], preset: PresetDetector
-) -> tuple[TelegramConfig, ...]:
-    """Alerts that look as the preset wants, where it says how."""
-    look = preset.exporters.telegram
-    if not look:
-        return tuple(alerts)
-    return tuple(
-        TelegramConfig.model_validate({**written(alert), **written(look)})
-        for alert in alerts
-    )
 
 
 def delivering(
@@ -133,19 +140,18 @@ def from_preset(
     name: str,
     cameras: Watched,
     exporters: Json,
-    questions: tuple[VLMConfig, ...] | None = None,
 ) -> DetectorConfig:
     """The detector a preset makes with what a person chose, or `present` with
-    its settings. `questions` are those it asks in place of the preset's."""
-    questions = preset.vlm if questions is None else questions
-    off = _still_off(present, preset) if present else preset.classes_off
+    its settings."""
+    off = preset.classes_off
+    if present:
+        off = _still_off(present, preset, classes_of(present), classes_of(preset))
     return DetectorConfig.model_validate(
         {
             **written(preset),
             "name": name,
             "cameras": {id: written(watched) for id, watched in cameras.items()},
             "classes_off": off,
-            "vlm": [written(question) for question in questions],
             "exporters": exporters,
             "preset": {
                 "id": choice.id,
@@ -160,50 +166,150 @@ def from_preset(
 def look_as_preset(
     detector: DetectorConfig, presets: DetectorPresets
 ) -> DetectorConfig:
-    """The detector with its alerts as the preset it follows wants them."""
-    preset = presets.get(_file(detector.preset) or "")
-    if not preset:
+    """The detector with its alerts as the preset it follows wants them, but
+    for what was changed of that in an alert. One of which nothing but the
+    recipient was set is new."""
+    followed, alerts = detector.preset, detector.exporters.telegram
+    preset = presets.get(_file(followed) or "")
+    if not followed or not preset or not alerts:
         return detector
-    exporters = detector.exporters
-    alerts = _looking(exporters.telegram, preset)
-    if alerts == exporters.telegram:
+    look = preset.exporters.telegram
+    given, newer = followed.telegram, written(look) if look else {}
+    if not given and not newer:
         return detector
-    return changed(detector, exporters=changed(exporters, telegram=alerts))
+
+    def looking(alert: TelegramConfig) -> TelegramConfig:
+        own = written(alert)
+        to = {"recipient": own.pop("recipient")}
+        now = with_changes(newer, given, own) if given and own else own | newer
+        return TelegramConfig.model_validate(to | now)
+
+    exporters = changed(detector.exporters, telegram=tuple(map(looking, alerts)))
+    return changed(
+        detector, exporters=exporters, preset=changed(followed, telegram=newer)
+    )
 
 
 def _moved_on(detector: DetectorConfig, presets: DetectorPresets) -> DetectorConfig:
     """The detector with what its preset gives now, unless a person switched
-    that off. What a person chose stays, and a class that is new to it brings
-    its question; nothing is asked any more once the preset asks nothing. The
-    same one when nothing is newer."""
+    that off. What a person chose or changed stays, but a class that the preset
+    no longer names goes with all that was set for it: its model may not have
+    it. A class that is new to it brings its question; nothing is asked any
+    more once the preset asks nothing. The same one when nothing is newer."""
     followed = detector.preset
     preset = presets.get(_file(followed) or "")
     if not followed or not preset or not followed.auto_update:
         return detector
-    asked = detector.vlm if preset.vlm else ()
-    if (followed.version, detector.kind, detector.facts, detector.vlm) != (
-        detection_version(preset),
-        preset.kind,
-        preset.facts,
-        asked,
-    ):
-        new = set(classes_of(preset)) - set(classes_of(detector))
-        connection = detector.vlm[0].connection if detector.vlm else None
-        brought = tuple(
-            changed(question, connection=connection)
-            for question in preset.vlm
-            if new.intersection(question.classes)
-        )
-        detector = from_preset(
-            Choice(followed.id, followed.mode),
-            preset,
-            detector,
-            name=called(detector),
-            cameras=detector.cameras,
-            exporters=written(detector.exporters),
-            questions=(*asked, *brought),
-        )
-    return look_as_preset(detector, presets)
+    given, newer = _given(detector), detection_of(preset)
+    gone = tuple(name for name in _named(given) if name not in _named(newer))
+    settings = with_changes(newer, given, detection_of(detector))
+    settings = without_names(settings, gone)
+    try:
+        moved = _detecting(detector, settings)
+    except ValidationError as error:
+        # Such as a class that the preset now follows and a person left out.
+        logger.warning("%s keeps its settings: %s", called(detector), faults(error))
+        return detector
+    known = {*_named(given), *classes_of(detector)}
+    classes = classes_of(moved) or classes_of(preset)
+    off = detector.classes_off
+    if classes:
+        off = _still_off(detector, preset, known, classes)
+    new = set(classes_of(preset)) - known
+    connection = detector.vlm[0].connection if detector.vlm else None
+    brought = tuple(
+        changed(question, connection=connection)
+        for question in preset.vlm
+        if new.intersection(question.classes)
+    )
+    moved = changed(
+        moved,
+        kind=preset.kind,
+        facts=preset.facts,
+        classes_off=off,
+        vlm=(*detector.vlm, *brought) if preset.vlm else (),
+        preset=_noting(followed, newer, settings),
+    )
+    moved = look_as_preset(moved, presets)
+    return detector if moved == detector else moved
+
+
+# ---- what a person changed of it ----------------------------------------------------------
+
+
+def _given(detector: DetectorConfig) -> Json:
+    """The detection settings as its preset gave them, as far as was noted."""
+    original = detector.preset.original if detector.preset else {}
+    return as_given(detection_of(detector), original)
+
+
+def _noting(
+    followed: DetectorPresetConfig, given: Json, own: Json
+) -> DetectorPresetConfig:
+    """Follows a preset that gave these settings, of which the detector now has
+    its own."""
+    return changed(followed, version=version(given), original=originals(given, own))
+
+
+def changes_of(detector: DetectorConfig) -> list[str]:
+    """The settings that a person changed of those that its preset gave."""
+    if not (followed := detector.preset):
+        return []
+    alerts = [written(alert) for alert in detector.exporters.telegram]
+    return [
+        *changed_names(detection_of(detector), followed.original),
+        *(
+            name
+            for name, given in followed.telegram.items()
+            if any(len(alert) > 1 and alert.get(name) != given for alert in alerts)
+        ),
+    ]
+
+
+def without_changes(detector: DetectorConfig) -> DetectorConfig:
+    """The detector with the settings that its preset gave, also in its alerts."""
+    if not (followed := detector.preset):
+        return detector
+    alerts = tuple(
+        TelegramConfig.model_validate(written(alert) | followed.telegram)
+        for alert in detector.exporters.telegram
+    )
+    return changed(
+        _detecting(detector, _given(detector)),
+        exporters=changed(detector.exporters, telegram=alerts),
+        preset=changed(followed, original={}),
+    )
+
+
+def _detecting(detector: DetectorConfig, settings: Json) -> DetectorConfig:
+    """The detector with other detection settings."""
+    others = {k: v for k, v in written(detector).items() if k not in DETECTION}
+    return DetectorConfig.model_validate(others | settings)
+
+
+def _noted(detector: DetectorConfig, before: DetectorConfig | None) -> DetectorConfig:
+    """The detector with a note of what was changed of what its preset gave.
+    That is in the detector itself, or in what it was `before`."""
+    if not (followed := detector.preset):
+        return detector
+    own = detection_of(detector)
+    known = (_given(each) for each in (detector, before) if each)
+    given = next((g for g in known if version(g) == followed.version), None)
+    if given is None or _model(given) != _model(own):
+        return changed(detector, preset=None)
+    return changed(detector, preset=_noting(followed, given, own))
+
+
+def _model(detection: Json) -> str | None:
+    return (detection.get("yolo") or {}).get("model")
+
+
+def _named(detection: Json) -> list[str]:
+    """The classes that settings name, of the detector's own model and of the
+    one that looks in its boxes."""
+    yolo = detection.get("yolo") or {}
+    asked = (yolo.get("confidence"), (yolo.get("contains") or {}).get("confidence"))
+    return [name for each in asked if isinstance(each, dict) for name in each]
 
 
 # ---- kinds of individuals ---------------------------------------------------------------
@@ -348,14 +454,14 @@ def newer(
     )
 
 
-def let_go(settings: Settings) -> Settings:
-    """What was changed outside the app no longer follows its preset."""
-    detectors = {
-        id: changed(d, preset=None)
-        if d.preset and d.preset.version != detection_version(d)
-        else d
-        for id, d in settings.detectors.items()
-    }
+def note_changes(settings: Settings, before: Settings | None = None) -> Settings:
+    """Notes what was changed of the settings that a preset gave a detector,
+    which it keeps when the preset moves on. What that gave is known from the
+    detector itself or, when it was changed since, from the settings `before`.
+    A detector for which neither tells it follows no preset any more, and nor
+    do one with another model and a kind of which any setting was changed."""
+    known = before.detectors if before else {}
+    detectors = {id: _noted(d, known.get(id)) for id, d in settings.detectors.items()}
     individuals = {}
     for kind, followed in settings.individuals.items():
         brought = brought_detector(settings, kind)

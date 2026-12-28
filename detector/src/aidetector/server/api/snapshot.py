@@ -30,6 +30,7 @@ from aidetector.server.settings.following import (
     Choice,
     brought_detector,
     brought_for,
+    changes_of,
 )
 from aidetector.server.settings.model import Settings, called
 from aidetector.server.settings.presets import (
@@ -90,6 +91,9 @@ class Detector(BaseModel):
     kind: str | None
     preset: PresetChoice | None
     """None for one with settings of its own."""
+    changed: list[str]
+    """What a person changed of the settings that its preset gave, as the
+    settings file calls it."""
     brought: bool
     """It came with recognising a kind, and is changed with that."""
     cameras: dict[str, WatchedConfig]
@@ -225,6 +229,7 @@ def _detector(settings: Settings, id: str, presets: _Presets) -> Detector:
         name=called(detector),
         kind=brought or detector.kind,
         preset=PresetChoice.of(detector.preset),
+        changed=changes_of(detector),
         brought=brought is not None,
         cameras=dict(detector.cameras),
         classes=presets.classes(detector),

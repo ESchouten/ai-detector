@@ -111,6 +111,8 @@ data class Detector(
   val connection: String?,
   /** It has a question for an AI. */
   val asks: Boolean,
+  /** The settings that a person changed of those that its preset gave, as the settings file calls them. */
+  val changed: List<String> = emptyList(),
 )
 
 @Serializable
@@ -136,6 +138,8 @@ data class DetectorChange(
   val connection: String? = null,
   /** What it does not look for, of the things that its model knows. */
   @SerialName("classes_off") val classesOff: Set<String>,
+  /** What was changed of the settings that its preset gave goes back to those. */
+  @SerialName("undo_changes") val undoChanges: Boolean = false,
 )
 
 /** Another way to do what a preset does. */

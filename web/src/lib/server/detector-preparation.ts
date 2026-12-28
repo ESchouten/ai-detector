@@ -85,11 +85,13 @@ export class DetectorPreparation {
 					});
 				} catch (error) {
 					signal.throwIfAborted();
-					if (error instanceof UserError && error.helpUrl) throw error;
 					this.log.append(`\nNVIDIA preparation failed: ${String(error)}\n`);
-					throw new UserError(
-						'NVIDIA acceleration could not be prepared. Check your internet connection and graphics driver, then try again. Details are available below.'
-					);
+					if (!(error instanceof UserError && error.helpUrl))
+						throw new UserError(
+							'NVIDIA acceleration could not be prepared. Check your internet connection and graphics driver, then try again. Details are available below.'
+						);
+					// Windows ML also runs on an older driver, so the alerts go on until it is updated.
+					command.advice = error;
 				}
 			}
 		}

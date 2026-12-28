@@ -110,7 +110,7 @@ export class ManagedDetector {
 			cameras,
 			preparation: readiness === 'preparing' ? this.progress.preparation : undefined,
 			failing: this.enabled ? this.failing : undefined,
-			notice: this.progress.notice,
+			notice: this.progress.notice ?? this.state.notice,
 			issues: this.progress.issues,
 			backends: this.progress.backends
 		};
@@ -175,6 +175,7 @@ export class ManagedDetector {
 			...this.state,
 			phase: 'checking',
 			helpUrl: undefined,
+			notice: undefined,
 			message: 'Checking this computer…'
 		};
 		try {
@@ -227,6 +228,8 @@ export class ManagedDetector {
 		const startedAt = Date.now();
 		this.state.phase = 'starting';
 		this.state.message = 'Starting the detector…';
+		this.state.notice = command.advice?.message;
+		this.state.helpUrl = command.advice?.helpUrl;
 		const child = spawn(command.file, command.args, {
 			cwd: this.options.dataDirectory,
 			windowsHide: true,

@@ -61,7 +61,7 @@ An AI model is asked directly instead of through LiteLLM. Google's Gemini and ev
 
 ## NVIDIA cards on Windows
 
-The NVIDIA driver has to be of branch 580 or newer. With an older one monitoring does not start and the application asks to update the driver.
+The NVIDIA driver has to be of branch 580 or newer. With an older one detection runs on Windows ML, and **Status** asks to update the driver.
 
 ## Files and messages other software reads
 

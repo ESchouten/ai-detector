@@ -241,6 +241,23 @@
 							disabled={saving.pending}
 						/>
 					</div>
+					{#if detector.preset?.original}
+						<div class="flex flex-wrap items-center justify-between gap-x-6 gap-y-3 px-4 py-3.5">
+							<div class="flex min-w-0 flex-1 basis-64 flex-col">
+								<p class="text-sm font-medium">Changed settings</p>
+								<p class="text-sm text-muted-foreground">
+									Settings changed under Advanced stay as they are. All others follow the preset.
+								</p>
+							</div>
+							<Button
+								variant="outline"
+								disabled={saving.pending || Boolean(warning)}
+								onclick={() => void loadPreset(selectedPreset.id, mode)}
+							>
+								Use preset settings
+							</Button>
+						</div>
+					{/if}
 				</div>
 			{/if}
 			{#if !selectedPreset && id}

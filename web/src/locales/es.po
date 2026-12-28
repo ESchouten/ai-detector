@@ -4446,3 +4446,15 @@ msgstr "¿Aún no hay ninguna clave en la lista? Elija primero <0>Create API key
 #: src/lib/components/ai-connection-editor.svelte
 msgid "Choose the copy icon to the right of your key."
 msgstr "Elija el icono de copiar a la derecha de su clave."
+
+#: src/lib/components/detector-editor.svelte
+msgid "Changed settings"
+msgstr "Ajustes modificados"
+
+#: src/lib/components/detector-editor.svelte
+msgid "Use preset settings"
+msgstr "Restablecer el preajuste"
+
+#: src/lib/components/detector-editor.svelte
+msgid "Settings changed under Advanced stay as they are. All others follow the preset."
+msgstr "Los ajustes modificados en «Avanzado» se quedan como están. Todos los demás siguen el preajuste."

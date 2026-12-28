@@ -4463,3 +4463,15 @@ msgstr "Na liście nie ma jeszcze klucza? Wybierz najpierw <0>Create API key</0>
 #: src/lib/components/ai-connection-editor.svelte
 msgid "Choose the copy icon to the right of your key."
 msgstr "Wybierz ikonę kopiowania po prawej stronie klucza."
+
+#: src/lib/components/detector-editor.svelte
+msgid "Changed settings"
+msgstr "Zmienione ustawienia"
+
+#: src/lib/components/detector-editor.svelte
+msgid "Use preset settings"
+msgstr "Przywróć szablon"
+
+#: src/lib/components/detector-editor.svelte
+msgid "Settings changed under Advanced stay as they are. All others follow the preset."
+msgstr "Ustawienia zmienione w sekcji „Zaawansowane” pozostają bez zmian. Wszystkie inne są zgodne z szablonem."

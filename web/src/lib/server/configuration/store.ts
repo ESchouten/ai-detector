@@ -33,8 +33,8 @@ import { deleteDetector, saveDetector } from './detectors.ts';
 import {
 	applyIdentity,
 	followPresets,
-	forgetChangedPresets,
 	newerIdentities,
+	noteChanges,
 	presetAsFollowed,
 	refitIdentity,
 	turnOffIdentity
@@ -154,7 +154,7 @@ export class ConfigurationStore {
 	/** Takes over the settings of a backup, whether the present ones can be read or not. */
 	restore(backup: unknown): Promise<void> {
 		return this.enqueue(async () => {
-			const config = forgetChangedPresets(normalizeConfig(backup));
+			const config = noteChanges(normalizeConfig(backup));
 			this.keepLanguage(config);
 			await this.replaceAll(config, 'replaced');
 		});
@@ -173,7 +173,7 @@ export class ConfigurationStore {
 
 	/** With `restart` the detector starts again even when nothing changed for it. */
 	private async persist(previous: Config, changed: Config, restart = false): Promise<void> {
-		const config = normalizeConfig(changed);
+		const config = noteChanges(normalizeConfig(changed), previous);
 		this.keepLanguage(config);
 		const applies = restart || !isDeepStrictEqual(forDetector(previous), forDetector(config));
 		if (applies && monitors(config)) await this.runtime?.validate(config);
@@ -310,7 +310,7 @@ export class ConfigurationStore {
 				throw new UserError(
 					'Settings changed since you opened the editor. Reload the saved settings before applying your changes.'
 				);
-			await this.persist(current, forgetChangedPresets(normalizeConfig(input)));
+			await this.persist(current, normalizeConfig(input));
 		});
 	}
 

@@ -5,7 +5,7 @@ import { UserError } from '../../user-error.ts';
 import { keepOnlyNotes } from '../installation-notes.ts';
 import { isMissingFile, readJson, writeJson } from '../json-file.ts';
 import { webLog } from '../web-log.ts';
-import { forgetChangedPresets } from './followed-presets.ts';
+import { noteChanges } from './followed-presets.ts';
 import { fromVersion10, isVersion10, type SavedFiles } from './version-1-0.ts';
 
 export interface SettingsPaths {
@@ -44,7 +44,7 @@ export class SettingsFiles {
 		}
 		let config: Config;
 		try {
-			config = forgetChangedPresets(normalizeConfig(settings));
+			config = noteChanges(normalizeConfig(settings), await this.before());
 		} catch (error) {
 			if (!(error instanceof UserError)) throw error;
 			throw new UserError(`${this.paths.config}: ${error.message}`, { cause: error });
@@ -113,6 +113,17 @@ export class SettingsFiles {
 		// Up to version 1.0 it held the two files under their names.
 		const files = { app: undefined, ...saved } as SavedFiles;
 		return normalizeConfig('config' in saved ? fromVersion10(files) : saved);
+	}
+
+	/** The last valid settings, to tell what was changed in the file itself since. */
+	private async before(): Promise<Config | null> {
+		try {
+			return await this.lastValid();
+		} catch (error) {
+			// They are only a help: a damaged snapshot must not make valid settings unreadable.
+			webLog.warn('Could not read the settings recovery snapshot', error);
+			return null;
+		}
 	}
 
 	/** Copy the present files aside, with this ending, before they are replaced. */

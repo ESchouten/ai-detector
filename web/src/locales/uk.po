@@ -4463,3 +4463,15 @@ msgstr "У списку ще немає ключа? Спочатку вибер�
 #: src/lib/components/ai-connection-editor.svelte
 msgid "Choose the copy icon to the right of your key."
 msgstr "Натисніть значок копіювання праворуч від ключа."
+
+#: src/lib/components/detector-editor.svelte
+msgid "Changed settings"
+msgstr "Змінені налаштування"
+
+#: src/lib/components/detector-editor.svelte
+msgid "Use preset settings"
+msgstr "Повернути налаштування шаблону"
+
+#: src/lib/components/detector-editor.svelte
+msgid "Settings changed under Advanced stay as they are. All others follow the preset."
+msgstr "Налаштування, змінені в розділі «Додатково», залишаються як є. Усі інші відповідають шаблону."

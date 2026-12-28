@@ -4407,3 +4407,15 @@ msgstr "列表中还没有密钥？请先选择 <0>Create API key</0>，再选�
 #: src/lib/components/ai-connection-editor.svelte
 msgid "Choose the copy icon to the right of your key."
 msgstr "点击密钥右侧的复制图标。"
+
+#: src/lib/components/detector-editor.svelte
+msgid "Changed settings"
+msgstr "已更改的设置"
+
+#: src/lib/components/detector-editor.svelte
+msgid "Use preset settings"
+msgstr "恢复预设"
+
+#: src/lib/components/detector-editor.svelte
+msgid "Settings changed under Advanced stay as they are. All others follow the preset."
+msgstr "在“高级”中更改的设置保持不变，其他设置均跟随预设。"

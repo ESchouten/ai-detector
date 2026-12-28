@@ -385,7 +385,7 @@
         "preset": {
           "anyOf": [
             {
-              "$ref": "#/$defs/PresetConfig"
+              "$ref": "#/$defs/DetectorPresetConfig"
             },
             {
               "type": "null"
@@ -499,6 +499,59 @@
         "cameras"
       ],
       "title": "DetectorConfig",
+      "type": "object"
+    },
+    "DetectorPresetConfig": {
+      "additionalProperties": false,
+      "properties": {
+        "id": {
+          "minLength": 1,
+          "pattern": "\\S",
+          "title": "Id",
+          "type": "string"
+        },
+        "mode": {
+          "anyOf": [
+            {
+              "minLength": 1,
+              "pattern": "\\S",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "The preset's mode, such as low-power.",
+          "title": "Mode"
+        },
+        "version": {
+          "description": "Names the settings that the preset gave.",
+          "minLength": 1,
+          "pattern": "\\S",
+          "title": "Version",
+          "type": "string"
+        },
+        "auto_update": {
+          "default": true,
+          "description": "Take the preset's newer settings by itself.",
+          "title": "Auto Update",
+          "type": "boolean"
+        },
+        "original": {
+          "additionalProperties": {
+            "$ref": "#/$defs/JsonValue"
+          },
+          "description": "What the preset gave for each detection setting that was changed since, or null where it gave nothing. The web application notes it and leaves those settings as they are when the preset changes.",
+          "title": "Original",
+          "type": "object"
+        }
+      },
+      "required": [
+        "id",
+        "version"
+      ],
+      "title": "DetectorPresetConfig",
       "type": "object"
     },
     "DeviceConfig": {
@@ -1139,6 +1192,7 @@
       "title": "IndividualsConfig",
       "type": "object"
     },
+    "JsonValue": {},
     "OnnxConfig": {
       "additionalProperties": false,
       "properties": {
@@ -1264,52 +1318,6 @@
         "finding"
       ],
       "title": "PlacesConfig",
-      "type": "object"
-    },
-    "PresetConfig": {
-      "additionalProperties": false,
-      "description": "The preset that settings come from. The web application gives them its\nnewer settings, for as long as they are still the ones it gave.",
-      "properties": {
-        "id": {
-          "minLength": 1,
-          "pattern": "\\S",
-          "title": "Id",
-          "type": "string"
-        },
-        "mode": {
-          "anyOf": [
-            {
-              "minLength": 1,
-              "pattern": "\\S",
-              "type": "string"
-            },
-            {
-              "type": "null"
-            }
-          ],
-          "default": null,
-          "description": "The preset's mode, such as low-power.",
-          "title": "Mode"
-        },
-        "version": {
-          "description": "Names the settings that the preset gave.",
-          "minLength": 1,
-          "pattern": "\\S",
-          "title": "Version",
-          "type": "string"
-        },
-        "auto_update": {
-          "default": true,
-          "description": "Take the preset's newer settings by itself.",
-          "title": "Auto Update",
-          "type": "boolean"
-        }
-      },
-      "required": [
-        "id",
-        "version"
-      ],
-      "title": "PresetConfig",
       "type": "object"
     },
     "ProvidersConfig": {

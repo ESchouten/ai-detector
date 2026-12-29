@@ -38,6 +38,9 @@ server = [
     "wsdiscovery>=2.1.2",
     # Dates in the words of each language, in notices the server sends.
     "babel>=2.19",
+    # Alerts to the phones that have the app: Web Push, encrypted and signed.
+    "http-ece>=1.2.3",
+    "py-vapid>=1.9.6",
 ]
 default = [
     "torch",

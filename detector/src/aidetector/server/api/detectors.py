@@ -32,6 +32,7 @@ class DetectorChange(BaseModel):
     cameras: dict[str, WatchedConfig]
     recipients: list[str] = []
     alarm: bool = False
+    app: bool = False
     connection: str | None = None
     classes_off: list[str] | None = None
     """Those of its classes that it does not look for; None leaves that as it
@@ -56,6 +57,7 @@ async def _save(edit: Edit, id: str | None, body: DetectorChange) -> Changed:
         cameras=body.cameras,
         recipients=body.recipients,
         alarm=body.alarm,
+        app=body.app,
         connection=body.connection,
         classes_off=body.classes_off,
         undo_changes=body.undo_changes,

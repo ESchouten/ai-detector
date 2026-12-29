@@ -1,4 +1,5 @@
-"""Who is told of a detection: chats on Telegram, and phones that ring."""
+"""Who is told of a detection: phones that have the app, chats on Telegram, and
+phones that ring."""
 
 from __future__ import annotations
 
@@ -8,13 +9,17 @@ from fastapi import APIRouter
 from pydantic import BaseModel, Field
 
 from aidetector.configuration.services import AlarmConfig, RecipientConfig
-from aidetector.server.api.common import Server
+from aidetector.server.api.common import Device, Server
 from aidetector.server.api.snapshot import Alarm, Changed, Edit
+from aidetector.server.notes import Subscription
 from aidetector.server.ntfy import new_topic, publish, subscribe_link
+from aidetector.server.problems import Problem
 from aidetector.server.settings.alerts import (
+    begin_app,
     remove_alarm,
     remove_recipient,
     save_alarm,
+    save_app,
     save_recipient,
 )
 from aidetector.server.telegram.inbox import PairingLink
@@ -24,6 +29,53 @@ from aidetector.server.texts import text
 router = APIRouter()
 
 Token = Annotated[str, Field(min_length=1, pattern=r"^\S+$")]
+
+
+# ---- phones that have the app -----------------------------------------------------------
+
+
+class PhoneAlerts(BaseModel):
+    """Whether this phone takes alerts, and what it asks for them with."""
+
+    key: str
+    """The public key of this server, for the push service of the phone."""
+    on: bool
+
+
+@router.get("/phone")
+def phone(server: Server, device: Device) -> PhoneAlerts:
+    on = any(d.id == device and d.push for d in server.access.devices())
+    return PhoneAlerts(key=server.phones.push.key, on=on)
+
+
+@router.put("/phone")
+async def alert_phone(
+    body: Subscription, server: Server, device: Device, edit: Edit
+) -> Changed:
+    """Alerts this phone from now on. The first time it is greeted, which shows
+    that alerts arrive."""
+    known = next((d for d in server.access.devices() if d.id == device), None)
+    if not known:
+        raise Problem("pair_first", status=409)
+    if not known.push:
+        await server.phones.greet(body, text(edit.language, "phone.greeting"))
+    server.access.subscribe(known.id, body, edit.language)
+    return await edit.change(begin_app)
+
+
+@router.delete("/phone", status_code=204)
+def leave_phone(server: Server, device: Device) -> None:
+    server.access.subscribe(device or "", None)
+
+
+class PhoneDetectors(BaseModel):
+    detectors: list[str]
+    """Those that alert the phones that have the app."""
+
+
+@router.put("/phone/detectors")
+async def change_phone_detectors(body: PhoneDetectors, edit: Edit) -> Changed:
+    return await edit.change(lambda s: save_app(s, body.detectors))
 
 
 # ---- Telegram ---------------------------------------------------------------------------

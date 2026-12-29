@@ -237,6 +237,20 @@
   "tr": "Telegram kanalım",
   "zh": "我的 Telegram 频道"
  },
+ "phone.greeting": {
+  "en": "Alerts arrive on this phone from now on, also when you are away from home.",
+  "nl": "Meldingen komen voortaan op deze telefoon binnen, ook als je niet thuis bent.",
+  "de": "Benachrichtigungen kommen ab jetzt auf diesem Telefon an, auch wenn Sie nicht zu Hause sind.",
+  "fr": "Les alertes arrivent désormais sur ce téléphone, même quand vous n’êtes pas chez vous.",
+  "es": "A partir de ahora, los avisos llegan a este teléfono, también cuando no está en casa.",
+  "it": "D’ora in poi gli avvisi arrivano su questo telefono, anche quando non sei a casa.",
+  "pt": "A partir de agora, os alertas chegam a este telefone, também quando você não está em casa.",
+  "pl": "Od teraz powiadomienia przychodzą na ten telefon, także gdy jesteś poza domem.",
+  "ru": "Теперь уведомления приходят на этот телефон, даже когда вы не дома.",
+  "uk": "Відтепер сповіщення надходять на цей телефон, навіть коли ви не вдома.",
+  "tr": "Bildirimler artık bu telefona geliyor, evde olmadığınızda da.",
+  "zh": "从现在起，通知会发送到这部手机，即使你不在家也能收到。"
+ },
  "alarm.test": {
   "en": "Test alarm. This is how a detection sounds.",
   "nl": "Testalarm. Zo klinkt een detectie.",

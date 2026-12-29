@@ -14,6 +14,7 @@ from pydantic import AwareDatetime, Field, TypeAdapter
 from aidetector.application.ports import StatusKind, StatusReason
 from aidetector.configuration.common import Id
 from aidetector.configuration.services import Provider
+from aidetector.contract.recordings import EventMetadata
 from aidetector.contract.shape import Name, Shape, SightingId
 
 
@@ -31,7 +32,7 @@ class StatusRecord(Shape):
     how large a camera's picture is."""
     detector: Id | None = None
     destination: str | None = Field(
-        default=None, pattern=r"^(?:alarm|(?:disk|telegram|webhook)-[1-9]\d*)$"
+        default=None, pattern=r"^(?:alarm|app|(?:disk|telegram|webhook)-[1-9]\d*)$"
     )
 
 
@@ -101,6 +102,24 @@ class LiveFrame(Shape):
     """For how many seconds this says what is there, when nothing newer comes."""
     image: LiveImage
     boxes: list[LiveBox]
+
+
+class Alert(Shape):
+    """From the detector: an event for the phones that have the app."""
+
+    type: Literal["alert"] = "alert"
+    event: EventMetadata
+    jpeg: str
+    """What was found in its best picture, as a JPEG file in Base64."""
+
+
+class AlertClip(Shape):
+    """From the detector: the clip of such an event, once it is made."""
+
+    type: Literal["alert_clip"] = "alert_clip"
+    event_id: str
+    mp4: str
+    """An MP4 file in Base64."""
 
 
 class Stop(Shape):

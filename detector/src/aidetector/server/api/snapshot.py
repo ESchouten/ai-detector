@@ -101,6 +101,8 @@ class Detector(BaseModel):
     """As far as its settings name them."""
     recipients: list[str]
     alarm: bool
+    app: bool
+    """Whether it alerts the phones that have the app."""
     connection: str | None
     asks: bool
     """Whether it has a question for an AI, asked once there is a connection."""
@@ -235,6 +237,7 @@ def _detector(settings: Settings, id: str, presets: _Presets) -> Detector:
         classes=presets.classes(detector),
         recipients=[alert.recipient for alert in detector.exporters.telegram],
         alarm=detector.exporters.alarm,
+        app=detector.exporters.app,
         connection=detector.vlm[0].connection if detector.vlm else None,
         asks=bool(detector.vlm),
     )

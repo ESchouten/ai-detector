@@ -15,6 +15,7 @@ from urllib.parse import urlsplit
 from aidetector.adapters.diagnostics import log_detector_configuration
 from aidetector.adapters.dino import DinoValidator
 from aidetector.adapters.embedding import EmbeddingModel, model_key
+from aidetector.adapters.exporters.app import AppExporter, TellPhones
 from aidetector.adapters.exporters.disk import DiskExporter
 from aidetector.adapters.exporters.telegram import TelegramExporter, Wording
 from aidetector.adapters.exporters.webhook import WebhookExporter, phone_alarm
@@ -124,6 +125,7 @@ def build_destinations(
     media: EventMedia,
     wording: Wording,
     policy: PolicyOf = default_policy,
+    phones: TellPhones | None = None,
 ) -> tuple[Destination, ...]:
     """Everything that this detector's events go to. The disk gets all of them,
     and whoever is alerted hears of an individual once in a while."""
@@ -135,12 +137,15 @@ def build_destinations(
 
     exporters = detector.exporters
     destinations: list[Destination] = []
-    # First, because every second counts and it needs no video.
+    # First, because every second counts and these need no video.
     if exporters.alarm and config.alarm is not None:
         alarm = phone_alarm(config.alarm.topic, detector.name or name)
         destinations.append(
             Destination("alarm", WebhookExporter(alarm, media), ExportPolicy(), told())
         )
+    if exporters.app and phones is not None:
+        app = AppExporter(phones, media)
+        destinations.append(Destination("app", app, ExportPolicy(), told()))
     for index, settings in enumerate(exporters.disk):
         destinations.append(
             Destination(
@@ -445,6 +450,7 @@ class _Run:
     streams: StreamPool
     compress_image: CompressImage
     wording: Wording
+    phones: TellPhones | None
     resources: ExitStack
 
 
@@ -513,7 +519,7 @@ def _open_worker(run: _Run, name: str) -> DetectorWorker:
         config, settings, media, run.embeddings, run.data_directory, labels - followed
     )
     destinations = build_destinations(
-        config, name, run.data_directory, media, run.wording, policy
+        config, name, run.data_directory, media, run.wording, policy, run.phones
     )
     following = run.following.get(name)
     pipeline = DetectionPipeline(
@@ -562,11 +568,13 @@ def run_application(
     view: LiveView | None = None,
     outside: OutsideSystems | None = None,
     wording: Wording | None = None,
+    phones: TellPhones | None = None,
     prefer_tensorrt: bool = False,
 ) -> tuple[RunStats, ...]:
     """Run every detector until it ends. `view` shows live pictures, `outside`
-    holds what other systems say and `wording` what messages to people do: they
-    are for the application that started this detector."""
+    holds what other systems say, `wording` what messages to people do, and
+    `phones` alerts those that have the app: they are for the application that
+    started this detector."""
     for name, settings in config.detectors.items():
         log_detector_configuration(
             config, name, _addresses(config, settings, config_directory)
@@ -677,6 +685,7 @@ def run_application(
             streams,
             _compressor(resources),
             wording or Wording(),
+            phones,
             resources,
         )
         workers = tuple(_open_worker(run, name) for name in config.detectors)

@@ -211,6 +211,7 @@ class ExportersConfig(ConfigModel):
     alarm: bool = Field(
         default=False, description="Ring the phones that listen to the `alarm`."
     )
+    app: bool = Field(default=False, description="Alert the phones that have the app.")
     webhook: Annotated[tuple[WebhookConfig, ...], or_one(WebhookConfig)] = ()
 
 

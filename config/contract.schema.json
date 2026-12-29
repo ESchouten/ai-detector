@@ -1,5 +1,58 @@
 {
   "$defs": {
+    "Alert": {
+      "additionalProperties": false,
+      "description": "From the detector: an event for the phones that have the app.",
+      "properties": {
+        "type": {
+          "const": "alert",
+          "default": "alert",
+          "title": "Type",
+          "type": "string"
+        },
+        "event": {
+          "$ref": "#/$defs/EventMetadata"
+        },
+        "jpeg": {
+          "description": "What was found in its best picture, as a JPEG file in Base64.",
+          "title": "Jpeg",
+          "type": "string"
+        }
+      },
+      "required": [
+        "event",
+        "jpeg"
+      ],
+      "title": "Alert",
+      "type": "object"
+    },
+    "AlertClip": {
+      "additionalProperties": false,
+      "description": "From the detector: the clip of such an event, once it is made.",
+      "properties": {
+        "type": {
+          "const": "alert_clip",
+          "default": "alert_clip",
+          "title": "Type",
+          "type": "string"
+        },
+        "event_id": {
+          "title": "Event Id",
+          "type": "string"
+        },
+        "mp4": {
+          "description": "An MP4 file in Base64.",
+          "title": "Mp4",
+          "type": "string"
+        }
+      },
+      "required": [
+        "event_id",
+        "mp4"
+      ],
+      "title": "AlertClip",
+      "type": "object"
+    },
     "CameraSeen": {
       "additionalProperties": false,
       "description": "Who is on one camera now: those with a name, and how many have none.",
@@ -1900,7 +1953,7 @@
         "destination": {
           "anyOf": [
             {
-              "pattern": "^(?:alarm|(?:disk|telegram|webhook)-[1-9]\\d*)$",
+              "pattern": "^(?:alarm|app|(?:disk|telegram|webhook)-[1-9]\\d*)$",
               "type": "string"
             },
             {
@@ -2090,6 +2143,12 @@
     "frame": {
       "$ref": "#/$defs/LiveFrame"
     },
+    "alert": {
+      "$ref": "#/$defs/Alert"
+    },
+    "alert_clip": {
+      "$ref": "#/$defs/AlertClip"
+    },
     "stop": {
       "$ref": "#/$defs/Stop"
     },
@@ -2121,6 +2180,8 @@
     "cameras",
     "picture",
     "frame",
+    "alert",
+    "alert_clip",
     "stop",
     "watch",
     "happened",

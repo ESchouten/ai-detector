@@ -16,14 +16,15 @@ from collections.abc import (
 )
 from contextlib import asynccontextmanager
 from datetime import date, datetime, timedelta
-from functools import cache
+from functools import cache, partial
 from pathlib import Path
 
 import httpx
 from pydantic import BaseModel
 
 from aidetector.configuration.settings import DeviceConfig
-from aidetector.contract.messages import KnownIndividual, Words
+from aidetector.contract.messages import Alert, AlertClip, KnownIndividual, Words
+from aidetector.contract.recordings import EventMetadata
 from aidetector.server.access import Access
 from aidetector.server.awake import awake
 from aidetector.server.cameras.checks import CameraChecks
@@ -31,7 +32,15 @@ from aidetector.server.cameras.moving import Following, notice
 from aidetector.server.cameras.onvif import Search
 from aidetector.server.individuals import Individuals
 from aidetector.server.live import Live
-from aidetector.server.matters import LASTS, Asked, Matter, asked, matters
+from aidetector.server.matters import (
+    LASTS,
+    OCCASION,
+    Asked,
+    Matter,
+    asked,
+    matters,
+    meant,
+)
 from aidetector.server.models import Models
 from aidetector.server.monitoring.history import WatchHistory, WatchState
 from aidetector.server.monitoring.nvidia import NvidiaRuntime
@@ -47,16 +56,18 @@ from aidetector.server.monitoring.supervisor import (
     Report,
     Supervisor,
     Tell,
+    Told,
     while_running,
 )
-from aidetector.server.monitoring.supervisor import Live as Shown
 from aidetector.server.notes import Notes
 from aidetector.server.ntfy import publish
 from aidetector.server.paths import Paths
+from aidetector.server.phones import PhoneAlert, Phones
 from aidetector.server.problems import Problem
 from aidetector.server.providers import following as outside
 from aidetector.server.providers.provider import Individual
-from aidetector.server.recordings import Archive, Event
+from aidetector.server.push import Push
+from aidetector.server.recordings import Address, Archive, Event, Someone
 from aidetector.server.settings.alerts import renew_models
 from aidetector.server.settings.cameras import Move, move, remember_device
 from aidetector.server.settings.following import (
@@ -67,6 +78,7 @@ from aidetector.server.settings.following import (
 from aidetector.server.settings.kinds import Fields, Teller
 from aidetector.server.settings.model import (
     Settings,
+    called,
     for_detector,
     new_settings,
     version,
@@ -76,7 +88,7 @@ from aidetector.server.settings.presets import Presets, detector_models
 from aidetector.server.settings.store import SettingsStore
 from aidetector.server.storage import space_for
 from aidetector.server.telegram.inbox import Telegram
-from aidetector.server.texts import capitalised, text
+from aidetector.server.texts import capitalised, language_of, text
 from aidetector.version import PREVIEW
 
 logger = logging.getLogger(__name__)
@@ -131,6 +143,7 @@ class Installation(Around):
             recipients=lambda: self.settings.recipients.values(),
             language=lambda: self.settings.language,
         )
+        self.phones = Phones(Push(self.client, self.notes), self.access, self._alerted)
         self._nvidia = NvidiaRuntime(
             Path(sys.executable).parent / "nvidia-runtime",
             paths.data,
@@ -221,8 +234,11 @@ class Installation(Around):
             finally:
                 self._miss([])
 
-    def heard(self, message: Shown) -> None:
-        self.live.heard(message)
+    def heard(self, message: Told) -> None:
+        if isinstance(message, Alert | AlertClip):
+            self.phones.hear(message)
+        else:
+            self.live.heard(message)
 
     def _words(self) -> Words:
         """What the detector's alerts say, with the names of individuals as
@@ -234,9 +250,10 @@ class Installation(Around):
             },
         )
 
-    def _called(self, kind: str | None, name: str) -> str:
+    def _called(self, kind: str | None, name: str, language: str | None = None) -> str:
         """Its name as messages have it: cow 412."""
-        language, known = self.settings.language, self.presets.kinds.valid()
+        language = language or self.settings.language
+        known = self.presets.kinds.valid()
         if kind not in known:
             return name
         return f"{capitalised(known[kind].called(language).one, language)} {name}"
@@ -310,11 +327,62 @@ class Installation(Around):
             if handling.again > now:
                 continue
             if alarm := self.settings.alarm:
-                who = [self._called(matter.asked.kind, name) for name in matter.names]
-                said = " · ".join([*who, matter.asked.called])
-                await publish(self.client, alarm.topic, said, "alarm")
+                await publish(self.client, alarm.topic, self._title(matter), "alarm")
+            self.phones.ring(partial(self._alert, matter, rings=True))
             events = {event.address: None for event in matter.events}
             await asyncio.to_thread(self.archive.handle, events)
+
+    def _title(self, matter: Matter, language: str | None = None) -> str:
+        """Whom it is about and what: cow 412, in heat."""
+        event = matter.events[0]
+        asks, who = self.asked(language)(event), " / ".join(matter.names)
+        if not who and (alike := [o.resembles for o in meant(event) if o.resembles]):
+            who = f"{' / '.join(alike[0])}?"
+        told = [self._called(asks.kind, who, language)] if who else []
+        return " · ".join([*told, asks.called])
+
+    def _alert(
+        self, matter: Matter, language: str | None, rings: bool | None = None
+    ) -> PhoneAlert:
+        """The newest event of a matter as a phone shows it. It rings for what
+        nobody knows of yet, or no longer thinks of."""
+        language = self.settings.language or language_of(language)
+        event, before = matter.events[0], matter.events[1:]
+        asks = self.asked(language)(event)
+        camera = self.settings.cameras.get(event.camera or "")
+        detector = self.settings.detectors.get(event.detector or "")
+        told = [called(camera)] if camera else []
+        if len(matter.names) == 1:
+            told += self.facts(language)(asks.kind, matter.names[0], asks.facts)
+        if rings is None:
+            lately = before and event.start - before[0].end <= OCCASION
+            rings = matter.state == "open" and (asks.go or not lately)
+        return PhoneAlert(
+            event=event.id or "",
+            matter=matter.events[-1].id or "",
+            detector=event.detector or "",
+            detector_name=called(detector) if detector else asks.called,
+            title=self._title(matter, language),
+            text=" · ".join(told),
+            at=event.start,
+            rings=rings,
+            go=asks.go,
+        )
+
+    def _alerted(self, event: EventMetadata, language: str | None) -> PhoneAlert:
+        """The same of an event that is not recorded yet."""
+        address = Address(event.detector or "", "approved", event.timestamp)
+        new, now = Event.of(address, event), datetime.now().astimezone()
+        before = [e for e in self.archive.events(now - 2 * LASTS) if e.id != new.id]
+        known = self.individuals.name_of()
+
+        def name_of(one: Someone) -> str | None:
+            """Pictures of who is still there are kept once they are gone."""
+            return known(one) or (one.name if one in new.individuals else None)
+
+        found = matters([new, *before], self.asked(), name_of, now)
+        matter = next(matter for matter in found if new in matter.events)
+        return self._alert(matter, language)
 
     async def _keep_calling(self) -> None:
         while True:
@@ -448,6 +516,7 @@ class Installation(Around):
                 self._outage_notices(last_ran).run(),
                 self._cameras.run(),
                 self.telegram.run(),
+                self.phones.run(),
                 self._keep_calling(),
             ):
                 yield

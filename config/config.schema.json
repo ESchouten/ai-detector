@@ -791,6 +791,12 @@
           "title": "Alarm",
           "type": "boolean"
         },
+        "app": {
+          "default": false,
+          "description": "Alert the phones that have the app.",
+          "title": "App",
+          "type": "boolean"
+        },
         "webhook": {
           "anyOf": [
             {

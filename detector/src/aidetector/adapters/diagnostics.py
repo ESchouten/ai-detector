@@ -231,6 +231,7 @@ def log_detector_configuration(
             for question, connection in config.questions(settings)
         ],
         "alarm": settings.exporters.alarm,
+        "app": settings.exporters.app,
         "destinations": {
             kind: [
                 exporter.model_dump(

@@ -55,6 +55,8 @@ Code = Literal[
     "confirm_test_alert",
     "ntfy_refused",
     "ntfy_unreachable",
+    "push_refused",
+    "push_unreachable",
     "recipient_exists",
     "recipient_gone",
     "telegram_in_use",

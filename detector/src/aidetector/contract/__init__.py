@@ -18,6 +18,8 @@ from aidetector.contract.individuals import (
     SightingFile,
 )
 from aidetector.contract.messages import (
+    Alert,
+    AlertClip,
     Happened,
     Known,
     LiveCameras,
@@ -49,6 +51,8 @@ class Contract(Shape):
     cameras: LiveCameras
     picture: LivePicture
     frame: LiveFrame
+    alert: Alert
+    alert_clip: AlertClip
     stop: Stop
     watch: Watch
     happened: Happened

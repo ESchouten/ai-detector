@@ -368,7 +368,7 @@ class Archive:
     def review_event(self, event: str, validated: bool, by: Reviewer) -> bool:
         """Whether there still is a recording of this event."""
         with self._one_at_a_time:
-            found = self._of_event(event)
+            found = self.of_event(event)
             self._write(found, review=_verdict(validated, by))
             return bool(found)
 
@@ -389,9 +389,9 @@ class Archive:
 
     def _same(self, address: Address) -> list[Address]:
         event = self.read(address).event_id
-        return self._of_event(event) if event else [address]
+        return self.of_event(event) if event else [address]
 
-    def _of_event(self, event: str) -> list[Address]:
+    def of_event(self, event: str) -> list[Address]:
         """Its recordings, which are all of one day."""
         for _, day in groupby(self._listed(Filter()), lambda a: a.timestamp[:10]):
             if found := [a for a in day if (e := self._know(a)) and e.id == event]:

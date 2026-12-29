@@ -221,7 +221,7 @@ def _managed(
     ).start()
     with pipe.open():
         try:
-            return run(stop_requested, pipe.report, view, outside, wording)
+            return run(stop_requested, pipe.report, view, outside, wording, pipe.send)
         except ModelUnavailable as error:
             pipe.report(
                 StatusEvent(

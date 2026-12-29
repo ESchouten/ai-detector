@@ -27,6 +27,8 @@ from typing import Any, Literal
 from pydantic import TypeAdapter, ValidationError
 
 from aidetector.contract.messages import (
+    Alert,
+    AlertClip,
     Command,
     LiveCameras,
     LiveFrame,
@@ -56,11 +58,11 @@ STOPS_WITHIN = 30.0
 LOOKS_EVERY = 5.0
 AFTER_SLEEP = 120.0
 
-type Live = LiveCameras | LivePicture | LiveFrame
+type Told = LiveCameras | LivePicture | LiveFrame | Alert | AlertClip
 type Tell = Callable[[Command], None]
 type Report = Callable[[str], None]
-MESSAGES: TypeAdapter[StatusRecord | Live] = TypeAdapter(StatusRecord | Live)
-TYPES = {"status", "cameras", "picture", "frame"}
+MESSAGES: TypeAdapter[StatusRecord | Told] = TypeAdapter(StatusRecord | Told)
+TYPES = {"status", "cameras", "picture", "frame", "alert", "alert_clip"}
 
 
 @dataclass(frozen=True)
@@ -97,7 +99,7 @@ def own_detector() -> DetectorCommand:
     return DetectorCommand(sys.executable, ("-m", "aidetector"))
 
 
-def message(line: str) -> StatusRecord | Live | None:
+def message(line: str) -> StatusRecord | Told | None:
     """What a line of the detector's output says; None for any other output."""
     try:
         said = json.loads(line)
@@ -124,8 +126,8 @@ class Around:
     async def beside(self, settings: Settings, tell: Tell) -> None:
         """Runs while the detector does, and is cancelled as it ends."""
 
-    def heard(self, message: Live) -> None:
-        """What the detector shows of its cameras."""
+    def heard(self, message: Told) -> None:
+        """What the detector shows of its cameras, and of what happens there."""
 
 
 @asynccontextmanager
@@ -425,8 +427,8 @@ class Supervisor:
                     self.restart("faster models are ready")
                 case StatusRecord() as record:
                     self.progress.take(record)
-                case shown:
-                    self.around.heard(shown)
+                case told:
+                    self.around.heard(told)
 
     async def _copy(self, process: asyncio.subprocess.Process) -> None:
         assert process.stderr

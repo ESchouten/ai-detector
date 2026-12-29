@@ -11,7 +11,7 @@ from pydantic import BaseModel
 
 from aidetector.server.api.common import Server, saved_as, shown
 from aidetector.server.downloads.exports import recordings
-from aidetector.server.problems import Problem
+from aidetector.server.problems import Problem, gone
 from aidetector.server.recordings import (
     Filter,
     Page,
@@ -64,6 +64,14 @@ async def export(
     if not found:
         raise Problem("no_recordings", status=404)
     return saved_as("recordings", recordings(server.archive, found, photos_only))
+
+
+@router.get("/event/{event}")
+def of_event(event: str, server: Server) -> Recording:
+    """That of an event which a phone was told of."""
+    if not (found := server.archive.of_event(event)):
+        raise gone("recording_gone")
+    return _recording(str(found[0]), server)
 
 
 @router.get("/{id:path}/media/{file}")

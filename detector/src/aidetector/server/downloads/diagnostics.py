@@ -96,7 +96,8 @@ def diagnostics(paths: Paths, version: str, runtime: Any) -> Iterator[Entry]:
     secrets = _Secrets()
     notes = _json_in(paths.notes)
     if isinstance(notes, dict):
-        notes.pop("devices", None)
+        for secret in ("devices", "push_key"):
+            notes.pop(secret, None)
     settings = {
         paths.config.name: secrets.taken_from(_json_in(paths.config)),
         paths.notes.name: secrets.taken_from(notes),

@@ -616,6 +616,108 @@
         }
       }
     },
+    "/api/v1/phone": {
+      "get": {
+        "summary": "Phone",
+        "operationId": "phone_api_v1_phone_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PhoneAlerts"
+                }
+              }
+            }
+          }
+        }
+      },
+      "put": {
+        "summary": "Alert Phone",
+        "description": "Alerts this phone from now on. The first time it is greeted, which shows\nthat alerts arrive.",
+        "operationId": "alert_phone_api_v1_phone_put",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Subscription"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Changed"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      },
+      "delete": {
+        "summary": "Leave Phone",
+        "operationId": "leave_phone_api_v1_phone_delete",
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          }
+        }
+      }
+    },
+    "/api/v1/phone/detectors": {
+      "put": {
+        "summary": "Change Phone Detectors",
+        "operationId": "change_phone_detectors_api_v1_phone_detectors_put",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PhoneDetectors"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Changed"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/telegram/pairings": {
       "post": {
         "summary": "Begin",
@@ -2220,6 +2322,46 @@
             "content": {
               "application/json": {
                 "schema": {}
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/recordings/event/{event}": {
+      "get": {
+        "summary": "Of Event",
+        "description": "That of an event which a phone was told of.",
+        "operationId": "of_event_api_v1_recordings_event__event__get",
+        "parameters": [
+          {
+            "name": "event",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Event"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Recording"
+                }
               }
             }
           },
@@ -4017,6 +4159,10 @@
             "type": "boolean",
             "title": "Alarm"
           },
+          "app": {
+            "type": "boolean",
+            "title": "App"
+          },
           "connection": {
             "anyOf": [
               {
@@ -4045,6 +4191,7 @@
           "classes",
           "recipients",
           "alarm",
+          "app",
           "connection",
           "asks"
         ],
@@ -4086,6 +4233,11 @@
           "alarm": {
             "type": "boolean",
             "title": "Alarm",
+            "default": false
+          },
+          "app": {
+            "type": "boolean",
+            "title": "App",
             "default": false
           },
           "connection": {
@@ -5696,6 +5848,10 @@
           "this": {
             "type": "boolean",
             "title": "This"
+          },
+          "alerts": {
+            "type": "boolean",
+            "title": "Alerts"
           }
         },
         "type": "object",
@@ -5703,7 +5859,8 @@
           "id",
           "name",
           "paired",
-          "this"
+          "this",
+          "alerts"
         ],
         "title": "PairedDevice"
       },
@@ -5808,6 +5965,41 @@
           "step"
         ],
         "title": "PairingState"
+      },
+      "PhoneAlerts": {
+        "properties": {
+          "key": {
+            "type": "string",
+            "title": "Key"
+          },
+          "on": {
+            "type": "boolean",
+            "title": "On"
+          }
+        },
+        "type": "object",
+        "required": [
+          "key",
+          "on"
+        ],
+        "title": "PhoneAlerts",
+        "description": "Whether this phone takes alerts, and what it asks for them with."
+      },
+      "PhoneDetectors": {
+        "properties": {
+          "detectors": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Detectors"
+          }
+        },
+        "type": "object",
+        "required": [
+          "detectors"
+        ],
+        "title": "PhoneDetectors"
       },
       "PictureCount": {
         "properties": {
@@ -6914,6 +7106,34 @@
         ],
         "title": "Stretch"
       },
+      "Subscription": {
+        "properties": {
+          "endpoint": {
+            "type": "string",
+            "maxLength": 2000,
+            "pattern": "^https://[^/]",
+            "title": "Endpoint"
+          },
+          "p256dh": {
+            "type": "string",
+            "pattern": "^[\\w-]{87}$",
+            "title": "P256Dh"
+          },
+          "auth": {
+            "type": "string",
+            "pattern": "^[\\w-]{22}$",
+            "title": "Auth"
+          }
+        },
+        "type": "object",
+        "required": [
+          "endpoint",
+          "p256dh",
+          "auth"
+        ],
+        "title": "Subscription",
+        "description": "Where a phone takes messages, wherever it is, and what only it can read\nthem with (RFC 8291)."
+      },
       "Tally": {
         "properties": {
           "left": {
@@ -7047,6 +7267,8 @@
               "confirm_test_alert",
               "ntfy_refused",
               "ntfy_unreachable",
+              "push_refused",
+              "push_unreachable",
               "recipient_exists",
               "recipient_gone",
               "telegram_in_use",
@@ -7633,6 +7855,117 @@
           "frames"
         ],
         "title": "Looking",
+        "type": "object"
+      },
+      "PhoneAlert": {
+        "description": "What a phone shows of an event. Its picture follows, an AVIF file, unless\nthe phone has it already.",
+        "properties": {
+          "type": {
+            "const": "alert",
+            "default": "alert",
+            "title": "Type",
+            "type": "string"
+          },
+          "event": {
+            "title": "Event",
+            "type": "string"
+          },
+          "matter": {
+            "title": "Matter",
+            "type": "string"
+          },
+          "detector": {
+            "title": "Detector",
+            "type": "string"
+          },
+          "detector_name": {
+            "title": "Detector Name",
+            "type": "string"
+          },
+          "title": {
+            "title": "Title",
+            "type": "string"
+          },
+          "text": {
+            "title": "Text",
+            "type": "string"
+          },
+          "at": {
+            "format": "date-time",
+            "title": "At",
+            "type": "string"
+          },
+          "rings": {
+            "title": "Rings",
+            "type": "boolean"
+          },
+          "go": {
+            "title": "Go",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "event",
+          "matter",
+          "detector",
+          "detector_name",
+          "title",
+          "text",
+          "at",
+          "rings",
+          "go"
+        ],
+        "title": "PhoneAlert",
+        "type": "object"
+      },
+      "PhoneClip": {
+        "description": "A part of the clip of an event, an MP4 file. Its bytes follow.",
+        "properties": {
+          "type": {
+            "const": "clip",
+            "default": "clip",
+            "title": "Type",
+            "type": "string"
+          },
+          "event": {
+            "title": "Event",
+            "type": "string"
+          },
+          "part": {
+            "title": "Part",
+            "type": "integer"
+          },
+          "parts": {
+            "title": "Parts",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "event",
+          "part",
+          "parts"
+        ],
+        "title": "PhoneClip",
+        "type": "object"
+      },
+      "PhoneNotice": {
+        "description": "Something else to tell a person.",
+        "properties": {
+          "type": {
+            "const": "notice",
+            "default": "notice",
+            "title": "Type",
+            "type": "string"
+          },
+          "text": {
+            "title": "Text",
+            "type": "string"
+          }
+        },
+        "required": [
+          "text"
+        ],
+        "title": "PhoneNotice",
         "type": "object"
       },
       "Revisions": {

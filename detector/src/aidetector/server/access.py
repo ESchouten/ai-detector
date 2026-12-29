@@ -17,7 +17,7 @@ from collections.abc import Callable, Mapping
 from dataclasses import dataclass, replace
 from urllib.parse import urlsplit
 
-from aidetector.server.notes import Noted, Notes, PairedDevice
+from aidetector.server.notes import Noted, Notes, PairedDevice, Subscription
 from aidetector.server.problems import Problem
 
 YEAR = 365 * 24 * 60 * 60
@@ -116,6 +116,32 @@ class Access:
 
         self.notes.change(added)
         return key, device
+
+    def subscribe(
+        self, id: str, push: Subscription | None, language: str | None = None
+    ) -> None:
+        """Where this device takes alerts from now on, and in what language."""
+        if push:
+            # As another device, for a phone that was paired before.
+            self.unsubscribe(push)
+        self._change(
+            lambda device: device.id == id, {"push": push, "language": language}
+        )
+
+    def unsubscribe(self, push: Subscription) -> None:
+        self._change(lambda device: device.push == push, {"push": None})
+
+    def _change(
+        self, which: Callable[[PairedDevice], bool], change: dict[str, object]
+    ) -> None:
+        self.notes.change(
+            lambda noted: {
+                "devices": [
+                    device.model_copy(update=change) if which(device) else device
+                    for device in self._valid(noted)
+                ]
+            }
+        )
 
     def revoke(self, id: str) -> None:
         self.notes.change(

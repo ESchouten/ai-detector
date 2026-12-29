@@ -43,6 +43,7 @@ class Chosen:
     cameras: Mapping[str, WatchedConfig]
     recipients: Sequence[str] = ()
     alarm: bool = False
+    app: bool = False
     connection: str | None = None
     """The AI connection its question is asked through; none to not ask it."""
     classes_off: Collection[str] | None = None
@@ -85,8 +86,9 @@ def alerting(detector: DetectorConfig, recipients: Sequence[str]) -> DetectorCon
     return changed(detector, exporters=exporters)
 
 
-def ringing(detector: DetectorConfig, alarm: bool) -> DetectorConfig:
-    exporters = changed(detector.exporters, alarm=alarm)
+def telling(detector: DetectorConfig, **phones: bool) -> DetectorConfig:
+    """The detector that rings the `alarm` or alerts the `app`, or does not."""
+    exporters = changed(detector.exporters, **phones)
     return changed(detector, exporters=exporters)
 
 
@@ -164,7 +166,8 @@ def save_detector(
     saved = _without(changed(saved, **changes), chosen.classes_off)
     if chosen.undo_changes:
         saved = without_changes(saved)
-    saved = ringing(alerting(saved, chosen.recipients), chosen.alarm)
+    saved = alerting(saved, chosen.recipients)
+    saved = telling(saved, alarm=chosen.alarm, app=chosen.app)
     id = id or new_id("detector", settings.detectors)
     detectors = {**settings.detectors, id: look_as_preset(saved, presets)}
     return settings.having(detectors=detectors), id
@@ -226,6 +229,7 @@ def detect_on(
         cameras={camera_id: WatchedConfig() for camera_id in added},
         recipients=list(settings.recipients),
         alarm=settings.alarm is not None,
+        app=any(d.exporters.app for d in settings.detectors.values()),
         connection=connections[0] if len(connections) == 1 else None,
     )
     return save_detector(settings, None, new, {id: preset})[0]

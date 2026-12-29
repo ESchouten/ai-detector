@@ -11,8 +11,12 @@ from aidetector.configuration.services import (
     RecipientConfig,
 )
 from aidetector.server.problems import Problem, gone
-from aidetector.server.settings.detectors import alerting, alerts, ringing
-from aidetector.server.settings.following import asked_through, look_as_preset
+from aidetector.server.settings.detectors import alerting, alerts, telling
+from aidetector.server.settings.following import (
+    asked_through,
+    brought_for,
+    look_as_preset,
+)
 from aidetector.server.settings.model import (
     Settings,
     called,
@@ -102,12 +106,31 @@ def save_alarm(
     """The phone alarm, which these detectors ring."""
     _existing(settings, detectors)
     settings = settings.having(alarm=AlarmConfig(topic=topic, outages=outages))
-    return _each(settings, lambda id, detector: ringing(detector, id in detectors))
+    return _each(settings, lambda id, d: telling(d, alarm=id in detectors))
 
 
 def remove_alarm(settings: Settings) -> Settings:
-    silent = _each(settings, lambda _, detector: ringing(detector, False))
+    silent = _each(settings, lambda _, d: telling(d, alarm=False))
     return silent.having(alarm=None)
+
+
+# ---- phones that have the app -----------------------------------------------------------
+
+
+def save_app(settings: Settings, detectors: Collection[str]) -> Settings:
+    """These detectors alert the phones that have the app."""
+    _existing(settings, detectors)
+    return _each(settings, lambda id, d: telling(d, app=id in detectors))
+
+
+def begin_app(settings: Settings) -> Settings:
+    """For the first of these phones: every detector that detects something
+    alerts it, unless a person chose which ones do."""
+    if any(detector.exporters.app for detector in settings.detectors.values()):
+        return settings
+    return save_app(
+        settings, [id for id in settings.detectors if not brought_for(settings, id)]
+    )
 
 
 # ---- AI connections ---------------------------------------------------------------------

@@ -18,6 +18,7 @@ from pydantic import (
     AwareDatetime,
     BaseModel,
     ConfigDict,
+    Field,
     ValidationError,
     ValidatorFunctionWrapHandler,
     WrapValidator,
@@ -38,6 +39,17 @@ def _or_none(value: Any, read: ValidatorFunctionWrapHandler) -> Any:
 type Note[T] = Annotated[T | None, WrapValidator(_or_none)]
 
 
+class Subscription(BaseModel):
+    """Where a phone takes messages, wherever it is, and what only it can read
+    them with (RFC 8291)."""
+
+    model_config = ConfigDict(frozen=True)
+
+    endpoint: Annotated[str, Field(pattern=r"^https://[^/]", max_length=2000)]
+    p256dh: Annotated[str, Field(pattern=r"^[\w-]{87}$")]
+    auth: Annotated[str, Field(pattern=r"^[\w-]{22}$")]
+
+
 class PairedDevice(BaseModel):
     """A device that may open the app. Only the hash of its key is kept."""
 
@@ -50,6 +62,10 @@ class PairedDevice(BaseModel):
     """In milliseconds since the epoch, as version 1.0 noted it, and so is
     `expires`."""
     expires: float
+    push: Subscription | None = None
+    """For who wants alerts on this phone."""
+    language: str | None = None
+    """What that asked for them in."""
 
 
 class Noted(BaseModel):
@@ -60,6 +76,8 @@ class Noted(BaseModel):
     port: Note[int] = None
     """The port the server moved to when another program had its own."""
     devices: Note[list[PairedDevice]] = None
+    push_key: Note[str] = None
+    """What alerts to phones are signed with."""
     outages: Note[dict[str, AwareDatetime]] = None
     """The cameras people were warned about, and since when each is not watched."""
 

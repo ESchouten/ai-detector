@@ -1,6 +1,6 @@
 # AI Detector
 
-AI Detector watches your cameras on your own computer, records what it is asked to look for, and shows it in its app: on that computer, and in any browser on your network. Alerts on your phone, as a Telegram message or a loud alarm, and a second check by an AI model are optional. Nothing runs on a server of ours.
+AI Detector watches your cameras on your own computer, records what it is asked to look for, and shows it in its app: on that computer, and in any browser on your network. Alerts on your phone, in its app, as a Telegram message or as a loud alarm, and a second check by an AI model are optional. Nothing runs on a server of ours.
 
 ## Install
 
@@ -20,7 +20,7 @@ Open **AI Detector**. Setup opens in its window, in English, Dutch, German, Fren
 
 1. **Which cameras are there?** The cameras on your network are found by themselves. A login that they ask for is asked once for all of them. You see a picture of each, and give it a name.
 2. **What should it look for?** Tick it under each camera, such as heat or calving.
-3. **Who gets the alerts?** Connect Telegram, or an alarm that rings a phone loudly. **Start watching** opens the app once the cameras are really being watched.
+3. **Who gets the alerts?** Connect Telegram, or an alarm that rings a phone loudly. An Android phone with [the app](app/README.md#on-a-phone) gets them too. **Start watching** opens the app once the cameras are really being watched.
 
 Recognising cows is experimental and off until you switch it on under **Settings → Experimental**. [Agrigate](https://github.com/ESchouten/agrigate), which knows who comes out of a milking robot or a gate, can then give them their numbers; one on your network is found automatically.
 

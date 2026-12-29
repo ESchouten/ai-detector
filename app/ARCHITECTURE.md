@@ -9,7 +9,7 @@ All of it is one Gradle module, [`composeApp`](composeApp/), in the package `com
 | Part | What it has |
 | --- | --- |
 | [`api`](composeApp/src/commonMain/kotlin/com/eschouten/aidetector/api/) | The server's API: [`Api`](composeApp/src/commonMain/kotlin/com/eschouten/aidetector/api/Api.kt) has a function for each call, which answers or throws a `Problem`, and the types beside it |
-| [`app`](composeApp/src/commonMain/kotlin/com/eschouten/aidetector/app/) | What the app knows: [`Session`](composeApp/src/commonMain/kotlin/com/eschouten/aidetector/app/Session.kt) the settings and how watching goes, `Live` what the cameras show, and `found` which servers are on the network of a phone |
+| [`app`](composeApp/src/commonMain/kotlin/com/eschouten/aidetector/app/) | What the app knows: [`Session`](composeApp/src/commonMain/kotlin/com/eschouten/aidetector/app/Session.kt) the settings and how watching goes, `Live` what the cameras show, `found` which servers are on the network of a phone, and `Inbox` the alerts that a phone got |
 | [`texts`](composeApp/src/commonMain/kotlin/com/eschouten/aidetector/texts/) | Languages, and dates and sizes as people write them |
 | [`ui`](composeApp/src/commonMain/kotlin/com/eschouten/aidetector/ui/) | What pages are made of: the theme, buttons, fields, the tag with a name, the live picture, the floor map |
 | [`screens`](composeApp/src/commonMain/kotlin/com/eschouten/aidetector/screens/) | The pages of the app: `Today` with `Matters`, `Site` with `Moment`, `Recordings`, `Search` with `One`, and the settings |
@@ -63,6 +63,10 @@ It goes on without its window, and where the system shows no icon beside the clo
 A phone has a key where a browser has a cookie, and `PhoneApp` keeps it with the address of the server. That address is in the code to scan, and the server also says it on the network, as the service "AI Detector" (`Platform.nearby`). While the server does not answer, the app looks there for the one that its key fits, because a computer can get another address.
 
 Android scans with the scanner of Google Play services, which runs outside the app, so nobody is asked for the camera. A phone without it fills in the address and the code.
+
+Alerts reach an Android phone as [Web Push](../detector/ARCHITECTURE.md#alerts-on-phones), which needs no account and no project at Google. The [UnifiedPush](https://unifiedpush.org) libraries register the phone with Google Play services, or with an app such as ntfy where those are missing, and decrypt what comes in. `AlertService` hears it while the app is closed. [`Inbox`](composeApp/src/commonMain/kotlin/com/eschouten/aidetector/app/Inbox.kt) keeps each event in a folder of its own, puts the parts of its clip together, and tells the server what a person made of it once that answers. `Notifications` shows one for all that is about the same. Each time that the app reaches its server, `reached` brings that up to date with where the phone gets its messages.
+
+The app for Android is in no store, so [`Updater`](composeApp/src/androidMain/kotlin/com/eschouten/aidetector/android/Updater.kt) brings it up to the version of its server, from the same release. Android checks that the same key signed both. It asks the person the first time. After that the app may do it unseen, and from Android 14 on it tells when nobody uses the app.
 
 ## Tests
 

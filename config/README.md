@@ -7,7 +7,7 @@ Settings live in the data folder, outside the installed program. The [user guide
 | File or folder | Holds | Owner |
 | --- | --- | --- |
 | `config.json` | Everything a person sets, for the detector and its server | The [configuration models](../detector/src/aidetector/configuration/); only the server's [settings](../detector/src/aidetector/server/settings/) write it |
-| `app.json` | What the server notes about this computer: whether it has to watch, the devices that may connect, its port and the outages it told about | The server's [notes](../detector/src/aidetector/server/notes.py) |
+| `app.json` | What the server notes about this computer: whether it has to watch, the devices that may connect, where alerts to a phone go and the key that signs them, its port and the outages it told about | The server's [notes](../detector/src/aidetector/server/notes.py) |
 | `presets/` | Optional presets of this installation: detector files in it, [identity](#identity-presets) files in `presets/identity/`, [kinds](#kinds) in `presets/kind/` | The server's [presets](../detector/src/aidetector/server/settings/presets.py), which only read them |
 
 The three schemas in this folder are generated from the Python code:

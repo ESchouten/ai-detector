@@ -6,9 +6,20 @@ The app of AI Detector: what asks for you, the cameras and what they recorded, w
 
 - **On the computer that watches**, it is the program you open. Closing its window does not stop it: it stays beside the clock, and goes on watching. **Quit AI Detector** there stops it.
 - **In a browser** on the same network, the same app opens at the address under **Settings → Phones and computers**. On a phone, add it to the home screen to open it like an app.
-- **As an app for Android and iPhone**, which is not in the stores yet. It finds the computer on your network, also when that gets another address later. On Android, **Scan the code** connects it at once.
+- **As an app for Android**, which also [alerts you away from home](#on-a-phone). There is one for iPhone too, which is not in the App Store yet. Both find the computer on your network, also when that gets another address later. On Android, **Scan the code** connects it at once.
 
 Another device needs a code once, which that same page shows, also as a QR code. A code is valid for five minutes, for one device. Connected devices are listed there and can be removed. The connection is not encrypted, so use a network you trust.
+
+## On a phone
+
+The Android app is in no store. Open AI Detector in the browser of the phone, tap **Download**, and allow the browser to install it.
+
+- **Alerts** come with a picture and a clip of eight seconds, wherever the phone is, and without an account anywhere. They go by way of Google's push service, encrypted so that only your phone can read them. The app asks for them once it is connected; **Who gets the alerts** has a switch for each phone, and what they hear of. Tap one to see the clip. **Correct** and **Not right** are under it, and AI Detector hears what you chose once the phone is on its network again.
+- **Away from home**, the app shows the alerts that this phone got, the last hundred. For the cameras and all recordings, the phone has to be on the network of AI Detector.
+- **Loud** are those for which somebody has to go at once, such as a calving: they sound like the alarm clock of the phone, also when it is silent. The settings of the phone have a sound for each detector.
+- **New versions** go along with those of AI Detector. The app offers one on **Today**; the first time, Android asks whether it may install apps. From Android 14 on, it installs the next ones by itself when nobody uses it.
+
+A phone without Google Play services gets alerts when it has an app that passes them on, such as ntfy. A clip is left out when many alerts come at once, and is in the recording.
 
 ## Finding your way
 
@@ -54,7 +65,7 @@ Type a number or name to find one. Her page has a picture that follows her while
 
 What a camera looks for is set at that camera. The rest is behind the gear on **Today**:
 
-- **Who gets the alerts** connects phones, groups and channels on Telegram, with quiet hours in which messages come without sound. Under an alert are buttons to review it. Of a cow whose name is known, the raised tail, the calving and the calf each give one alert a day; all of it is still recorded. The **phone alarm** rings loudly, also at night, with the free ntfy app. Whoever knows the name of the alarm can hear it, so keep it to yourself.
+- **Who gets the alerts** has the phones with [the app](#on-a-phone), and connects phones, groups and channels on Telegram, with quiet hours in which messages come without sound. Under an alert are buttons to review it. Of a cow whose name is known, the raised tail, the calving and the calf each give one alert a day; all of it is still recorded. The **phone alarm** rings loudly, also at night, with the free ntfy app. Whoever knows the name of the alarm can hear it, so keep it to yourself.
 - **Agrigate**, there once cows are recognised, knows who is somewhere, so they get their name as they leave a milking robot or a feeding station. The exit is found automatically, or tap it in the picture. The page also shows whether the systems that Agrigate reads still answer, such as T4C. Once one is gone for five minutes, for example because its password was changed, **Today** says so.
 - **Phones and computers** connects them.
 - **Check by an AI** connects a service that looks at a recording before anybody gets an alert. That is for heat: calvings it does not recognise reliably enough yet, so those are told without it. A connection to Google asks its free models in turn, each with a daily limit of its own, and takes newer ones with an update unless you chose others.

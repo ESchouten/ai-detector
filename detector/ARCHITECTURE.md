@@ -281,7 +281,7 @@ A question of `vlm` is asked only when it names a connection, one of `ai_connect
 
 Fallback is finite and specific. Provider errors and invalid answers move to the next model; a media encoding failure skips that verifier entry so another strategy can run; exhausting all entries is failed verification. A valid negative answer is final. The answer model has one Boolean field, `detected`, and is both the schema sent to the provider and the validator of its reply.
 
-`EventDelivery` applies each destination's `ExportPolicy` before calling its exporter, so calling an adapter directly would bypass confidence and rejection filtering. Destinations are attempted independently, one after the other: the phone alarm first, because it needs no video, then the recording, Telegram and webhooks. Expected failures are recorded; an unexpected one stops the worker after the others have been attempted.
+`EventDelivery` applies each destination's `ExportPolicy` before calling its exporter, so calling an adapter directly would bypass confidence and rejection filtering. Destinations are attempted independently, one after the other: the phone alarm and the phones that have the app first, because neither waits for a whole video, then the recording, Telegram and webhooks. Expected failures are recorded; an unexpected one stops the worker after the others have been attempted.
 
 Media is encoded once per requested variant and shared between destinations; the cache weakly references its event and is dropped with it. Video decodes JPEG-compressed window frames one at a time and pipes each to FFmpeg as it is prepared, so a second clip is neither held in memory nor written to disk; an attempt to fit a size limit prepares the frames again. Disk events get unique directories and become visible only when media and metadata are complete; strategy `"ALL"` writes already-compressed frame JPEGs directly. Raw pixels are never modified by overlays.
 
@@ -445,6 +445,7 @@ What runs the models is chosen in the inference adapters; the domain and applica
 | [`monitoring/`](src/aidetector/server/monitoring/) | The detector's process, of which `supervisor.py` alone is the owner; how far it is, by its status records; when each camera was watched, the notices when one is not, and CUDA on Windows, with TensorRT, which is installed while monitoring runs without it. |
 | [`cameras/`](src/aidetector/server/cameras/), [`live.py`](src/aidetector/server/live.py) | Finding cameras, checking one before it is saved, following one whose address changed; what they show to whoever looks. |
 | [`telegram/`](src/aidetector/server/telegram/), [`ntfy.py`](src/aidetector/server/ntfy.py), [`texts.py`](src/aidetector/server/texts.py) | Connecting a chat and the reviews under alerts, the phone alarm, and the few words the server sends itself. |
+| [`phones.py`](src/aidetector/server/phones.py), [`push.py`](src/aidetector/server/push.py) | [Alerts on the phones](#alerts-on-phones) that have the app. |
 | [`providers/`](src/aidetector/server/providers/) | The systems that know individuals, such as Agrigate: each a module with a `Provider`. One passes on its own fields; the [file of the kind](../config/README.md#kinds) has the texts they go in. While the detector runs, the server looks every minute whether each still answers, and so do the systems it asks itself (`upstreams`); after five minutes without, the status says what is `out_of_reach`. |
 | [`recordings.py`](src/aidetector/server/recordings.py), [`individuals.py`](src/aidetector/server/individuals.py), [`models.py`](src/aidetector/server/models.py), [`storage.py`](src/aidetector/server/storage.py) | What the detector wrote, as people look through it, name it and remove it. Of a recording, no more is read than its folder tells until it is shown, or a filter asks for what is in it. |
 | [`matters.py`](src/aidetector/server/matters.py) | [What asks for a person](#what-asks-for-a-person), made of the recordings each time that somebody looks. |
@@ -465,6 +466,14 @@ What a person does about it is written into `metadata.json` of each of its recor
 
 Nothing is kept about individuals that belongs in a farm's own system, such as an insemination.
 
+### Alerts on phones
+
+A phone with the app is alerted wherever it is, by [Web Push](https://www.rfc-editor.org/rfc/rfc8030). When it asks for alerts it says where its messages go, usually to Google's push service, and with which key they are encrypted for it alone. The server signs each with a key of its own, made at the first use and kept in `app.json`, for which nobody has to register.
+
+A message holds 4 kB, so all of it is small. The detector gives an event as `alert`, with the cut-out of its best picture, and then as `alert_clip` the eight seconds around that, 426 pixels wide. `Phones` puts the event into the words of each phone's language and sends it with the picture as AVIF, in one message that wakes the phone. The clip follows in parts that do not, about eight. What cannot be sent is tried again until it is of no use any more: an alert after a day, a part of a clip after half an hour. No more than 60 parts wait for a phone at a time, because Google drops everything that waits, alerts too, above a hundred.
+
+A phone that the service says is gone, or that is disconnected in the app, gets nothing any more.
+
 Its tests, in [`tests/server/`](tests/server/), are of what the app asks and gets. Programs that stand in for the detector, FFmpeg and uv are in `programs/`, and requests to the outside are answered by the tests. [`tests/e2e/`](tests/e2e/) goes from setup to an alert on Telegram with the real detector.
 
 ## The connection with the server
@@ -473,8 +482,9 @@ The [server](#the-server) starts the detector with `--managed`. From then on the
 
 | Message | Says |
 | --- | --- |
-| `status` | How far a detector is and what goes well or wrong, with the IDs of the camera, the detector and the destination (`disk-N`, `telegram-N`, `webhook-N` or `alarm`), and a `reason` from a fixed list where there is more to say: the app puts it into words. The server derives readiness from these and their freshness, never from log text or from the process having started. |
+| `status` | How far a detector is and what goes well or wrong, with the IDs of the camera, the detector and the destination (`disk-N`, `telegram-N`, `webhook-N`, `alarm` or `app`), and a `reason` from a fixed list where there is more to say: the app puts it into words. The server derives readiness from these and their freshness, never from log text or from the process having started. |
 | `cameras`, `picture`, `frame` | What there is to see [live](#live-pictures). |
+| `alert`, `alert_clip` | An event for the [phones that have the app](#alerts-on-phones), and its clip once that is made. |
 | `watch` | To the detector: what someone looks at now. |
 | `happened`, `known` | To the detector: what an outside system says happened at its [places](#names-given), and which individuals it knows, with what messages can tell of each. |
 | `words` | To the detector: how its messages on Telegram say something in the language of the app, such as `Cow {name}` for an individual of a kind. A detector run alone has English of its own. |

@@ -143,10 +143,10 @@ def test_a_phone_is_greeted_and_from_then_on_alerted(farm, connected, outside, l
     assert before["on"] is False
     snapshot = ok(app.put("/phone", json=phone.subscription))["snapshot"]
     assert [detector["app"] for detector in snapshot["detectors"]] == [True]
+    assert snapshot["phones"] == ["Kim"]
     [greeting] = phone.told("notice")
     assert greeting["text"].startswith("Alerts arrive on this phone")
     assert ok(app.get("/phone")) == {**before, "on": True}
-    assert [device["alerts"] for device in ok(local.get("/devices"))] == [True]
     # The push service can see that these are of the server it was asked for.
     [request] = phone.requests
     assert Vapid02.verify(request.headers["authorization"])
@@ -260,7 +260,15 @@ def test_a_phone_that_wants_no_alerts_or_is_forgotten_gets_none(
     # Its app was removed, which its push service knows.
     lou.answer = 410
     happens(farm)
-    until(lambda: not any(d["alerts"] for d in ok(local.get("/devices"))))
+    until(lambda: ok(local.get("/snapshot"))["phones"] == [])
+
+
+def test_what_is_looked_for_later_alerts_the_phones_too(local, connected, outside):
+    phone = Phone(outside)
+    ok(connected(phone).put("/phone", json=phone.subscription))
+    task = {"kind": "cow", "preset": "cow-catcher", "cameras": [add_camera(local)]}
+    [detector] = ok(local.put("/tasks", json=[task]))["snapshot"]["detectors"]
+    assert detector["app"] is True
 
 
 def test_which_detectors_alert_the_phones_is_chosen(farm, connected, outside, local):

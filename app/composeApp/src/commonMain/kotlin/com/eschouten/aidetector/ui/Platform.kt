@@ -2,11 +2,18 @@ package com.eschouten.aidetector.ui
 
 import androidx.compose.runtime.staticCompositionLocalOf
 import com.eschouten.aidetector.api.Api
+import com.eschouten.aidetector.app.Push
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.emptyFlow
 
+/** What was set on this device alone, by its name. */
+interface Memory {
+  fun kept(name: String): String?
+  fun keep(name: String, value: String?)
+}
+
 /** What the app does differently where it runs. */
-interface Platform {
+interface Platform : Memory {
   /** What a person calls this device in a list of them. */
   val deviceName: String
 
@@ -28,16 +35,18 @@ interface Platform {
    *  gets a copy. */
   suspend fun playable(api: Api, url: String): String = url
 
-  /** What was set on this device alone, by its name. */
-  fun kept(name: String): String?
-  fun keep(name: String, value: String?)
-
   /** Reads the code that a computer shows to scan; none when a person thinks better of it. Without
    *  this, the camera of the device opens what is in the code in a browser. */
   val scan: (suspend () -> String?)? get() = null
 
   /** What says on the network that it is an AI Detector, as long as somebody listens. */
   val nearby: Flow<Nearby> get() = emptyFlow()
+
+  /** What brings alerts to a phone wherever it is; none where only the server can be asked. */
+  val push: Push? get() = null
+
+  /** The newer version that a phone app without a store goes to; none elsewhere. */
+  val newerApp: NewerApp? get() = null
 
   /** How this page gets among the apps of a phone; none where it already is, or cannot be. */
   val homeScreen: HomeScreen? get() = null
@@ -53,6 +62,18 @@ val LocalPlatform = staticCompositionLocalOf<Platform> { error("No platform") }
 class Nearby(val hosts: List<String>, val port: Int)
 
 enum class HomeScreen { Apple, Android }
+
+/** Brings the app of a phone to another version. */
+interface NewerApp {
+  /** A newer version is on this phone, and only has to be put in place. */
+  val ready: Boolean
+
+  /** Gets the app of this [version] from this address. Without internet nothing happens. */
+  suspend fun fetch(version: String, address: String)
+
+  /** Puts it in place, for which a person may have to say yes. The app closes for that. */
+  suspend fun install()
+}
 
 /** The desktop app on its computer. */
 interface Computer {

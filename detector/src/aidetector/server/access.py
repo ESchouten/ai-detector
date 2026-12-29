@@ -70,6 +70,10 @@ class Access:
     def devices(self) -> list[PairedDevice]:
         return self._valid(self.notes.read())
 
+    def phones(self) -> list[PairedDevice]:
+        """Those that take alerts."""
+        return [device for device in self.devices() if device.push]
+
     def _valid(self, noted: Noted) -> list[PairedDevice]:
         return [d for d in noted.devices or [] if d.expires > self.now() * 1000]
 

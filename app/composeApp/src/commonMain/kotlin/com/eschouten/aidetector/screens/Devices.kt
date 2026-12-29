@@ -24,6 +24,7 @@ import com.eschouten.aidetector.api.Access
 import com.eschouten.aidetector.api.PairedDevice
 import com.eschouten.aidetector.api.PairingCode
 import com.eschouten.aidetector.api.Problem
+import com.eschouten.aidetector.app.androidApp
 import com.eschouten.aidetector.texts.duration
 import com.eschouten.aidetector.texts.moment
 import com.eschouten.aidetector.texts.t
@@ -38,10 +39,12 @@ import com.eschouten.aidetector.ui.Line
 import com.eschouten.aidetector.ui.LocalPlatform
 import com.eschouten.aidetector.ui.LocalSession
 import com.eschouten.aidetector.ui.MainButton
+import com.eschouten.aidetector.ui.NewerApp
 import com.eschouten.aidetector.ui.Note
 import com.eschouten.aidetector.ui.Page
 import com.eschouten.aidetector.ui.ProblemNote
 import com.eschouten.aidetector.ui.Quiet
+import com.eschouten.aidetector.ui.QuietButton
 import com.eschouten.aidetector.ui.ScanCode
 import com.eschouten.aidetector.ui.Section
 import com.eschouten.aidetector.ui.Show
@@ -66,7 +69,7 @@ fun DevicesPage() {
   var forgetting by remember { mutableStateOf<PairedDevice?>(null) }
   val work = rememberWork()
   Page(SettingsPage.Devices.title) {
-    LocalPlatform.current.homeScreen?.let { HomeScreenNote(it) }
+    LocalPlatform.current.homeScreen?.let { AppNote(it, session.access.version) }
     if (session.access.device == Access.Device.Local) NewDevice(devices.value.orEmpty(), devices::reload)
     else Note(t("Other devices are connected on the computer of AI Detector itself: open this page there."))
     ProblemNote(work.problem)
@@ -159,11 +162,29 @@ private fun Code(code: PairingCode, left: Duration, onAgain: () -> Unit) = Group
   }
 }
 
+/** How a phone that shows this in its browser gets it among its apps: those of a release on Android as
+ *  a real one. */
 @Composable
-private fun HomeScreenNote(how: HomeScreen) = Note(
-  when (how) {
-    HomeScreen.Apple -> t("In Safari, tap Share and then Add to Home Screen.")
-    HomeScreen.Android -> t("Open the menu of the browser (⋮) and tap Add to home screen.")
-  },
-  title = t("Open it like an app on this device"),
-)
+fun AppNote(how: HomeScreen, version: String) {
+  val platform = LocalPlatform.current
+  val app = if (how == HomeScreen.Android) androidApp(version) else null
+  if (app != null) Note(t("It also alerts you when you are not at home, with a picture and a short clip."), title = t("There is an app for this phone")) {
+    QuietButton(t("Download"), { platform.open(app) }, icon = Icons.Save)
+  } else Note(
+    when (how) {
+      HomeScreen.Apple -> t("In Safari, tap Share and then Add to Home Screen.")
+      HomeScreen.Android -> t("Open the menu of the browser (⋮) and tap Add to home screen.")
+    },
+    title = t("Open it like an app on this device"),
+  )
+}
+
+/** Offers the version of this app that goes along with the server, once that is on this phone. */
+@Composable
+fun NewerAppNote(newer: NewerApp) {
+  val work = rememberWork()
+  if (newer.ready) Note(t("The app closes for that. Open it again afterwards."), title = t("There is a new version of this app")) {
+    QuietButton(t("Update now"), { work.start { newer.install() } }, icon = Icons.Update, busy = work.busy)
+  }
+  ProblemNote(work.problem)
+}

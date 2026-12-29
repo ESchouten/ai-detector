@@ -65,20 +65,12 @@ class PairedDevice(BaseModel):
     """In seconds since the epoch."""
     this: bool
     """It is the one that asks."""
-    alerts: bool
-    """It is a phone that takes alerts."""
 
 
 @router.get("/devices")
 def devices(server: Server, device: Device) -> list[PairedDevice]:
     return [
-        PairedDevice(
-            id=d.id,
-            name=d.name,
-            paired=d.created / 1000,
-            this=d.id == device,
-            alerts=d.push is not None,
-        )
+        PairedDevice(id=d.id, name=d.name, paired=d.created / 1000, this=d.id == device)
         for d in server.access.devices()
     ]
 

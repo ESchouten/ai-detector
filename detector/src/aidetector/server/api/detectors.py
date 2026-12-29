@@ -102,8 +102,14 @@ async def save_tasks(body: list[Task], edit: Edit) -> Changed:
     def on_these_cameras(settings: Settings) -> Settings:
         for task in body:
             if task.preset:
-                preset, name = presets[task.preset], edit.detects(task.preset)
-                settings = detect_on(settings, task.preset, preset, task.cameras, name)
+                settings = detect_on(
+                    settings,
+                    task.preset,
+                    presets[task.preset],
+                    task.cameras,
+                    edit.detects(task.preset),
+                    app=bool(server.access.phones()),
+                )
             elif task.kind:
                 settings = recognise_on(settings, task.kind, task.cameras)
         return settings

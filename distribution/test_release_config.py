@@ -11,7 +11,7 @@ from release_config import release_config
 
 
 def config(ref: str, run_number: int = 42) -> dict[str, str]:
-    return release_config(ref, "example/detector", run_number, 123456)
+    return release_config(ref, "example/detector", run_number)
 
 
 class ReleaseConfigTest(unittest.TestCase):
@@ -36,7 +36,7 @@ class ReleaseConfigTest(unittest.TestCase):
             ("refs/tags/test-barn", "test-barn", "0.0.42"),
             ("refs/tags/v1.0.0-rc.0", "v1.0.0-rc.0", "1.0.0-rc.0"),
             # The same again when a run that failed is tried again.
-            ("refs/heads/rework-stars", "test-run-123456", "0.0.42"),
+            ("refs/heads/rework-stars", "test-0.0.42", "0.0.42"),
         ):
             with self.subTest(ref=ref):
                 preview = config(ref)
@@ -70,7 +70,6 @@ class ReleaseConfigTest(unittest.TestCase):
                 "GITHUB_REF": "refs/tags/test-barn",
                 "GITHUB_REPOSITORY": "example/detector",
                 "GITHUB_RUN_NUMBER": "42",
-                "GITHUB_RUN_ID": "123456",
                 "GITHUB_OUTPUT": str(output),
             }
             command = [sys.executable, Path(__file__).with_name("release_config.py")]

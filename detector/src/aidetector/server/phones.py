@@ -176,9 +176,8 @@ class Phones:
         async with asyncio.TaskGroup() as giving:
             while True:
                 news = await self._news.get()
-                for device in self.access.devices():
-                    if device.push:
-                        giving.create_task(self._give(device.id, news))
+                for phone in self.access.phones():
+                    giving.create_task(self._give(phone.id, news))
 
     async def _give(self, id: str, news: _News) -> None:
         try:

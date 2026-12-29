@@ -15,7 +15,10 @@ import com.eschouten.aidetector.api.Status
 import com.eschouten.aidetector.api.StatusTold
 import com.eschouten.aidetector.api.Trouble
 import com.eschouten.aidetector.api.json
+import com.eschouten.aidetector.app.Push
+import com.eschouten.aidetector.ui.HomeScreen
 import com.eschouten.aidetector.ui.Nearby
+import com.eschouten.aidetector.ui.NewerApp
 import com.eschouten.aidetector.ui.Platform
 import io.ktor.http.ContentType
 import io.ktor.http.HttpStatusCode
@@ -57,7 +60,7 @@ class MadeUp : AutoCloseable {
 
   @Volatile
   var snapshot = Snapshot(
-    language = "en", chosen = true, cameras = emptyList(), detectors = emptyList(), recipients = emptyList(), alarm = null,
+    language = "en", chosen = true, cameras = emptyList(), detectors = emptyList(), phones = emptyList(), recipients = emptyList(), alarm = null,
     connections = emptyList(), googleModels = listOf("gemini/best", "gemini/next"), kinds = emptyList(), agrigate = null, heartbeat = null, detectorPresets = emptyList(),
     identityPresets = emptyList(), tasks = emptyList(), trouble = null,
   )
@@ -168,6 +171,9 @@ class Device(private val picked: ByteArray? = null) : Platform {
   override val languages = listOf("en")
   override var scan: (suspend () -> String?)? = null
   override var nearby = emptyFlow<Nearby>()
+  override var push: Push? = null
+  override var newerApp: NewerApp? = null
+  override var homeScreen: HomeScreen? = null
 
   override fun open(url: String) {
     opened += url

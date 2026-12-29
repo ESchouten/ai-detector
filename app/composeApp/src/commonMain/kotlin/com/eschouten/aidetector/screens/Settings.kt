@@ -76,6 +76,7 @@ fun SettingPage(page: SettingsPage) = when (page) {
 fun EditPage(what: Editable, id: String?) = when (what) {
   Editable.Camera -> CameraEditor(id)
   Editable.Detector -> DetectorEditor(id)
+  Editable.Phones -> PhonesEditor()
   Editable.Chat -> ChatEditor(id)
   Editable.Alarm -> AlarmEditor()
   Editable.Ai -> AiEditor(id)
@@ -135,7 +136,7 @@ private fun SettingsPage.now(): String? {
       val cameras = snapshot.kinds.flatMap { it.recognition?.cameras.orEmpty() }.distinct().size
       if (snapshot.kinds.none { it.recognition != null }) t("Off") else counted(cameras, "On {count} camera", "On {count} cameras")
     }
-    SettingsPage.Alerts -> all(snapshot.recipients.map { it.name } + listOfNotNull(snapshot.alarm?.let { t("Phone alarm") }), t("Nobody gets an alert"))
+    SettingsPage.Alerts -> all(snapshot.phones + snapshot.recipients.map { it.name } + listOfNotNull(snapshot.alarm?.let { t("Phone alarm") }), t("Nobody gets an alert"))
     SettingsPage.Agrigate -> snapshot.agrigate?.let { hostOf(it.url) } ?: t("Not connected")
     SettingsPage.Ai -> all(snapshot.connections.map { it.name ?: it.model.first() }, t("Off"))
     SettingsPage.Storage -> loaded("storage", session.revisions?.recordings) { session.api.storage() }.value?.let { t("{size} free", "size" to bytes(it.free)) }

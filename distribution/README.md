@@ -112,7 +112,7 @@ git tag test-2026-09-25-1
 git push origin test-2026-09-25-1
 ```
 
-GitHub runs **Application download** from that commit. When every platform passes, the installers are on the resulting **prerelease**: a Windows ZIP holding the setup EXE, a Mac DMG and a Linux DEB. The `.nupkg` files beside them are for automatic updates. The container image is published under the tag's name, and as the branch whose newest commit was tagged, such as `rework-stars`. The run can also be started by hand for a branch, which publishes to the same preview channel and that branch's image.
+GitHub runs **Application download** from that commit. When every platform passes, the installers are on the resulting **prerelease**: a Windows ZIP holding the setup EXE, a Mac DMG and a Linux DEB. The `.nupkg` files beside them are for automatic updates, and the APK is the app for Android. The container image is published under the tag's name, and as the branch whose newest commit was tagged, such as `rework-stars`. The run can also be started by hand for a branch, which publishes to the same preview channel and that branch's image. Its release gets the tag `test-0.0.N`, where phones look for the Android app that goes with their server; they do not find that of a tag you named yourself.
 
 Previews show version `0.0.N`, where `N` is the workflow's run number. Every release also has an internal build version `N.0.0` that orders builds across both channels, so a preview can follow an official release with a higher display version. Keep the workflow's file name and its run-number sequence.
 
@@ -130,11 +130,20 @@ A version with a prerelease suffix, such as `v1.0.0-rc.0`, is a release candidat
 
 The workflow builds, installs and tries every download. The new release takes the place of the one before it in the signed list of its system, where the other channel's newest stays. When every system has succeeded, the release is published with its downloads, and after that the lists are, which installed apps read from the fixed release **app-update-channels**. Runs wait for each other, because every release changes the same lists. Never edit or delete a published version: the lists refer to its packages.
 
-Three entries under **Settings → Secrets and variables → Actions** are required:
+These entries under **Settings → Secrets and variables → Actions** are required:
 
 - variable `SPARKLE_PUBLIC_KEY`: the base64 public Ed25519 key built into every installed app;
 - secret `SPARKLE_PRIVATE_KEY`: the 32-byte seed, base64-encoded, as exported by Sparkle's `generate_keys -x`;
-- secret `APT_SIGNING_KEY`: the armored private GPG key that signs the package list Ubuntu updates from, whose public half is in `linux/etc/apt/sources.list.d/ai-detector.sources`. When it is lost, replace both; Ubuntu installations then need one new package installed by hand.
+- secret `APT_SIGNING_KEY`: the armored private GPG key that signs the package list Ubuntu updates from, whose public half is in `linux/etc/apt/sources.list.d/ai-detector.sources`. When it is lost, replace both; Ubuntu installations then need one new package installed by hand;
+- secrets `ANDROID_KEYSTORE`, base64-encoded, and `ANDROID_KEYSTORE_PASSWORD`: the key that signs the app for Android. A phone takes a new version only when the same key signed it, so when it is lost, everybody has to remove the app and install it again. Make it once and keep a copy:
+
+  ```sh
+  keytool -genkeypair -keystore ai-detector.keystore -alias ai-detector -keyalg RSA -keysize 4096 -validity 20000 -dname "CN=AI Detector"
+  base64 < ai-detector.keystore | gh secret set ANDROID_KEYSTORE
+  gh secret set ANDROID_KEYSTORE_PASSWORD
+  ```
+
+From 2027, country by country, Android refuses apps from outside a store whose maker has not registered its name, `io.github.eschouten.aidetector`, and the fingerprint of this key in the [Android Developer Console](https://developer.android.com/developer-verification).
 
 The production Sparkle key is backed up in the maintainer's macOS login Keychain under account `io.github.eschouten.ai-detector`; `generate_keys --account io.github.eschouten.ai-detector -p` prints its public half. GitHub Secrets cannot be read back, so that Keychain entry is the backup. Never replace one half without the other: installed applications trust the public key they were built with. The public test keys in `fixtures/` must never sign a release.
 

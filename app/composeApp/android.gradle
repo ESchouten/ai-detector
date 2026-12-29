@@ -14,6 +14,8 @@ kotlin {
     androidMain.dependencies {
       implementation(libs.android.activity)
       implementation(libs.android.scanner)
+      implementation(libs.android.push)
+      implementation(libs.android.push.google)
       implementation(libs.dns.sd)
       implementation(libs.ktor.cio)
     }

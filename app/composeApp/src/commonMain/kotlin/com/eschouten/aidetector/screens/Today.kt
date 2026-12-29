@@ -73,6 +73,7 @@ import com.eschouten.aidetector.ui.Picture
 import com.eschouten.aidetector.ui.ProblemNote
 import com.eschouten.aidetector.ui.Quiet
 import com.eschouten.aidetector.ui.QuietButton
+import com.eschouten.aidetector.ui.Section
 import com.eschouten.aidetector.ui.Space
 import com.eschouten.aidetector.ui.Tone
 import com.eschouten.aidetector.ui.even
@@ -95,6 +96,9 @@ fun TodayPart(onMonitoring: () -> Unit) {
   ) {
     Head(now, onMonitoring)
     AlarmingNote(onMore = onMonitoring)
+    LocalPlatform.current.newerApp?.let { NewerAppNote(it) }
+    val push = LocalPlatform.current.push
+    if (push != null && !session.reachable && push.inbox.all.isNotEmpty()) Section(t("Alerts on this phone")) { ReceivedList(push) }
     attention.problem?.let { Failed(it, attention::reload) }
     val (alone, others) = now.partition { it.alone }
     alone.forEach { matter -> key(matter.recordings.last()) { Asks(listOf(matter)) { attention.value = it } } }

@@ -13,6 +13,8 @@ data class Snapshot(
   val chosen: Boolean,
   val cameras: List<Camera>,
   val detectors: List<Detector>,
+  /** The names of those that take alerts, in the app. */
+  val phones: List<String>,
   val recipients: List<Recipient>,
   val alarm: Alarm?,
   val connections: List<Connection>,
@@ -108,6 +110,8 @@ data class Detector(
   val classes: List<LookedFor>,
   val recipients: List<String>,
   val alarm: Boolean,
+  /** It alerts the phones that take alerts. */
+  val app: Boolean,
   val connection: String?,
   /** It has a question for an AI. */
   val asks: Boolean,
@@ -135,6 +139,7 @@ data class DetectorChange(
   val cameras: Map<String, Watched>,
   val recipients: List<String> = emptyList(),
   val alarm: Boolean = false,
+  val app: Boolean = false,
   val connection: String? = null,
   /** What it does not look for, of the things that its model knows. */
   @SerialName("classes_off") val classesOff: Set<String>,

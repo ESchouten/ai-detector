@@ -674,8 +674,15 @@
         "summary": "Leave Phone",
         "operationId": "leave_phone_api_v1_phone_delete",
         "responses": {
-          "204": {
-            "description": "Successful Response"
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Changed"
+                }
+              }
+            }
           }
         }
       }
@@ -5848,10 +5855,6 @@
           "this": {
             "type": "boolean",
             "title": "This"
-          },
-          "alerts": {
-            "type": "boolean",
-            "title": "Alerts"
           }
         },
         "type": "object",
@@ -5859,8 +5862,7 @@
           "id",
           "name",
           "paired",
-          "this",
-          "alerts"
+          "this"
         ],
         "title": "PairedDevice"
       },
@@ -6790,6 +6792,13 @@
             "type": "array",
             "title": "Detectors"
           },
+          "phones": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Phones"
+          },
           "recipients": {
             "items": {
               "$ref": "#/components/schemas/Recipient"
@@ -6886,6 +6895,7 @@
           "chosen",
           "cameras",
           "detectors",
+          "phones",
           "recipients",
           "alarm",
           "connections",

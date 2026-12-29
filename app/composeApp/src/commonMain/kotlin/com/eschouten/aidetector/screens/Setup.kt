@@ -219,6 +219,7 @@ private fun AlertsStep() {
   ) {
     if (telling.isNotEmpty()) {
       Group {
+        snapshot.phones.forEach { Line(it, t("In this app"), Icons.Phone) { Glyph(Icons.Check, Tone.Good) } }
         snapshot.recipients.forEach { Line(it.name, "Telegram", Icons.Telegram) { Glyph(Icons.Check, Tone.Good) } }
         Line(
           if (snapshot.recipients.isEmpty()) t("Connect Telegram") else t("Connect another phone or group"),

@@ -11,13 +11,12 @@ RELEASE = re.compile(
 )
 
 
-def release_config(
-    ref: str, repository: str, run_number: int, run_id: int
-) -> dict[str, str]:
+def release_config(ref: str, repository: str, run_number: int) -> dict[str, str]:
     tag = ref.removeprefix("refs/tags/")
     release = RELEASE.fullmatch(tag)
     if ref.startswith("refs/heads/"):
-        tag = f"test-run-{run_id}"
+        # The Android app finds its own next version by this tag (Versions.kt).
+        tag = f"test-0.0.{run_number}"
     elif not release and not tag.startswith("test-"):
         raise ValueError("Use a tag like v1.2.3, v1.2.3-rc.0 or test-*, or a branch")
     official = release and not release["candidate"]
@@ -46,7 +45,6 @@ if __name__ == "__main__":
         os.environ["GITHUB_REF"],
         os.environ["GITHUB_REPOSITORY"],
         int(os.environ["GITHUB_RUN_NUMBER"]),
-        int(os.environ["GITHUB_RUN_ID"]),
     )
     with Path(os.environ["GITHUB_OUTPUT"]).open("a", encoding="utf-8") as output:
         output.writelines(f"{key}={value}\n" for key, value in config.items())

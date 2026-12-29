@@ -20,6 +20,15 @@ class Problem(val code: String, val params: Map<String, JsonPrimitive> = emptyMa
     /** This device cannot scan a code, or not yet. */
     const val NOT_SCANNED = "not_scanned"
 
+    /** The phone did not take the newer version of this app. */
+    const val NOT_UPDATED = "not_updated"
+
+    /** The phone does not let this app show alerts. */
+    const val ALERTS_NOT_ALLOWED = "alerts_not_allowed"
+
+    /** Nothing brings messages to this phone. */
+    const val NO_PUSH = "no_push"
+
     /** This device may not see anything before it is paired. */
     const val PAIR_FIRST = "pair_first"
 
@@ -29,6 +38,7 @@ class Problem(val code: String, val params: Map<String, JsonPrimitive> = emptyMa
     /** The picture that a camera showed is too old to save it with. */
     const val CAMERA_CHECK_AGAIN = "camera_check_again"
 
+    const val RECORDING_GONE = "recording_gone"
     const val SETTINGS_DAMAGED = "settings_damaged"
     const val SETTINGS_MISSING = "settings_missing"
   }

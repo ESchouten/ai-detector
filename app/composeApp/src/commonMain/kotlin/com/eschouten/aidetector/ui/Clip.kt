@@ -26,18 +26,24 @@ import com.eschouten.aidetector.texts.t
 import io.github.kdroidfilter.composemediaplayer.VideoPlayerSurface
 import io.github.kdroidfilter.composemediaplayer.rememberVideoPlayerState
 
-/** A clip of the server that starts by itself, over and over and without sound. */
+/** A clip of the server. */
 @Composable
 fun Clip(url: String, poster: String?, modifier: Modifier = Modifier) {
   val platform = LocalPlatform.current
   val api = LocalSession.current.api
+  Clip(url, poster, modifier) { platform.playable(api, url) }
+}
+
+/** Plays what [open] gives of a clip by itself, over and over and without sound. */
+@Composable
+fun Clip(clip: String, poster: String?, modifier: Modifier, open: suspend () -> String) {
   val player = rememberVideoPlayerState()
-  var missing by remember(url) { mutableStateOf(false) }
-  LaunchedEffect(url) {
+  var missing by remember(clip) { mutableStateOf(false) }
+  LaunchedEffect(clip) {
     player.volume = 0f
     player.loop = true
     try {
-      player.openUri(platform.playable(api, url))
+      player.openUri(open())
     } catch (_: Problem) {
       missing = true
     }

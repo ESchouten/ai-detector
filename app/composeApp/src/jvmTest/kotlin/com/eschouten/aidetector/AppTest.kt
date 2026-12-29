@@ -1,7 +1,10 @@
 package com.eschouten.aidetector
 
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateListOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.test.ComposeUiTest
 import androidx.compose.ui.test.ExperimentalTestApi
@@ -25,6 +28,7 @@ import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performTextReplacement
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.v2.runSkikoComposeUiTest
+import com.eschouten.aidetector.api.Access
 import com.eschouten.aidetector.api.AgrigateAt
 import com.eschouten.aidetector.api.AgrigateState
 import com.eschouten.aidetector.api.Attention
@@ -75,6 +79,10 @@ import com.eschouten.aidetector.api.PairedChat
 import com.eschouten.aidetector.api.PairingLink
 import com.eschouten.aidetector.api.PairingRequest
 import com.eschouten.aidetector.api.PairingState
+import com.eschouten.aidetector.api.PhoneAlert
+import com.eschouten.aidetector.api.PhoneAlerts
+import com.eschouten.aidetector.api.PhoneDetectors
+import com.eschouten.aidetector.api.PhoneMessage
 import com.eschouten.aidetector.api.Place
 import com.eschouten.aidetector.api.PresetChoice
 import com.eschouten.aidetector.api.Problem
@@ -90,19 +98,25 @@ import com.eschouten.aidetector.api.SightingDetail
 import com.eschouten.aidetector.api.Stage
 import com.eschouten.aidetector.api.Status
 import com.eschouten.aidetector.api.StatusTold
+import com.eschouten.aidetector.api.Subscription
 import com.eschouten.aidetector.api.Task
 import com.eschouten.aidetector.api.Trouble
 import com.eschouten.aidetector.api.Upstream
 import com.eschouten.aidetector.api.Watched
 import com.eschouten.aidetector.api.Who
 import com.eschouten.aidetector.api.json
+import com.eschouten.aidetector.app.Inbox
+import com.eschouten.aidetector.app.Push
 import com.eschouten.aidetector.texts.capital
 import com.eschouten.aidetector.texts.clock
 import com.eschouten.aidetector.texts.moment
 import com.eschouten.aidetector.texts.today
+import com.eschouten.aidetector.ui.HomeScreen
 import com.eschouten.aidetector.ui.Nearby
+import com.eschouten.aidetector.ui.NewerApp
 import java.util.TimeZone
 import java.util.concurrent.atomic.AtomicInteger
+import kotlin.io.path.createTempDirectory
 import kotlin.test.AfterTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -119,6 +133,7 @@ import kotlinx.datetime.TimeZone.Companion.UTC
 import kotlinx.datetime.TimeZone.Companion.currentSystemDefault
 import kotlinx.datetime.minus
 import kotlinx.datetime.toLocalDateTime
+import kotlinx.io.files.Path
 import kotlinx.serialization.json.JsonObject
 
 /** What a person does with the app, from the screen to the server and back. */
@@ -133,7 +148,7 @@ class AppTest {
   private val barn = Camera("barn", "Barn", "rtsp://admin:secret@192.168.1.20/stream", null, listOf("heat"))
   private val heat = Detector(
     "heat", "Heat", "cow", PresetChoice("cow-catcher"), brought = false, mapOf("barn" to Watched()), classes = emptyList(), recipients = emptyList(),
-    alarm = false, connection = null, asks = false,
+    alarm = false, app = false, connection = null, asks = false,
   )
 
   private val mounting = DetectorPreset("cow-catcher", "Heat", emptyList(), "cow", classes = emptyList(), asks = false)
@@ -242,6 +257,151 @@ class AppTest {
     shown(wide = false, { PhoneApp(device) }) { see("All is quiet") }
     assertEquals(server.address, device.kept("address"))
     assertEquals("the-key", server.asked.last { it.call == "GET snapshot" }.key)
+  }
+
+  // ---- a phone that is not always at home -------------------------------------------------
+
+  /** Brings alerts to a phone, whose person lets the app show them or not. */
+  private class Bringing(private val allows: Boolean = true) : Push {
+    override val inbox = Inbox(Path(createTempDirectory("inbox").toString()))
+    override var opened by mutableStateOf<String?>(null)
+    override suspend fun allowed() = allows
+    override suspend fun subscribe(key: String) = Subscription("https://push.example/$key", "p", "a")
+    override fun unsubscribe() = Unit
+  }
+
+  private fun paired() {
+    device.keep("address", server.address)
+    device.keep("key", "the-key")
+  }
+
+  private fun MadeUp.alertsPhones() {
+    watches()
+    var on = false
+    fun now(to: Boolean): Changed {
+      on = to
+      snapshot = snapshot.copy(phones = if (to) listOf("Phone") else emptyList(), detectors = listOf(heat.copy(app = to)))
+      return Changed(null, snapshot)
+    }
+    answer("GET phone") { PhoneAlerts("its-key", on) }
+    answer("PUT phone") { now(true) }
+    answer("DELETE phone") { now(false) }
+  }
+
+  @Test
+  fun aPhoneAsksForItsAlertsByItselfUntilAPersonTurnsThemOff() {
+    server.alertsPhones()
+    paired()
+    device.push = Bringing()
+    shown(wide = false, { PhoneApp(device) }) {
+      assertEquals(Subscription("https://push.example/its-key", "p", "a"), sent("PUT phone"))
+      press("Settings")
+      press("Who gets the alerts")
+      find(isToggleable() and isOn()).performClick()
+      waitUntil("it is off", 20_000) { server.asked.any { it.call == "DELETE phone" } }
+      see("Nobody gets an alert. What is found is only recorded.")
+    }
+    shown(wide = false, { PhoneApp(device) }) {
+      see("All is quiet")
+      waitForIdle()
+    }
+    assertEquals(1, server.asked.count { it.call == "PUT phone" })
+  }
+
+  @Test
+  fun aPhoneThatDoesNotLetTheAppShowAlertsSaysSo() {
+    server.alertsPhones()
+    paired()
+    device.push = Bringing(allows = false)
+    shown(wide = false, { PhoneApp(device) }) {
+      press("Settings")
+      press("Who gets the alerts")
+      find(isToggleable()).performClick()
+      see("This phone does not let AI Detector show alerts.")
+    }
+    assertEquals(0, server.asked.count { it.call == "PUT phone" })
+  }
+
+  @Test
+  fun anAlertIsSeenAndAnsweredWhereTheServerDoesNotAnswer() {
+    server.watches()
+    paired()
+    val push = Bringing()
+    device.push = push
+    val alert = PhoneAlert("event", "matter", "heat", "Heat", "Cow 412 · In heat", "Barn", Clock.System.now(), rings = true, go = false)
+    push.inbox.take(json.encodeToString<PhoneMessage>(alert).encodeToByteArray() + '\n'.code.toByte())
+    server.stop()
+    server.answer("GET recordings/event/event") { recording(1) }
+    shown(wide = false, { PhoneApp(device) }) {
+      see("Alerts on this phone")
+      press("Cow 412 · In heat")
+      press("Correct")
+      see("AI Detector hears this as soon as this phone is on its network.")
+      server.start()
+      assertEquals(Doing(listOf("mounts/unvalidated/1"), Doing.What.Right), sent("PUT attention"))
+      isGone("AI Detector hears this as soon as this phone is on its network.")
+      press("Show the recording")
+      see("Recordings")
+    }
+    assertEquals(null, push.opened)
+  }
+
+  @Test
+  fun thePhonesCanGetAlertsOfSomeOfWhatIsLookedFor() {
+    server.watches()
+    val both = listOf(heat.copy(app = true), heat.copy(id = "calving", name = "Calving", app = true))
+    server.snapshot = server.snapshot.copy(detectors = both, phones = listOf("Kim", "Robin"))
+    shown(wide = false) {
+      press("Settings")
+      press("Who gets the alerts")
+      press("Kim, Robin")
+      find(hasText("Calving") and isToggleable()).performClick()
+      press("Save")
+      assertEquals(PhoneDetectors(listOf("heat")), sent("PUT phone/detectors"))
+    }
+  }
+
+  @Test
+  fun theAppOfAPhoneGoesAlongWithTheVersionOfItsServer() {
+    server.watches()
+    paired()
+    val fetched = mutableListOf<Pair<String, String>>()
+    var takes = false
+    device.newerApp = object : NewerApp {
+      override var ready by mutableStateOf(false)
+      override suspend fun fetch(version: String, address: String) {
+        fetched += version to address
+        ready = true
+      }
+      override suspend fun install() {
+        if (!takes) throw Problem(Problem.NOT_UPDATED)
+        ready = false
+      }
+    }
+    shown(wide = false, { PhoneApp(device) }) {
+      see("There is a new version of this app")
+      press("Update now")
+      see("The phone did not take the new version.")
+      takes = true
+      press("Update now")
+      isGone("There is a new version of this app")
+    }
+    assertEquals("2.0.0" to "https://github.com/ESchouten/ai-detector/releases/download/v2.0.0/AI-Detector-2.0.0-android.apk", fetched.first())
+  }
+
+  @Test
+  fun anAndroidPhoneIsToldInItsBrowserOfTheAppThatGoesWithARelease() {
+    server.watches()
+    device.homeScreen = HomeScreen.Android
+    server.answer("GET access") { Access(Access.Device.Unpaired, "0.0.163", preview = true) }
+    shown(wide = false) {
+      see("There is an app for this phone")
+      press("Download")
+      assertEquals("https://github.com/ESchouten/ai-detector/releases/download/test-0.0.163/AI-Detector-0.0.163-android.apk", device.opened.single())
+    }
+    // A build of one's own has none.
+    server.answer("GET access") { Access(Access.Device.Unpaired, "main", preview = true) }
+    shown(wide = false) { see("Open the menu of the browser (⋮) and tap Add to home screen.") }
   }
 
   @Test
@@ -595,7 +755,7 @@ class AppTest {
     val tail = LookedFor("tail_up", "Raised tail", on = false, hint = true)
     val known = listOf(tail, LookedFor("calf", "Calf", on = true, hint = false), LookedFor("legs", "Legs of the calf", on = false, hint = false))
     val calving = Detector(
-      "calving", "Calving", "cow", PresetChoice("calving-catcher"), brought = false, mapOf("barn" to Watched()), known, emptyList(), alarm = false, connection = null, asks = false,
+      "calving", "Calving", "cow", PresetChoice("calving-catcher"), brought = false, mapOf("barn" to Watched()), known, emptyList(), alarm = false, app = false, connection = null, asks = false,
     )
     server.snapshot = server.snapshot.copy(
       detectors = listOf(calving), detectorPresets = listOf(mounting, DetectorPreset("calving-catcher", "Calving", listOf(Mode("low-power", "Low Power")), "cow", known, asks = false)),

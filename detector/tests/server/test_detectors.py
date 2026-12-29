@@ -63,7 +63,7 @@ def settings():
 
 def detecting(settings, presets, id, cameras):
     preset = presets.detectors.get(id)
-    return checked(detect_on(settings, id, preset, cameras, "Heat"))
+    return checked(detect_on(settings, id, preset, cameras, "Heat", app=False))
 
 
 def following(settings, presets, watched):

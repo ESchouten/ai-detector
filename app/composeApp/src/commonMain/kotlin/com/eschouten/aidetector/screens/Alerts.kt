@@ -1,4 +1,4 @@
-// Who hears of what is found: chats on Telegram, and phones that ring.
+// Who hears of what is found: phones that have the app, chats on Telegram, and phones that ring.
 package com.eschouten.aidetector.screens
 
 import androidx.compose.foundation.layout.Arrangement
@@ -19,6 +19,8 @@ import com.eschouten.aidetector.api.QuietHours
 import com.eschouten.aidetector.api.Recipient
 import com.eschouten.aidetector.api.RecipientChange
 import com.eschouten.aidetector.api.Snapshot
+import com.eschouten.aidetector.app.beginAlerts
+import com.eschouten.aidetector.app.endAlerts
 import com.eschouten.aidetector.texts.t
 import com.eschouten.aidetector.ui.AskedButton
 import com.eschouten.aidetector.ui.Block
@@ -29,6 +31,7 @@ import com.eschouten.aidetector.ui.Glyph
 import com.eschouten.aidetector.ui.Group
 import com.eschouten.aidetector.ui.Icons
 import com.eschouten.aidetector.ui.Line
+import com.eschouten.aidetector.ui.LocalPlatform
 import com.eschouten.aidetector.ui.LocalSession
 import com.eschouten.aidetector.ui.MainButton
 import com.eschouten.aidetector.ui.Note
@@ -39,6 +42,7 @@ import com.eschouten.aidetector.ui.QuietButton
 import com.eschouten.aidetector.ui.Space
 import com.eschouten.aidetector.ui.SwitchLine
 import com.eschouten.aidetector.ui.Tone
+import com.eschouten.aidetector.ui.loaded
 import com.eschouten.aidetector.ui.rememberWork
 
 /** Those that people chose, which find something to tell of. */
@@ -50,7 +54,15 @@ fun AlertsPage() {
   val pages = LocalPages.current
   fun from(detectors: List<Detector>) = detectors.joinToString { it.name }.ifEmpty { t("Receives no alerts yet") }
   Page(SettingsPage.Alerts.title) {
-    if (snapshot.recipients.isEmpty() && snapshot.alarm == null) Note(t("Nobody gets an alert. What is found is only recorded."), Tone.Warning)
+    if (snapshot.phones.isEmpty() && snapshot.recipients.isEmpty() && snapshot.alarm == null) Note(t("Nobody gets an alert. What is found is only recorded."), Tone.Warning)
+    val push = LocalPlatform.current.push
+    if (push != null || snapshot.phones.isNotEmpty()) Group(t("In this app"), t("With the picture and a short clip, also away from home.")) {
+      if (push != null) OnThisPhone()
+      if (snapshot.phones.isNotEmpty()) {
+        val detectors = snapshot.telling.filter { it.app }
+        Line(snapshot.phones.joinToString(), from(detectors), Icons.Phone, onClick = { pages.go(Route.Edit(Editable.Phones)) })
+      }
+    }
     Group("Telegram", t("A message with the clip, and buttons to say whether it is correct.")) {
       snapshot.recipients.forEach { recipient ->
         val detectors = snapshot.telling.filter { recipient.id in it.recipients }
@@ -62,6 +74,50 @@ fun AlertsPage() {
       val edit = { pages.go(Route.Edit(Editable.Alarm)) }
       if (snapshot.alarm == null) Line(t("Set up a phone alarm"), icon = Icons.Add, onClick = edit)
       else Line(t("The ntfy app"), from(snapshot.telling.filter { it.alarm }), Icons.Alarm, onClick = edit)
+    }
+  }
+}
+
+// ---- phones that have the app -----------------------------------------------------------
+
+/** Whether this phone takes alerts. */
+@Composable
+private fun OnThisPhone() {
+  val session = LocalSession.current
+  val platform = LocalPlatform.current
+  val work = rememberWork()
+  val here = loaded("phone alerts", session.snapshot.phones) { session.api.phoneAlerts() }
+  SwitchLine(
+    t("On this phone"), here.value?.on == true,
+    { on -> work.start { if (on) platform.beginAlerts(session) else platform.endAlerts(session) } },
+    enabled = here.value != null && !work.busy,
+  )
+  if (work.problem != null) Block { ProblemNote(work.problem) }
+}
+
+@Composable
+fun PhonesEditor() {
+  val session = LocalSession.current
+  val pages = LocalPages.current
+  val work = rememberWork()
+  val opened = remember { session.snapshot.telling.filter { it.app }.mapTo(mutableSetOf()) { it.id }.toSet() }
+  var alerting by remember { mutableStateOf(opened) }
+  Unsaved(alerting != opened)
+  Page(t("In this app")) {
+    DetectorChoice(alerting) { alerting = it }
+    ProblemNote(work.problem)
+    Buttons {
+      MainButton(
+        t("Save"),
+        {
+          work.start {
+            session.take(session.api.alertPhones(alerting.toList()))
+            pages.done()
+          }
+        },
+        busy = work.busy,
+        enabled = alerting != opened,
+      )
     }
   }
 }

@@ -13,6 +13,9 @@ fun words(problem: Problem): String {
     Problem.NO_CONNECTION -> t("AI Detector does not respond. Is its computer on, and on the same network as this device?")
     Problem.NOT_SAVED -> t("The file could not be saved there.")
     Problem.NOT_SCANNED -> t("This device cannot scan it now. Fill in the address and the code.")
+    Problem.NOT_UPDATED -> t("The phone did not take the new version. Remove this app and install it again from AI Detector on the computer.")
+    Problem.ALERTS_NOT_ALLOWED -> t("This phone does not let AI Detector show alerts. Turn on its notifications in the settings of the phone.")
+    Problem.NO_PUSH -> t("Alerts cannot reach this phone. It needs the internet and Google Play services.")
     Problem.PAIR_FIRST -> t("This device may not open AI Detector yet. Connect it with a code first.")
     "this_computer_only" -> t("This can only be done on the computer of AI Detector itself.")
     "pairing_wrong_code" -> t("That is not the code. Check it again.")
@@ -68,6 +71,8 @@ fun words(problem: Problem): String {
     "telegram_in_use" -> t("Another program reads the messages of this bot. Make a separate bot for AI Detector.")
     "telegram_webhook" -> t("This bot belongs to another service. Make a separate bot for AI Detector.")
     "telegram_pairing_gone" -> t("The link was not opened in time. Start again.")
+    "push_refused" -> t("Alerts to this phone were refused. Try again later.")
+    "push_unreachable" -> t("Phones cannot be alerted now. Is the computer of AI Detector on the internet?")
     "ntfy_refused" -> t("The alarm was refused by ntfy ({answer}). Try again later.", "answer" to its("answer"))
     "ntfy_unreachable" -> t("The alarm could not be sent. Is the computer of AI Detector on the internet?")
 
@@ -85,7 +90,7 @@ fun words(problem: Problem): String {
     "ai_media" -> t("The test picture could not be made.")
     "ai_invalid" -> t("The settings of this AI service are not complete.")
 
-    "recording_gone" -> t("This recording no longer exists.")
+    Problem.RECORDING_GONE -> t("This recording no longer exists.")
     "no_recordings" -> t("There are no recordings to save.")
     "recordings_changed" -> t("The recordings have changed in the meantime. Check again what is removed.")
     "date_in_future" -> t("Choose a day in the past.")

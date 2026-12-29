@@ -209,6 +209,8 @@ class Snapshot(BaseModel):
     """A person chose that language; else it is the one this app asked for."""
     cameras: list[Camera]
     detectors: list[Detector]
+    phones: list[str]
+    """The names of those that take alerts, in the app."""
     recipients: list[Recipient]
     alarm: Alarm | None
     connections: list[Connection]
@@ -380,6 +382,7 @@ def snapshot(server: Installation, asked: str) -> Snapshot:
             for id, camera in settings.cameras.items()
         ],
         detectors=[_detector(settings, id, presets) for id in settings.detectors],
+        phones=[phone.name for phone in server.access.phones()],
         recipients=[
             Recipient(id=id, name=called(r), token=r.token, chat=r.chat, quiet=r.quiet)
             for id, r in settings.recipients.items()

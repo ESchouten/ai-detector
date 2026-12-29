@@ -44,7 +44,7 @@ class PhoneAlerts(BaseModel):
 
 @router.get("/phone")
 def phone(server: Server, device: Device) -> PhoneAlerts:
-    on = any(d.id == device and d.push for d in server.access.devices())
+    on = any(phone.id == device for phone in server.access.phones())
     return PhoneAlerts(key=server.phones.push.key, on=on)
 
 
@@ -63,9 +63,10 @@ async def alert_phone(
     return await edit.change(begin_app)
 
 
-@router.delete("/phone", status_code=204)
-def leave_phone(server: Server, device: Device) -> None:
+@router.delete("/phone")
+def leave_phone(server: Server, device: Device, edit: Edit) -> Changed:
     server.access.subscribe(device or "", None)
+    return edit.now()
 
 
 class PhoneDetectors(BaseModel):

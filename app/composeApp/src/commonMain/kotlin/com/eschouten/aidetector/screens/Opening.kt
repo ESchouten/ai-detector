@@ -106,6 +106,10 @@ fun ConnectPage(known: String?, code: String, asksWhere: Boolean, onPaired: (Ser
     if (code.isEmpty()) t("On its computer, open Settings, then Phones and computers. It shows a code there.")
     else t("The code is filled in."),
   ) {
+    platform.homeScreen?.let { how ->
+      val api = LocalSession.current.api
+      loaded("version") { api.access().version }.value?.let { AppNote(how, it) }
+    }
     if (scan != null) {
       MainButton(
         t("Scan the code"),
@@ -149,12 +153,18 @@ fun ConnectPage(known: String?, code: String, asksWhere: Boolean, onPaired: (Ser
 /** The address as people write it. */
 private val String.bare get() = removePrefix("http://")
 
-/** The server does not answer. It is tried again by itself. */
+/** The server does not answer. It is tried again by itself. That is how it goes for a phone that is not
+ *  at home, which shows the alerts that it got. */
 @Composable
 fun UnreachablePage(problem: Problem) {
   val session = LocalSession.current
   val elsewhere = LocalElsewhere.current
-  Alone(t("AI Detector does not answer"), words(problem)) {
+  val push = LocalPlatform.current.push?.takeIf { it.inbox.all.isNotEmpty() }
+  Alone(
+    if (push == null) t("AI Detector does not answer") else t("Alerts on this phone"),
+    if (push == null) words(problem) else t("More shows on the network of AI Detector, such as the Wi-Fi at home. If you are there, see whether its computer is on."),
+  ) {
+    if (push != null) ReceivedList(push)
     Buttons {
       MainButton(t("Try again"), session::retry, icon = Icons.Refresh)
       if (elsewhere != null) QuietButton(t("Connect to another computer"), elsewhere)

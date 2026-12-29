@@ -183,6 +183,15 @@ class Api(private val server: Server, private val language: String? = null) : Au
 
   // ---- who is told ----------------------------------------------------------------------
 
+  suspend fun phoneAlerts(): PhoneAlerts = ask(Get, "phone")
+
+  /** Alerts this phone there. */
+  suspend fun beginAlerts(here: Subscription): Changed = ask(Put, "phone", body = told(here))
+  suspend fun endAlerts(): Changed = ask(Delete, "phone")
+
+  /** Has these detectors alert the phones that take alerts, and no others. */
+  suspend fun alertPhones(detectors: List<String>): Changed = ask(Put, "phone", "detectors", body = told(PhoneDetectors(detectors)))
+
   suspend fun beginTelegram(token: String, destination: ChatKind): PairingLink =
     ask(Post, "telegram/pairings", body = told(NewPairing(token, destination)))
   suspend fun pollTelegram(pairing: String): PairingState = ask(Post, "telegram/pairings", pairing, "poll")
@@ -272,6 +281,7 @@ class Api(private val server: Server, private val language: String? = null) : Au
     parameter("limit", limit)
   }
   suspend fun recording(id: String): Recording = ask(Get, "recordings", id)
+  suspend fun recordingOf(event: String): Recording = ask(Get, "recordings", "event", event)
 
   /** Says whether the detector was right; null takes that back. */
   suspend fun review(recording: String, right: Boolean?): Recording =

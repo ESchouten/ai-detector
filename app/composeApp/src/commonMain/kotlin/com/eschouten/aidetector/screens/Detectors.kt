@@ -95,11 +95,12 @@ private fun DetectorForm(detector: Detector?) {
   val work = rememberWork()
   val opened = remember {
     if (detector != null) DetectorChange(
-      detector.name, detector.preset, detector.cameras, detector.recipients, detector.alarm, detector.connection, detector.classes.off,
+      detector.name, detector.preset, detector.cameras, detector.recipients, detector.alarm, detector.app, detector.connection, detector.classes.off,
     ) else DetectorChange(
       cameras = snapshot.cameras.singleOrNull()?.let { mapOf(it.id to Watched()) }.orEmpty(),
       recipients = snapshot.recipients.map { it.id },
       alarm = snapshot.alarm != null,
+      app = snapshot.phones.isNotEmpty(),
       connection = snapshot.connections.singleOrNull()?.id,
       classesOff = emptySet(),
     )
@@ -182,6 +183,7 @@ private fun AlertChoice(draft: DetectorChange, onChange: (DetectorChange) -> Uni
   val snapshot = LocalSession.current.snapshot
   var connecting by remember { mutableStateOf<Editable?>(null) }
   Group(t("Alerts"), t("Without alerts it only makes recordings.")) {
+    if (snapshot.phones.isNotEmpty()) CheckLine(t("In this app"), draft.app, { onChange(draft.copy(app = it)) }, snapshot.phones.joinToString())
     snapshot.recipients.forEach { recipient ->
       CheckLine(recipient.name, recipient.id in draft.recipients, { on ->
         onChange(draft.copy(recipients = if (on) draft.recipients + recipient.id else draft.recipients - recipient.id))

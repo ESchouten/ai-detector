@@ -68,6 +68,7 @@ enum class SettingsPage {
 enum class Editable(val page: SettingsPage) {
   Camera(SettingsPage.Cameras),
   Detector(SettingsPage.Detectors),
+  Phones(SettingsPage.Alerts),
   Chat(SettingsPage.Alerts),
   Alarm(SettingsPage.Alerts),
   Ai(SettingsPage.Ai),

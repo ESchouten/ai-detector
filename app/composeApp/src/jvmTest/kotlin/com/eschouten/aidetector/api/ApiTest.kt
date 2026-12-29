@@ -60,6 +60,14 @@ class ApiTest {
     assertEquals(emptyList(), problems(Looking(setOf("barn"), emptySet()).let { json.encodeToString(it) }, reference("Looking")))
   }
 
+  @Test
+  fun everyMessageToAPhoneIsUnderstood() {
+    for (model in listOf("PhoneAlert", "PhoneClip", "PhoneNotice")) for (variant in variants) {
+      val message = Described.example(Described.models.getValue(model) as JsonObject, variant)
+      assertEquals(model, json.decodeFromJsonElement(PhoneMessage.serializer(), message)::class.simpleName)
+    }
+  }
+
   private suspend fun answer(call: ApplicationCall) {
     val (method, path) = call.request.httpMethod.value to call.request.path()
     val operation = Described.operation(method, path)
@@ -113,7 +121,7 @@ class ApiTest {
     history(24)
 
     val watched = mapOf("barn" to Watched(), "pen" to Watched(listOf(Point(0.0, 0.0), Point(1.0, 0.0), Point(1.0, 1.0))))
-    val detector = DetectorChange("Heat", PresetChoice("cow-catcher", "low-power", false), watched, listOf("me"), true, "ai", setOf("calf"))
+    val detector = DetectorChange("Heat", PresetChoice("cow-catcher", "low-power", false), watched, listOf("me"), alarm = true, app = true, "ai", setOf("calf"))
     save(detector, null)
     save(detector, "heat")
     removeDetector("heat")
@@ -122,6 +130,10 @@ class ApiTest {
     readOn("cow", listOf("barn"))
     stopRecognising("cow")
 
+    phoneAlerts()
+    beginAlerts(Subscription("https://push.example/1", "A".repeat(87), "A".repeat(22)))
+    alertPhones(listOf("heat"))
+    endAlerts()
     beginTelegram("token", ChatKind.Group)
     pollTelegram("1")
     cancelTelegram("1")
@@ -172,6 +184,7 @@ class ApiTest {
     val day = LocalDate(2026, 12, 23)
     recordings(Filter("cows", Stage.Right, "barn", "cow", "412", day, day), after = "cows/approved/1")
     recording("cows/approved/1")
+    recordingOf("0".repeat(32))
     review("cows/approved/1", true)
     review("cows/approved/1", null)
     removeRecording("cows/approved/1")

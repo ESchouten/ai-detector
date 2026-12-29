@@ -30,6 +30,8 @@ navigation3 = "org.jetbrains.androidx.navigation3:navigation3-ui:1.2.0"
 navigation3-browser = "com.github.terrakok:navigation3-browser:1.1.0"
 android-activity = "androidx.activity:activity-compose:1.12.2"
 android-scanner = "com.google.android.gms:play-services-code-scanner:16.1.0"
+android-push = "org.unifiedpush.android:connector:3.3.6"
+android-push-google = "org.unifiedpush.android:embedded-fcm-distributor:3.1.0"
 
 dns-sd = "com.appstractive:dns-sd-kt:1.1.2"
 

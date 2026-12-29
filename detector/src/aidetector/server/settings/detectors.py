@@ -200,10 +200,11 @@ def detect_on(
     preset: PresetDetector,
     chosen: Sequence[str],
     name: str,
+    app: bool,
 ) -> Settings:
     """Detects what a preset is for on these cameras and no others. A detector
     left without cameras goes; one that is needed gets this name and alerts
-    everyone there is."""
+    everyone there is, in the `app` too when a phone takes alerts there."""
     for camera_id in chosen:
         camera(settings, camera_id)
     present = cameras_detecting(settings, id)
@@ -229,7 +230,7 @@ def detect_on(
         cameras={camera_id: WatchedConfig() for camera_id in added},
         recipients=list(settings.recipients),
         alarm=settings.alarm is not None,
-        app=any(d.exporters.app for d in settings.detectors.values()),
+        app=app,
         connection=connections[0] if len(connections) == 1 else None,
     )
     return save_detector(settings, None, new, {id: preset})[0]

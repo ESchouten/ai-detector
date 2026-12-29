@@ -11,6 +11,8 @@ class MainActivity : ComponentActivity() {
     enableEdgeToEdge()
     super.onCreate(savedInstanceState)
     val phone = AndroidPhone(this)
+    if (savedInstanceState == null) phone.show(intent)
+    addOnNewIntentListener(phone::show)
     setContent { PhoneApp(phone) }
   }
 }

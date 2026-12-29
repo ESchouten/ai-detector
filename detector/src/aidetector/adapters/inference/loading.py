@@ -181,7 +181,7 @@ def _open(path: Path, task: str, half: bool, report_status: ReportStatus) -> YOL
         # Without a predictor, asking for the model's names builds a second backend.
         predictor = model._smart_load("predictor")
         if predictor is SegmentationPredictor:
-            predictor = BoxMasks
+            predictor = cast(Any, BoxMasks)
         model.predictor = predictor(overrides=overrides, _callbacks=model.callbacks)
         engine = path.suffix == ".engine"
         try:

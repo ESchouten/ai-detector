@@ -646,6 +646,10 @@ export interface ReaderConfig {
 	 */
 	reach: number;
 	/**
+	 * How long an individual is at most in the picture, in heights of the word it wears. Close to the camera its head and body may have an outline each; those near a word that are together no longer than this are of one individual, which the word then names. Outlines near a word are of different individuals unless given.
+	 */
+	length_max?: number | null;
+	/**
 	 * How sure the finder must be of a word.
 	 */
 	finder_confidence: number;

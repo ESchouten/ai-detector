@@ -251,6 +251,8 @@ class Readings:
         self.words: list[Reading] = []
         self.sure: dict[str, _Sure] = {}
         self.name: str | None = None
+        # The name that was last said of the track.
+        self.said: str | None = None
         self.kept: datetime | None = None
         self.unkept = False
 
@@ -351,40 +353,48 @@ def shown_with(
     ]
 
 
-def wearer(
-    found: Word, everyone: Sequence[BoundingBox], reach: float
-) -> BoundingBox | None:
-    """The one individual in a picture that a word hangs on: the one whose
-    outline its middle is nearest to, deepest within counting as nearest. The
-    middle is no further outside that outline than `reach` heights of the
-    word, since a segmentation model may leave what hangs on an individual,
-    such as a tag, out; and every other individual's outline is more than
-    `reach` heights further from it, since a tag that hangs against a
-    neighbour may be either's. An individual's box is its outline when it has
-    none; beside an outline a box says nothing, since the box of one that
-    stands askew holds much that is not its own."""
-    nearest: BoundingBox | None = None
-    # How far outside the nearest and the next individual the word's middle
-    # is; below zero within one.
-    least = following = float("inf")
-    for box in everyone:
-        outline = np.asarray(box.outline, np.int32).reshape(-1, 2)
-        if len(outline) < 3:
-            outline = np.array(
-                [
-                    (box.x1, box.y1),
-                    (box.x2, box.y1),
-                    (box.x2, box.y2),
-                    (box.x1, box.y2),
-                ],
-                np.int32,
-            )
-        outside = -cv2.pointPolygonTest(outline, found.middle, measureDist=True)
-        if outside < least:
-            nearest, least, following = box, outside, least
-        else:
-            following = min(following, outside)
-    limit = reach * found.height
-    if least > limit or following - least <= limit:
-        return None
-    return nearest
+def wearers(
+    found: Word, everyone: Sequence[BoundingBox], rules: ReaderConfig
+) -> list[BoundingBox]:
+    """The boxes of the one individual in a picture that a word hangs on: the
+    one whose outline its middle is nearest to, deepest within counting as
+    nearest. The middle is no further outside that outline than `reach` heights
+    of the word, since a segmentation model may leave what hangs on an
+    individual, such as a tag, out. Another outline that is at most as much
+    further from it may be a neighbour's, whose tag it could be as well, and then
+    it hangs on nobody; or it is of the same individual, whose head and body a
+    model may outline apart, when they are together no longer than one is. An
+    individual's box is its outline when it has none; beside an outline a box
+    says nothing, since the box of one that stands askew holds much that is not
+    its own."""
+    outside = [_outside(box, found.middle) for box in everyone]
+    least, limit = min(outside, default=float("inf")), rules.reach * found.height
+    if least > limit:
+        return []
+    near = [
+        box
+        for box, further in zip(everyone, outside, strict=True)
+        if further - least <= limit
+    ]
+    if len(near) > 1:
+        length = max(
+            max(box.x2 for box in near) - min(box.x1 for box in near),
+            max(box.y2 for box in near) - min(box.y1 for box in near),
+        )
+        if rules.length_max is None or length > rules.length_max * found.height:
+            return []
+    return near
+
+
+def _outside(box: BoundingBox, point: tuple[float, float]) -> float:
+    """How far outside an individual's outline a point is; below zero within."""
+    outline = np.asarray(box.outline, np.int32).reshape(-1, 2)
+    if len(outline) < 3:
+        corners = [
+            (box.x1, box.y1),
+            (box.x2, box.y1),
+            (box.x2, box.y2),
+            (box.x1, box.y2),
+        ]
+        outline = np.array(corners, np.int32)
+    return -cv2.pointPolygonTest(outline, point, measureDist=True)

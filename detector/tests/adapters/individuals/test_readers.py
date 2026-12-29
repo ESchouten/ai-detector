@@ -7,7 +7,7 @@ from aidetector.adapters.individuals.readers import (
     Reading,
     Readings,
     TextReader,
-    wearer,
+    wearers,
 )
 from aidetector.configuration.individuals import ReaderConfig
 from aidetector.domain.models import BoundingBox
@@ -191,27 +191,36 @@ def individual(x1, y1, x2, y2, outline=()):
     return BoundingBox(x1, y1, x2, y2, "cow", 0.9, 1, outline)
 
 
+def wearing(found, everyone, **rules):
+    files = {"finder": "words.pt", "reader": "reader.onnx"}
+    return wearers(found, everyone, ReaderConfig(**files | READER_RULES | rules))
+
+
+def outlined(x1, y1, x2, y2):
+    corners = ((x1, y1), (x2, y1), (x2, y2), (x1, y2))
+    return individual(x1, y1, x2, y2, corners)
+
+
 def test_a_word_hangs_on_the_individual_whose_outline_it_is_within_or_near(
     tmp_path,
 ):
     reader = text_reader(tmp_path)
-    outline = ((100, 40), (200, 40), (200, 140), (100, 140))
-    cow = individual(100, 40, 200, 140, outline)
+    cow = outlined(100, 40, 200, 140)
     [within] = reader.found(picture((120, 60, 180, 80)))
     [below] = reader.found(picture((120, 160, 180, 180)))
     [far] = reader.found(picture((120, 200, 180, 220)))
 
-    assert wearer(within, [cow], reach=2) is cow
+    assert wearing(within, [cow]) == [cow]
     # Its middle is 30 below the outline, and it is 20 high.
-    assert wearer(below, [cow], reach=2) is cow
-    assert wearer(below, [cow], reach=1) is None
-    assert wearer(far, [cow], reach=2) is None
-    assert wearer(within, [], reach=2) is None
+    assert wearing(below, [cow]) == [cow]
+    assert wearing(below, [cow], reach=1) == []
+    assert wearing(far, [cow]) == []
+    assert wearing(within, []) == []
     # Without an outline her box is her outline.
     plain = individual(100, 40, 200, 140)
-    assert wearer(within, [plain], reach=2) is plain
-    assert wearer(below, [plain], reach=2) is plain
-    assert wearer(far, [plain], reach=2) is None
+    assert wearing(within, [plain]) == [plain]
+    assert wearing(below, [plain]) == [plain]
+    assert wearing(far, [plain]) == []
 
 
 def test_a_word_hangs_on_the_nearest_individual_when_the_next_is_far_enough(
@@ -220,17 +229,27 @@ def test_a_word_hangs_on_the_nearest_individual_when_the_next_is_far_enough(
     reader = text_reader(tmp_path)
     # 20 high, its middle at (150, 70): 30 within the cow's outline.
     [found] = reader.found(picture((120, 60, 180, 80)))
-    cow = individual(100, 40, 200, 140, ((100, 40), (200, 40), (200, 140), (100, 140)))
+    cow = outlined(100, 40, 200, 140)
     # A neighbour whose outline the word is 10 outside: 40 further, twice its height.
-    near = individual(160, 40, 300, 140, ((160, 40), (300, 40), (300, 140), (160, 140)))
+    near = outlined(160, 40, 300, 140)
     # One a little further off, and one that holds the word as deep as the cow does.
     next_to = individual(165, 40, 300, 140, ((165, 40), (300, 40), (300, 140)))
-    same = individual(120, 40, 220, 140, ((120, 40), (220, 40), (220, 140), (120, 140)))
+    same = outlined(120, 40, 220, 140)
     # One whose outline is far from it, with the word in a corner of her box.
     over = individual(140, 40, 300, 200, ((240, 100), (300, 100), (300, 200)))
 
-    assert wearer(found, [cow, near], reach=2) is None
-    assert wearer(found, [near, cow], reach=1) is cow
-    assert wearer(found, [cow, next_to], reach=2) is cow
-    assert wearer(found, [cow, same], reach=0) is None
-    assert wearer(found, [over, cow], reach=2) is cow
+    assert wearing(found, [cow, near]) == []
+    assert wearing(found, [near, cow], reach=1) == [cow]
+    assert wearing(found, [cow, next_to]) == [cow]
+    assert wearing(found, [cow, same], reach=0) == []
+    assert wearing(found, [over, cow]) == [cow]
+
+
+def test_a_word_hangs_on_a_head_and_a_body_that_are_together_as_long_as_one(tmp_path):
+    reader = text_reader(tmp_path)
+    [found] = reader.found(picture((120, 60, 180, 80)))
+    # 200 long together, ten times the height of the word between them.
+    head, body = outlined(40, 40, 140, 140), outlined(160, 40, 240, 140)
+
+    assert wearing(found, [head, body], length_max=10) == [head, body]
+    assert wearing(found, [head, body], length_max=9) == []

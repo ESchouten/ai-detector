@@ -139,14 +139,14 @@ def _open_engine(
 class BoxMasks(SegmentationPredictor):
     """Makes each mask within its box alone, and so finds its outline there too.
     The SDK does so only for many at once, which on a processor is too late: with
-    ten cows in the picture it takes half the time. On an NVIDIA card the SDK
+    ten cows in the picture it takes half the time. On a graphics card the SDK
     chooses, since what is faster there was not measured."""
 
     def construct_result(
         self, pred: Any, img: Any, orig_img: Any, img_path: Any, proto: Any
     ) -> Results:
         shape = tuple(img.shape[2:])
-        if len(pred) and not pred.is_cuda:
+        if len(pred) and pred.is_cpu:
             boxes = pred[:, :4]
             *masks, every = ops.process_mask_local(proto, pred[:, 6:], boxes, shape)
             # The SDK leaves out what has no pixels.

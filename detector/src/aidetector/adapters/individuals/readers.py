@@ -25,6 +25,7 @@ import re
 from collections.abc import Callable, Sequence
 from dataclasses import dataclass, replace
 from datetime import datetime
+from math import dist
 from typing import Any
 
 import cv2
@@ -56,6 +57,9 @@ AROUND = 0.15
 # digit does not count. Before its start no more is shown, since what stands
 # there reads as a first character.
 BEYOND = 0.75
+# How many heights of itself a word must have moved to count as another picture
+# of a name. What a camera writes in its picture, such as the year, never moves.
+MOVED = 0.5
 
 
 @dataclass(frozen=True)
@@ -123,9 +127,11 @@ def word(corners: NDArray[np.float32]) -> Word:
 class Reading:
     """A word in a picture: where it is, how high its characters stand there,
     its pixels as the reader's model saw them, and what it read as, with how
-    sure the reader is of each character."""
+    sure the reader is of each character. `box` is where it is in the picture
+    that is kept of it, and `middle` in the camera's."""
 
     box: Box
+    middle: tuple[float, float]
     height: float
     crop: Pixels
     text: str
@@ -208,7 +214,9 @@ class TextReader:
             flags=cv2.INTER_LINEAR,
             borderMode=cv2.BORDER_REPLICATE,
         )
-        return Reading(found.box, found.height, crop, *self._text.read(crop))
+        return Reading(
+            found.box, found.middle, found.height, crop, *self._text.read(crop)
+        )
 
     def name(self, reading: Reading) -> tuple[str, float] | None:
         """The name a reading gives and how sure the reader is of it, when it
@@ -235,11 +243,13 @@ class TextReader:
 @dataclass(frozen=True)
 class _Sure:
     """The surest reading of a name, in the picture it was on, and on how
-    many pictures the name was read."""
+    many pictures the name was read at another place than before, the last time
+    at `place`."""
 
     reading: Reading
     picture: Pixels
     score: float
+    place: tuple[float, float]
     times: int = 1
 
 
@@ -262,9 +272,9 @@ class Readings:
         picture: Pixels,
         reader: TextReader,
     ) -> None:
-        """Count the names read on one picture of the track, each once and
-        with its surest reading, and keep the tallest words. `picture` is the
-        track's, in which the readings' boxes are."""
+        """Count the names read on one picture of the track, each once, with
+        its surest reading and only when that has moved, and keep the tallest
+        words. `picture` is the track's, in which the readings' boxes are."""
         named: dict[str, tuple[Reading, float]] = {}
         for reading in readings:
             name = reader.name(reading)
@@ -273,11 +283,13 @@ class Readings:
         for name, (reading, score) in named.items():
             sure = self.sure.get(name)
             if sure is None:
-                self.sure[name] = _Sure(reading, picture, score)
-            elif score > sure.score:
-                self.sure[name] = _Sure(reading, picture, score, sure.times + 1)
-            else:
-                self.sure[name] = replace(sure, times=sure.times + 1)
+                self.sure[name] = _Sure(reading, picture, score, reading.middle)
+                continue
+            if score > sure.score:
+                sure = replace(sure, reading=reading, picture=picture, score=score)
+            if dist(reading.middle, sure.place) >= MOVED * reading.height:
+                sure = replace(sure, place=reading.middle, times=sure.times + 1)
+            self.sure[name] = sure
         if not readings:
             return
         self.unkept = True

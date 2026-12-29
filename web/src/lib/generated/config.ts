@@ -658,7 +658,7 @@ export interface ReaderConfig {
 	 */
 	confidence: number;
 	/**
-	 * Pictures a name must be read on so, to be the individual's name.
+	 * Pictures a name must be read on so, somewhere else on each, to be the individual's name: what a camera writes in its picture never moves.
 	 */
 	reads_min: number;
 	/**

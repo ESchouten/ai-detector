@@ -26,17 +26,29 @@ WHITE, GREY = (255, 255, 255), (190, 190, 190)
 COW, TAG = (60, 40, 260, 200), (70, 50, 130, 70)
 # Beside her box, as when a model outlines her head and her body apart.
 BODY = (264, 40, 316, 200)
+# How far the tag moves, which is 20 high.
+LOWER = 12
 
 
 def tagged(
-    follower, seconds, colour=WHITE, tag=TAG, outline=None, beside=(), source=SOURCE
+    follower,
+    seconds,
+    colour=WHITE,
+    tag=TAG,
+    outline=None,
+    beside=(),
+    source=SOURCE,
+    still=False,
 ):
-    """Observe a cow with a tag once a second, letting the models finish."""
+    """Observe a cow with a tag once a second, letting the models finish. Her
+    tag is a little lower on every other picture that is read, unless it hangs
+    `still`."""
     x1, y1, x2, y2 = tag
     around = () if outline is None else (outline,)
     for second in seconds:
         seen = picture(second, [(1, "412", COW, *around), *beside])
-        seen.image[y1:y2, x1:x2] = colour
+        lower = 0 if still else LOWER * (second // 2 % 2 == 0)
+        seen.image[y1 + lower : y2 + lower, x1:x2] = colour
         follower.observe(source, seen)
         follower.flush()
 
@@ -101,6 +113,14 @@ def test_a_name_that_is_read_before_a_track_is_saved_is_its_name_from_then_on(tm
     assert follower.identity(SOURCE, 1) is None
     watch(follower, range(4, 7), [(1, "412", COW)])
     assert called(follower, 1) == "5359"
+
+
+def test_what_never_moves_is_nobodys_name(tmp_path):
+    register = register_of(tmp_path)
+    follower = follower_of(register, readers=readers_of(tmp_path, "5359"))
+    # Such as the year, which the camera writes in its picture.
+    tagged(follower, range(20), still=True)
+    assert called(follower, 1) is None
 
 
 def test_a_tag_between_a_head_and_a_body_names_both(tmp_path):
@@ -251,7 +271,8 @@ def test_a_reader_reads_the_picture_as_the_camera_gave_it(tmp_path):
     for second in range(8):
         seen = picture(second, [(1, "412", COW)])
         original = cv2.resize(seen.image, None, fx=2, fy=2)
-        original[y1:y2, x1:x2] = WHITE
+        lower = 2 * LOWER * (second // 2 % 2)
+        original[y1 + lower : y2 + lower, x1:x2] = WHITE
         follower.observe(SOURCE, seen, original)
         follower.flush()
     named = who(follower, 1)

@@ -102,7 +102,9 @@ class ReaderConfig(ConfigModel):
         "is least sure of, for the read to count."
     )
     reads_min: PositiveInt = Field(
-        description="Pictures a name must be read on so, to be the individual's name."
+        description="Pictures a name must be read on so, somewhere else on each, "
+        "to be the individual's name: what a camera writes in its picture never "
+        "moves."
     )
     kept_max: PositiveInt = Field(
         description="The tallest words read on a track that are kept as "

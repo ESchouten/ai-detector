@@ -1,3 +1,5 @@
+from dataclasses import replace
+
 import cv2
 import numpy as np
 import onnx
@@ -121,8 +123,9 @@ def test_a_reader_without_its_characters_is_refused(tmp_path):
         )
 
 
-def reading(text, sure, box=(0, 0, 40, 16), height=12.0):
-    return Reading(box, height, np.zeros((48, 120, 3), np.uint8), text, sure)
+def reading(text, sure, middle=(20.0, 8.0), height=12.0):
+    crop = np.zeros((48, 120, 3), np.uint8)
+    return Reading((0, 0, 40, 16), middle, height, crop, text, sure)
 
 
 def test_the_name_is_the_part_of_a_read_that_the_pattern_marks(tmp_path):
@@ -168,12 +171,17 @@ def test_a_name_needs_enough_pictures_however_often_one_picture_shows_it(tmp_pat
     assert readings.sure["5359"].times == 1
     assert readings.sure["5359"].reading is strong
 
+    # Nor does one more picture on which it has hardly moved.
     readings.add([weak], image, reader)
+    assert readings.name is None
+
+    moved = replace(weak, middle=(20.0, 14.0))
+    readings.add([moved], image, reader)
     assert readings.name == "5359"
     assert readings.sure["5359"].times == 2
     assert readings.sure["5359"].reading is strong
     # The tallest words first.
-    assert readings.words == [strong, weak, weak]
+    assert readings.words == [strong, weak, weak, moved]
 
 
 def test_the_name_read_on_most_pictures_stands(tmp_path):
@@ -181,8 +189,9 @@ def test_the_name_read_on_most_pictures_stands(tmp_path):
     image = np.zeros((60, 60, 3), np.uint8)
     readings = Readings()
 
-    for text in ("5359", "5859", "5359", "5859", "5359"):
-        readings.add([reading(text, (0.95,) * 4)], image, reader)
+    for index, text in enumerate(("5359", "5859", "5359", "5859", "5359")):
+        read = reading(text, (0.95,) * 4, middle=(10.0 * index, 8.0))
+        readings.add([read], image, reader)
 
     assert readings.name == "5359"
 

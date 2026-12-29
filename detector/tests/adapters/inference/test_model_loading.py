@@ -9,7 +9,9 @@ import pytest
 import torch
 from ultralytics import YOLO
 from ultralytics.cfg import get_cfg
+from ultralytics.models.yolo.segment import SegmentationPredictor
 
+from aidetector.adapters.inference.loading import BoxMasks
 from aidetector.adapters.inference.onnx import ModelRequirements
 from aidetector.adapters.inference.runtime import Runtime, inference_runtime
 from aidetector.adapters.inference.yolo import open_detector
@@ -240,3 +242,39 @@ def test_failed_checkpoint_load_restores_both_path_classes(
         pytest.fail("The broken checkpoint must fail startup")
     assert pathlib.WindowsPath is windows
     assert pathlib.PosixPath is posix
+
+
+def test_masks_made_within_their_boxes_have_the_outlines_of_whole_ones():
+    rows, columns = torch.meshgrid(
+        torch.arange(16.0), torch.arange(16.0), indexing="ij"
+    )
+    # Two round individuals, of which the second one's box cuts a part off.
+    proto = torch.stack(
+        [
+            5 - torch.hypot(columns - 5, rows - 6),
+            4 - torch.hypot(columns - 11, rows - 10),
+        ]
+    )
+    found = torch.tensor([[0, 4, 40, 46, 0.9, 0, 1, 0], [34, 26, 58, 56, 0.8, 0, 0, 1]])
+    nowhere = torch.tensor([[50, 0, 60, 8, 0.7, 0, 1.0, 0]])
+    image, picture = torch.zeros((1, 3, 64, 64)), np.zeros((128, 128, 3), np.uint8)
+
+    def results(predictor, found):
+        predictor = predictor(overrides={"retina_masks": False})
+        predictor.model = SimpleNamespace(names={0: "cow"})
+        return predictor.construct_result(
+            found.clone(), image, picture, "frame.jpg", proto
+        )
+
+    boxed, whole = (results(one, found) for one in (BoxMasks, SegmentationPredictor))
+    assert (hasattr(boxed.masks, "local"), hasattr(whole.masks, "local")) == (
+        True,
+        False,
+    )
+    assert boxed.boxes.data.tolist() == whole.boxes.data.tolist()
+    for within, outline in zip(boxed.masks.xy, whole.masks.xy, strict=True):
+        assert len(outline) > 4
+        np.testing.assert_array_equal(within, outline)
+    # What has no pixels is left out, and nothing found stays nothing.
+    assert len(results(BoxMasks, torch.cat([found, nowhere]))) == 2
+    assert len(results(BoxMasks, found[:0])) == 0

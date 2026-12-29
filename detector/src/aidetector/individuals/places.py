@@ -13,7 +13,7 @@ from __future__ import annotations
 
 import logging
 from collections.abc import Collection, Hashable, Mapping
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from datetime import datetime, timedelta
 from typing import Protocol
 
@@ -38,10 +38,6 @@ FORGOTTEN = 600.0
 # without its box after which one found elsewhere did not walk there from it.
 STOOD = 10.0
 LOST = 2.0
-# Seconds in which one that walks through a place, such as a selection gate,
-# is at its exit. Its word is too old after that: it was about one that the
-# camera missed, and would go to the next, whose word would go to the one after.
-PASSING = 10.0
 
 
 class Provider(Protocol):
@@ -71,6 +67,9 @@ class _Spot:
 
 @dataclass
 class _Stay:
+    # When its track was first seen, and since when it did not stand still
+    # elsewhere.
+    began: datetime
     first: datetime
     seen: datetime
     # Where it stands now.
@@ -85,10 +84,12 @@ class _Stay:
     trail: list[tuple[datetime, Point]] | None = field(default_factory=list)
     # Where it stood before, for one that was followed in there.
     stood: _Spot | None = None
+    # Whether it was first seen on another: a second track of that one.
+    double: bool = False
 
     @classmethod
-    def begin(cls, now: datetime, box: Place, stood: _Spot | None = None) -> _Stay:
-        return cls(now, now, _Spot(box, now, now), stood=stood)
+    def begin(cls, now: datetime, box: Place) -> _Stay:
+        return cls(now, now, now, _Spot(box, now, now))
 
     def goes_on(self, now: datetime, box: Place) -> _Stay:
         """Take in where it is now. One that stood still and walks clear of that
@@ -101,7 +102,12 @@ class _Stay:
         ).total_seconds() < STOOD:
             self.spot = _Spot(box, now, now)
         elif _clear(box, spot.box):
-            return _Stay.begin(now, box, spot)
+            return replace(
+                _Stay.begin(now, box),
+                stood=spot,
+                began=self.began,
+                double=self.double,
+            )
         self.seen = now
         return self
 
@@ -198,7 +204,11 @@ class ProviderPlace[T: Hashable]:
                 del self._stays[track]
         for track, box in boxes.items():
             stay = self._stays.get(track)
-            stay = _Stay.begin(now, box) if stay is None else stay.goes_on(now, box)
+            stay = (
+                self._appears(now, track, boxes)
+                if stay is None
+                else stay.goes_on(now, box)
+            )
             self._stays[track] = stay
             if self._finder is not None and stay.trail is not None:
                 stay.trail.append((now, _middle(box)))
@@ -223,6 +233,17 @@ class ProviderPlace[T: Hashable]:
             if track in over:
                 stay.came = now
 
+    def _appears(self, now: datetime, track: T, boxes: Mapping[T, Place]) -> _Stay:
+        """A new track, and whether its middle lies on one that was there."""
+        stay = _Stay.begin(now, boxes[track])
+        middle = _middle(boxes[track])
+        stay.double = any(
+            other in self._stays and _within(middle, box)
+            for other, box in boxes.items()
+            if other != track
+        )
+        return stay
+
     def _come_out(self, now: datetime, stay: _Stay) -> Word | None:
         """What a track is called that came over the exit long enough ago,
         wherever it is now: one may cross the exit in less. Not one that cannot
@@ -231,7 +252,8 @@ class ProviderPlace[T: Hashable]:
         It is whom the place had let out last when the track came out, unless
         the place had named the next by then, or else whom it lets out first
         shortly after: the place may say so a little later than the camera
-        sees it. Each one the place lets out names one track."""
+        sees it. At a place they walk through it is whom `_walked_through`
+        says. Each one the place lets out names one track."""
         came = stay.came
         if (
             came is None
@@ -246,7 +268,7 @@ class ProviderPlace[T: Hashable]:
             logger.info("One came out of %s while it was busy", self.name)
             return None
         late = came + timedelta(seconds=self.rules.early_max)
-        out = self._let_out(came, late)
+        out = self._let_out(stay, came, late)
         if out is None and now < late:
             # The place may yet say that it let it out.
             return None
@@ -255,7 +277,11 @@ class ProviderPlace[T: Hashable]:
             logger.info("One came out of %s, which let nobody out", self.name)
             return None
         at, name, kind = out
-        if stay.stood is not None and not self._served(at, stay.stood):
+        if (
+            stay.stood is not None
+            and not self._passed(out)
+            and not self._served(at, stay.stood)
+        ):
             logger.info("One that stood elsewhere came by the exit of %s", self.name)
             return None
         self._named_until = at
@@ -274,19 +300,16 @@ class ProviderPlace[T: Hashable]:
             self._refused = _Refused(at, word, stay)
         return word
 
-    def _let_out(self, came: datetime, late: datetime) -> Out | None:
+    def _let_out(self, stay: _Stay, came: datetime, late: datetime) -> Out | None:
         """Whom the place let out that came out at `came`: nobody that already
         named a track, or from too long before."""
         outs = self.provider.left(
             self.name,
             max(self._named_until, came - timedelta(seconds=self.rules.named_max)),
         )
-        before = [
-            out
-            for out in outs
-            if out[0] <= came
-            and not (self._passed(out) and (came - out[0]).total_seconds() > PASSING)
-        ]
+        if any(self._passed(out) for out in outs):
+            return self._walked_through(stay, outs)
+        before = [out for out in outs if out[0] <= came]
         if before and self.provider.named(self.name, before[-1][0], came) is None:
             at, name, _ = before[-1]
             if not name or not self._went_elsewhere(name, at, came):
@@ -298,6 +321,31 @@ class ProviderPlace[T: Hashable]:
                 name,
             )
         return next((out for out in outs if came < out[0] <= late), None)
+
+    def _walked_through(self, stay: _Stay, outs: list[Out]) -> Out | None:
+        """Whom a place that individuals walk through, such as a selection gate,
+        identified before the camera first saw this one. However long it waited
+        in between, since they come one behind the other. Never whom it
+        identified after that, which is the one behind. When two are still to
+        come, the camera may have missed the first, and nobody is named: one
+        name too few does not shift those after it."""
+        if stay.double:
+            return None
+        before = [
+            out
+            for out in outs
+            if out[0] <= stay.began
+            and not (out[1] and self._went_elsewhere(out[1], out[0], stay.began))
+        ]
+        if len(before) > 1:
+            self._named_until = before[-1][0]
+            logger.info(
+                "One came out of %s, which let out %d since the last",
+                self.name,
+                len(before),
+            )
+            return None
+        return before[0] if before else None
 
     def _served(self, at: datetime, stood: _Spot) -> bool:
         """Whether one stood still for most of the time from the place

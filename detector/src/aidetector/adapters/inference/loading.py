@@ -8,6 +8,9 @@ from pathlib import Path
 from typing import Any, cast
 
 from ultralytics import YOLO
+from ultralytics.engine.results import Results
+from ultralytics.models.yolo.segment import SegmentationPredictor
+from ultralytics.utils import ops
 
 from aidetector.adapters.diagnostics import memory_in_use
 from aidetector.adapters.inference.conversion import (
@@ -133,6 +136,32 @@ def _open_engine(
         return None
 
 
+class BoxMasks(SegmentationPredictor):
+    """Makes each mask within its box alone, and so finds its outline there too.
+    The SDK does so only for many at once, which on a processor is too late: with
+    ten cows in the picture it takes half the time. On a graphics card the SDK
+    chooses, since what is faster there was not measured."""
+
+    def construct_result(
+        self, pred: Any, img: Any, orig_img: Any, img_path: Any, proto: Any
+    ) -> Results:
+        shape = tuple(img.shape[2:])
+        if len(pred) and pred.is_cpu:
+            boxes = pred[:, :4]
+            *masks, every = ops.process_mask_local(proto, pred[:, 6:], boxes, shape)
+            # The SDK leaves out what has no pixels.
+            if every.all():
+                pred[:, :4] = ops.scale_boxes(shape, boxes, orig_img.shape)
+                return Results(
+                    orig_img,
+                    path=img_path,
+                    names=cast(Any, self.model).names,
+                    boxes=pred[:, :6],
+                    masks=cast(Any, (*masks, shape)),
+                )
+        return super().construct_result(pred, img, orig_img, img_path, proto)
+
+
 def _open(path: Path, task: str, half: bool, report_status: ReportStatus) -> YOLO:
     logger.info("Loading detection model: %s (task: %s)", path.name, task)
     report_status(StatusEvent("preparing", reason="opening_model"))
@@ -150,9 +179,10 @@ def _open(path: Path, task: str, half: bool, report_status: ReportStatus) -> YOL
         # are named here and not with each prediction.
         overrides["tracker"] = TRACKER
         # Without a predictor, asking for the model's names builds a second backend.
-        model.predictor = model._smart_load("predictor")(
-            overrides=overrides, _callbacks=model.callbacks
-        )
+        predictor = model._smart_load("predictor")
+        if predictor is SegmentationPredictor:
+            predictor = cast(Any, BoxMasks)
+        model.predictor = predictor(overrides=overrides, _callbacks=model.callbacks)
         engine = path.suffix == ".engine"
         try:
             with (

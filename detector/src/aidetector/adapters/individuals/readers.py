@@ -25,6 +25,7 @@ import re
 from collections.abc import Callable, Sequence
 from dataclasses import dataclass, replace
 from datetime import datetime
+from math import dist
 from typing import Any
 
 import cv2
@@ -56,6 +57,9 @@ AROUND = 0.15
 # digit does not count. Before its start no more is shown, since what stands
 # there reads as a first character.
 BEYOND = 0.75
+# How many heights of itself a word must have moved to count as another picture
+# of a name. What a camera writes in its picture, such as the year, never moves.
+MOVED = 0.5
 
 
 @dataclass(frozen=True)
@@ -123,9 +127,11 @@ def word(corners: NDArray[np.float32]) -> Word:
 class Reading:
     """A word in a picture: where it is, how high its characters stand there,
     its pixels as the reader's model saw them, and what it read as, with how
-    sure the reader is of each character."""
+    sure the reader is of each character. `box` is where it is in the picture
+    that is kept of it, and `middle` in the camera's."""
 
     box: Box
+    middle: tuple[float, float]
     height: float
     crop: Pixels
     text: str
@@ -208,7 +214,9 @@ class TextReader:
             flags=cv2.INTER_LINEAR,
             borderMode=cv2.BORDER_REPLICATE,
         )
-        return Reading(found.box, found.height, crop, *self._text.read(crop))
+        return Reading(
+            found.box, found.middle, found.height, crop, *self._text.read(crop)
+        )
 
     def name(self, reading: Reading) -> tuple[str, float] | None:
         """The name a reading gives and how sure the reader is of it, when it
@@ -235,11 +243,13 @@ class TextReader:
 @dataclass(frozen=True)
 class _Sure:
     """The surest reading of a name, in the picture it was on, and on how
-    many pictures the name was read."""
+    many pictures the name was read at another place than before, the last time
+    at `place`."""
 
     reading: Reading
     picture: Pixels
     score: float
+    place: tuple[float, float]
     times: int = 1
 
 
@@ -251,6 +261,8 @@ class Readings:
         self.words: list[Reading] = []
         self.sure: dict[str, _Sure] = {}
         self.name: str | None = None
+        # The name that was last said of the track.
+        self.said: str | None = None
         self.kept: datetime | None = None
         self.unkept = False
 
@@ -260,8 +272,9 @@ class Readings:
         picture: Pixels,
         reader: TextReader,
     ) -> None:
-        """Count the names read on one picture of the track, each once and
-        with its surest reading, and keep the tallest words. `picture` is the
+        """Count the names read on one picture of the track, each once, with
+        its surest reading and only when that has moved, and keep the tallest
+        words, each once for as long as it is not read again. `picture` is the
         track's, in which the readings' boxes are."""
         named: dict[str, tuple[Reading, float]] = {}
         for reading in readings:
@@ -271,16 +284,23 @@ class Readings:
         for name, (reading, score) in named.items():
             sure = self.sure.get(name)
             if sure is None:
-                self.sure[name] = _Sure(reading, picture, score)
-            elif score > sure.score:
-                self.sure[name] = _Sure(reading, picture, score, sure.times + 1)
-            else:
-                self.sure[name] = replace(sure, times=sure.times + 1)
-        if not readings:
+                self.sure[name] = _Sure(reading, picture, score, reading.middle)
+                continue
+            if score > sure.score:
+                sure = replace(sure, reading=reading, picture=picture, score=score)
+            if dist(reading.middle, sure.place) >= MOVED * reading.height:
+                sure = replace(sure, place=reading.middle, times=sure.times + 1)
+            self.sure[name] = sure
+        new = [
+            reading
+            for reading in readings
+            if not any(reading.crop is word.crop for word in self.words)
+        ]
+        if not new:
             return
         self.unkept = True
         self.words = sorted(
-            [*self.words, *readings], key=lambda reading: reading.height, reverse=True
+            [*self.words, *new], key=lambda reading: reading.height, reverse=True
         )[: reader.rules.kept_max]
         agreed = [
             name
@@ -351,40 +371,48 @@ def shown_with(
     ]
 
 
-def wearer(
-    found: Word, everyone: Sequence[BoundingBox], reach: float
-) -> BoundingBox | None:
-    """The one individual in a picture that a word hangs on: the one whose
-    outline its middle is nearest to, deepest within counting as nearest. The
-    middle is no further outside that outline than `reach` heights of the
-    word, since a segmentation model may leave what hangs on an individual,
-    such as a tag, out; and every other individual's outline is more than
-    `reach` heights further from it, since a tag that hangs against a
-    neighbour may be either's. An individual's box is its outline when it has
-    none; beside an outline a box says nothing, since the box of one that
-    stands askew holds much that is not its own."""
-    nearest: BoundingBox | None = None
-    # How far outside the nearest and the next individual the word's middle
-    # is; below zero within one.
-    least = following = float("inf")
-    for box in everyone:
-        outline = np.asarray(box.outline, np.int32).reshape(-1, 2)
-        if len(outline) < 3:
-            outline = np.array(
-                [
-                    (box.x1, box.y1),
-                    (box.x2, box.y1),
-                    (box.x2, box.y2),
-                    (box.x1, box.y2),
-                ],
-                np.int32,
-            )
-        outside = -cv2.pointPolygonTest(outline, found.middle, measureDist=True)
-        if outside < least:
-            nearest, least, following = box, outside, least
-        else:
-            following = min(following, outside)
-    limit = reach * found.height
-    if least > limit or following - least <= limit:
-        return None
-    return nearest
+def wearers(
+    found: Word, everyone: Sequence[BoundingBox], rules: ReaderConfig
+) -> list[BoundingBox]:
+    """The boxes of the one individual in a picture that a word hangs on: the
+    one whose outline its middle is nearest to, deepest within counting as
+    nearest. The middle is no further outside that outline than `reach` heights
+    of the word, since a segmentation model may leave what hangs on an
+    individual, such as a tag, out. Another outline that is at most as much
+    further from it may be a neighbour's, whose tag it could be as well, and then
+    it hangs on nobody; or it is of the same individual, whose head and body a
+    model may outline apart, when they are together no longer than one is. An
+    individual's box is its outline when it has none; beside an outline a box
+    says nothing, since the box of one that stands askew holds much that is not
+    its own."""
+    outside = [_outside(box, found.middle) for box in everyone]
+    least, limit = min(outside, default=float("inf")), rules.reach * found.height
+    if least > limit:
+        return []
+    near = [
+        box
+        for box, further in zip(everyone, outside, strict=True)
+        if further - least <= limit
+    ]
+    if len(near) > 1:
+        length = max(
+            max(box.x2 for box in near) - min(box.x1 for box in near),
+            max(box.y2 for box in near) - min(box.y1 for box in near),
+        )
+        if rules.length_max is None or length > rules.length_max * found.height:
+            return []
+    return near
+
+
+def _outside(box: BoundingBox, point: tuple[float, float]) -> float:
+    """How far outside an individual's outline a point is; below zero within."""
+    outline = np.asarray(box.outline, np.int32).reshape(-1, 2)
+    if len(outline) < 3:
+        corners = [
+            (box.x1, box.y1),
+            (box.x2, box.y1),
+            (box.x2, box.y2),
+            (box.x1, box.y2),
+        ]
+        outline = np.array(corners, np.int32)
+    return -cv2.pointPolygonTest(outline, point, measureDist=True)

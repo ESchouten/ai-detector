@@ -24,17 +24,31 @@ from tests.adapters.individuals.helpers import (
 WHITE, GREY = (255, 255, 255), (190, 190, 190)
 # A cow, with the number on her tag in the corner of her box.
 COW, TAG = (60, 40, 260, 200), (70, 50, 130, 70)
+# Beside her box, as when a model outlines her head and her body apart.
+BODY = (264, 40, 316, 200)
+# How far the tag moves, which is 20 high.
+LOWER = 12
 
 
 def tagged(
-    follower, seconds, colour=WHITE, tag=TAG, outline=None, beside=(), source=SOURCE
+    follower,
+    seconds,
+    colour=WHITE,
+    tag=TAG,
+    outline=None,
+    beside=(),
+    source=SOURCE,
+    still=False,
 ):
-    """Observe a cow with a tag once a second, letting the models finish."""
+    """Observe a cow with a tag once a second, letting the models finish. Her
+    tag is a little lower on every other picture that is read, unless it hangs
+    `still`."""
     x1, y1, x2, y2 = tag
     around = () if outline is None else (outline,)
     for second in seconds:
         seen = picture(second, [(1, "412", COW, *around), *beside])
-        seen.image[y1:y2, x1:x2] = colour
+        lower = 0 if still else LOWER * (second // 2 % 2 == 0)
+        seen.image[y1 + lower : y2 + lower, x1:x2] = colour
         follower.observe(source, seen)
         follower.flush()
 
@@ -56,8 +70,9 @@ def test_the_number_on_a_tracks_tag_is_its_name_once_two_pictures_agree(tmp_path
     register = register_of(tmp_path)
     readers = readers_of(tmp_path, "5359")
     follower = follower_of(register, readers=readers)
-    # Saved after 4 seconds, and her tag read on the next picture.
-    tagged(follower, range(6))
+    # Saved after 4 seconds, before her tag is seen.
+    watch(follower, 5, [(1, "412", COW)])
+    tagged(follower, range(5, 7))
     once = who(follower, 1)
     assert once is not None and once.name is None
     kept, shown = read(register, once)
@@ -68,7 +83,7 @@ def test_the_number_on_a_tracks_tag_is_its_name_once_two_pictures_agree(tmp_path
 
     # Two seconds on it is read again, and is her name, with the picture it
     # was read from: her box, in which `box` is the word.
-    tagged(follower, range(6, 8))
+    tagged(follower, range(7, 9))
     twice = who(follower, 1)
     assert twice is not None
     assert (twice.name, twice.recognised) == ("5359", True)
@@ -88,6 +103,37 @@ def test_the_number_on_a_tracks_tag_is_its_name_once_two_pictures_agree(tmp_path
     assert called(follower, 1) == "412"
     follower.flush()
     assert provided(register, "ear-tag") == {}
+
+
+def test_a_name_that_is_read_before_a_track_is_saved_is_its_name_from_then_on(tmp_path):
+    register = register_of(tmp_path)
+    follower = follower_of(register, readers=readers_of(tmp_path, "5359"))
+    # Read at 0 and 2 seconds, and saved at 4.
+    tagged(follower, range(4))
+    assert follower.identity(SOURCE, 1) is None
+    watch(follower, range(4, 7), [(1, "412", COW)])
+    assert called(follower, 1) == "5359"
+
+
+def test_what_never_moves_is_read_once_and_nobodys_name(tmp_path):
+    register = register_of(tmp_path)
+    follower = follower_of(register, readers=readers_of(tmp_path, "5359"))
+    # Such as the year, which the camera writes in its picture.
+    tagged(follower, range(20), still=True)
+    unnamed = who(follower, 1)
+    assert unnamed is not None and unnamed.name is None
+    # Nor is it read again.
+    kept, shown = read(register, unnamed)
+    assert ([crop.read for crop in kept.crops], shown) == (["5359"], ["1.jpg"])
+
+
+def test_a_tag_between_a_head_and_a_body_names_both(tmp_path):
+    register = register_of(tmp_path)
+    readers = readers_of(tmp_path, "5359", {"ear-tag": {"length_max": 13}})
+    follower = follower_of(register, readers=readers)
+    # Together 256 long, and the word is 20 high.
+    tagged(follower, range(8), tag=(230, 50, 290, 70), beside=[(2, "412", BODY)])
+    assert [called(follower, 1), called(follower, 2)] == ["5359", "5359"]
 
 
 def test_a_reader_that_reads_another_name_than_the_robot_gave_is_believed(tmp_path):
@@ -110,7 +156,8 @@ def test_what_the_reader_is_not_sure_of_is_kept_but_names_nobody(tmp_path):
     register = register_of(tmp_path)
     readers = readers_of(tmp_path, "5359")
     follower = follower_of(register, readers=readers)
-    tagged(follower, range(12), GREY)
+    watch(follower, 5, [(1, "412", COW)])
+    tagged(follower, range(5, 12), GREY)
     unsure = who(follower, 1)
     assert unsure is not None and unsure.name is None
     kept, shown = read(register, unsure)
@@ -228,7 +275,8 @@ def test_a_reader_reads_the_picture_as_the_camera_gave_it(tmp_path):
     for second in range(8):
         seen = picture(second, [(1, "412", COW)])
         original = cv2.resize(seen.image, None, fx=2, fy=2)
-        original[y1:y2, x1:x2] = WHITE
+        lower = 2 * LOWER * (second // 2 % 2)
+        original[y1 + lower : y2 + lower, x1:x2] = WHITE
         follower.observe(SOURCE, seen, original)
         follower.flush()
     named = who(follower, 1)

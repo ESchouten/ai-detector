@@ -274,7 +274,8 @@ class Readings:
     ) -> None:
         """Count the names read on one picture of the track, each once, with
         its surest reading and only when that has moved, and keep the tallest
-        words. `picture` is the track's, in which the readings' boxes are."""
+        words, each once for as long as it is not read again. `picture` is the
+        track's, in which the readings' boxes are."""
         named: dict[str, tuple[Reading, float]] = {}
         for reading in readings:
             name = reader.name(reading)
@@ -290,11 +291,16 @@ class Readings:
             if dist(reading.middle, sure.place) >= MOVED * reading.height:
                 sure = replace(sure, place=reading.middle, times=sure.times + 1)
             self.sure[name] = sure
-        if not readings:
+        new = [
+            reading
+            for reading in readings
+            if not any(reading.crop is word.crop for word in self.words)
+        ]
+        if not new:
             return
         self.unkept = True
         self.words = sorted(
-            [*self.words, *readings], key=lambda reading: reading.height, reverse=True
+            [*self.words, *new], key=lambda reading: reading.height, reverse=True
         )[: reader.rules.kept_max]
         agreed = [
             name

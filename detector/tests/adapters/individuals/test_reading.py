@@ -115,12 +115,16 @@ def test_a_name_that_is_read_before_a_track_is_saved_is_its_name_from_then_on(tm
     assert called(follower, 1) == "5359"
 
 
-def test_what_never_moves_is_nobodys_name(tmp_path):
+def test_what_never_moves_is_read_once_and_nobodys_name(tmp_path):
     register = register_of(tmp_path)
     follower = follower_of(register, readers=readers_of(tmp_path, "5359"))
     # Such as the year, which the camera writes in its picture.
     tagged(follower, range(20), still=True)
-    assert called(follower, 1) is None
+    unnamed = who(follower, 1)
+    assert unnamed is not None and unnamed.name is None
+    # Nor is it read again.
+    kept, shown = read(register, unnamed)
+    assert ([crop.read for crop in kept.crops], shown) == (["5359"], ["1.jpg"])
 
 
 def test_a_tag_between_a_head_and_a_body_names_both(tmp_path):

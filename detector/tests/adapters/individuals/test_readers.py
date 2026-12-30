@@ -1,5 +1,3 @@
-from dataclasses import replace
-
 import cv2
 import numpy as np
 import onnx
@@ -175,13 +173,13 @@ def test_a_name_needs_enough_pictures_however_often_one_picture_shows_it(tmp_pat
     readings.add([weak], image, reader)
     assert readings.name is None
 
-    moved = replace(weak, middle=(20.0, 14.0))
+    moved = reading("5359", (0.91,) * 4, middle=(20.0, 14.0))
     readings.add([moved], image, reader)
     assert readings.name == "5359"
     assert readings.sure["5359"].times == 2
     assert readings.sure["5359"].reading is strong
-    # The tallest words first.
-    assert readings.words == [strong, weak, weak, moved]
+    # The tallest words first, each once.
+    assert readings.words == [strong, weak, moved]
 
 
 def test_the_name_read_on_most_pictures_stands(tmp_path):

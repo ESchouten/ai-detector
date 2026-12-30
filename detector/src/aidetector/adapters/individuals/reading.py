@@ -8,9 +8,11 @@ from collections.abc import Callable, Mapping
 from dataclasses import dataclass
 from datetime import datetime
 from functools import partial
+from math import dist
 from weakref import WeakKeyDictionary
 
 from aidetector.adapters.individuals.readers import (
+    Reading,
     Readings,
     TextReader,
     enlarged,
@@ -28,6 +30,9 @@ from aidetector.individuals.tracks import Track
 logger = logging.getLogger(__name__)
 # What the readers read on a track is written at most every so many seconds.
 KEEPING = 30.0
+# A word that has moved less than so many heights of itself since it was read is
+# not read again: what a camera writes in its picture is there every time.
+STILL = 0.2
 # How reading goes on a camera is in the log at most every so many seconds.
 TELLING = 300.0
 
@@ -61,6 +66,8 @@ class Readers:
         # When each reader last read a camera's picture.
         self._read_at: dict[tuple[str, str], datetime] = {}
         self._tallies: dict[tuple[str, str], _Tally] = {}
+        # What each read on a camera's picture before.
+        self._before: dict[tuple[str, str], list[Reading]] = {}
         # What each read on a track, for as long as that is known.
         self._readings: WeakKeyDictionary[Track, dict[str, Readings]] = (
             WeakKeyDictionary()
@@ -120,6 +127,7 @@ class Readers:
         tally = self._tally(camera, name, reader, now)
         tally.looks += 1
         everyone = list(seen.values())
+        before = self._before.get((camera, name), [])
         reads = []
         for word in reader.found(image):
             wearing = wearers(word, everyone, reader.rules)
@@ -128,7 +136,13 @@ class Readers:
             tally.words += 1
             tally.highest = max(tally.highest, word.height)
             if reader.readable(word):
-                reads.append((reader.read(image, word), wearing))
+                still = (
+                    reading
+                    for reading in before
+                    if dist(reading.middle, word.middle) < STILL * word.height
+                )
+                reads.append((next(still, None) or reader.read(image, word), wearing))
+        self._before[camera, name] = [reading for reading, _ in reads]
         for track, box in seen.items():
             read = [reading for reading, wearing in reads if box in wearing]
             if read:

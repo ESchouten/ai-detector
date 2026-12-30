@@ -86,6 +86,14 @@ class ReaderConfig(ConfigModel):
         "and an outline may leave it out. Every other individual's outline has "
         "to be more than this further from the word."
     )
+    length_max: Annotated[float, Field(gt=0)] | None = Field(
+        default=None,
+        description="How long an individual is at most in the picture, in "
+        "heights of the word it wears. Close to the camera its head and body may "
+        "have an outline each; those near a word that are together no longer than "
+        "this are of one individual, which the word then names. Outlines near a "
+        "word are of different individuals unless given.",
+    )
     finder_confidence: Probability = Field(
         description="How sure the finder must be of a word."
     )
@@ -94,7 +102,9 @@ class ReaderConfig(ConfigModel):
         "is least sure of, for the read to count."
     )
     reads_min: PositiveInt = Field(
-        description="Pictures a name must be read on so, to be the individual's name."
+        description="Pictures a name must be read on so, somewhere else on each, "
+        "to be the individual's name: what a camera writes in its picture never "
+        "moves."
     )
     kept_max: PositiveInt = Field(
         description="The tallest words read on a track that are kept as "

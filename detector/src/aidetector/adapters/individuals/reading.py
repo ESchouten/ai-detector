@@ -4,10 +4,11 @@ thread of their own."""
 from __future__ import annotations
 
 import logging
-from collections.abc import Callable, Mapping, Sequence
+from collections.abc import Callable, Mapping
 from dataclasses import dataclass
 from datetime import datetime
 from functools import partial
+from math import dist
 from weakref import WeakKeyDictionary
 
 from aidetector.adapters.individuals.readers import (
@@ -16,7 +17,7 @@ from aidetector.adapters.individuals.readers import (
     TextReader,
     enlarged,
     shown_with,
-    wearer,
+    wearers,
 )
 from aidetector.adapters.individuals.sightings import Sightings
 from aidetector.adapters.individuals.work import Worker
@@ -29,6 +30,9 @@ from aidetector.individuals.tracks import Track
 logger = logging.getLogger(__name__)
 # What the readers read on a track is written at most every so many seconds.
 KEEPING = 30.0
+# A word that has moved less than so many heights of itself since it was read is
+# not read again: what a camera writes in its picture is there every time.
+STILL = 0.2
 # How reading goes on a camera is in the log at most every so many seconds.
 TELLING = 300.0
 
@@ -62,6 +66,8 @@ class Readers:
         # When each reader last read a camera's picture.
         self._read_at: dict[tuple[str, str], datetime] = {}
         self._tallies: dict[tuple[str, str], _Tally] = {}
+        # What each read on a camera's picture before.
+        self._before: dict[tuple[str, str], list[Reading]] = {}
         # What each read on a track, for as long as that is known.
         self._readings: WeakKeyDictionary[Track, dict[str, Readings]] = (
             WeakKeyDictionary()
@@ -75,8 +81,8 @@ class Readers:
         original: Pixels | None,
     ) -> None:
         """Let each reader whose time it is read the picture when there is time
-        and it shows a saved track: the `original` the camera gave, since what
-        they read is small, or else the observation's own."""
+        and it shows a track: the `original` the camera gave, since what they
+        read is small, or else the observation's own."""
         now = observation.date
         due = [
             name
@@ -84,7 +90,7 @@ class Readers:
             if (last := self._read_at.get((camera, name))) is None
             or (now - last).total_seconds() >= reader.rules.interval
         ]
-        if not due or all(track.sighting is None for track in seen):
+        if not due or not seen:
             return
         image = observation_image(observation)
         if original is not None:
@@ -116,31 +122,34 @@ class Readers:
         now: datetime,
         seen: Mapping[Track, BoundingBox],
     ) -> None:
-        """Read the words in a picture that hang on one of its saved tracks: a
-        word on nobody, or on a track not saved yet, is not read at all."""
+        """Read the words in a picture that hang on one of its tracks: a word on
+        nobody is not read at all."""
         tally = self._tally(camera, name, reader, now)
         tally.looks += 1
         everyone = list(seen.values())
-        worn = [
-            (word, wearer(word, everyone, reader.rules.reach))
-            for word in reader.found(image)
-        ]
-        for track, box in seen.items():
-            if track.sighting is None:
+        before = self._before.get((camera, name), [])
+        reads = []
+        for word in reader.found(image):
+            wearing = wearers(word, everyone, reader.rules)
+            if not wearing:
                 continue
-            words = [word for word, by in worn if by is box]
-            tally.words += len(words)
-            tally.highest = max([tally.highest, *(word.height for word in words)])
-            read = [reader.read(image, word) for word in words if reader.readable(word)]
-            if read:
-                self._take(
-                    track,
-                    track.sighting.id,
-                    name,
-                    reader,
-                    now,
-                    shown_with(image, box, read),
+            tally.words += 1
+            tally.highest = max(tally.highest, word.height)
+            if reader.readable(word):
+                still = (
+                    reading
+                    for reading in before
+                    if dist(reading.middle, word.middle) < STILL * word.height
                 )
+                reads.append((next(still, None) or reader.read(image, word), wearing))
+        self._before[camera, name] = [reading for reading, _ in reads]
+        for track, box in seen.items():
+            read = [reading for reading, wearing in reads if box in wearing]
+            if read:
+                picture, words = shown_with(image, box, read)
+                every = self._readings.setdefault(track, {})
+                every.setdefault(name, Readings()).add(words, picture, reader)
+            self._say(track, name, now)
 
     def _tally(
         self, camera: str, name: str, reader: TextReader, now: datetime
@@ -165,29 +174,23 @@ class Readers:
         tally = self._tallies[camera, name] = _Tally(now)
         return tally
 
-    def _take(
-        self,
-        track: Track,
-        sighting: str,
-        name: str,
-        reader: TextReader,
-        now: datetime,
-        read: tuple[Pixels, Sequence[Reading]],
-    ) -> None:
-        """Take in what a reader read on one picture of a track: the name it
-        is sure of is the track's name, as a provider's is, and that of the
-        track's sighting. What it read before counts no more."""
-        every = self._readings.setdefault(track, {})
-        readings = every.setdefault(name, Readings())
-        before = readings.name
-        picture, words = read
-        readings.add(words, picture, reader)
-        if readings.name is not None and readings.name != before:
+    def _say(self, track: Track, name: str, now: datetime) -> None:
+        """Once a track is saved, the name a reader is sure of is the track's
+        name, as a provider's is, and that of its sighting. What it read before
+        counts no more."""
+        every = self._readings.get(track, {})
+        readings = every.get(name)
+        if readings is None or track.sighting is None:
+            return
+        sighting = track.sighting.id
+        renamed = readings.name != readings.said
+        if readings.name is not None and renamed:
+            readings.said = readings.name
             self._tallies[track.camera, name].names += 1
             self._believed(track, Word(Given(name=readings.name, by=name), [sighting]))
         # A new name at once; the pictures every KEEPING seconds.
         if readings.unkept and (
-            readings.name != before
+            renamed
             or readings.kept is None
             or (now - readings.kept).total_seconds() >= KEEPING
         ):

@@ -1432,6 +1432,20 @@
           "title": "Reach",
           "type": "number"
         },
+        "length_max": {
+          "anyOf": [
+            {
+              "exclusiveMinimum": 0,
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "How long an individual is at most in the picture, in heights of the word it wears. Close to the camera its head and body may have an outline each; those near a word that are together no longer than this are of one individual, which the word then names. Outlines near a word are of different individuals unless given.",
+          "title": "Length Max"
+        },
         "finder_confidence": {
           "description": "How sure the finder must be of a word.",
           "maximum": 1,
@@ -1447,7 +1461,7 @@
           "type": "number"
         },
         "reads_min": {
-          "description": "Pictures a name must be read on so, to be the individual's name.",
+          "description": "Pictures a name must be read on so, somewhere else on each, to be the individual's name: what a camera writes in its picture never moves.",
           "exclusiveMinimum": 0,
           "title": "Reads Min",
           "type": "integer"

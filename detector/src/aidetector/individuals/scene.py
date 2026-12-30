@@ -297,7 +297,7 @@ class Scene:
         }
         likest = max(others, key=others.__getitem__, default=None)
         if track.looks and likest and others[likest] > nearest(track.looks, look):
-            self._doubt(track, likest, others[likest], moment)
+            self._doubt(track, likest, moment)
             return False
         track.sure = moment
         track.strange.clear()
@@ -308,56 +308,46 @@ class Scene:
         self._go_on(track.camera, moment)
         return True
 
-    def _doubt(
-        self, track: Track, other: Track, likeness: float, moment: datetime
-    ) -> None:
-        """Take in that a track looks more like a neighbour than like itself.
-        That says little while the neighbour is in the picture: the two may lie
-        side by side. When it is not, the tracker's number is on another now. On
-        the neighbour, if it looks enough like that. Then the two change
-        numbers: the tracker often finds the first again under the
-        neighbour's. Otherwise on somebody else, whom a new track follows."""
-        track.strange.append(moment)
-        there = max(
-            one.last for one in other.someone.tracks if one.camera == track.camera
-        )
-        numbered = self._cameras[track.camera].numbered
-        if (
-            sum(seen > there for seen in track.strange) < MOVED
-            or numbered.get(track.number) is not track
+    def _doubt(self, track: Track, other: Track, moment: datetime) -> None:
+        """Take in that a track looks like a neighbour. That says little while
+        the neighbour is in the picture and looks like itself: the two may lie
+        side by side. Otherwise the tracker's number is on the neighbour now,
+        and the two change numbers: the tracker often finds the first again
+        under the neighbour's."""
+        if any(
+            one.camera == track.camera and one.last >= moment and not one.strange
+            for one in other.someone.tracks
         ):
+            track.strange.clear()
+        track.strange.append(moment)
+        numbered = self._cameras[track.camera].numbered
+        if len(track.strange) < MOVED or numbered.get(track.number) is not track:
             return
-        moved = likeness >= self._rules.lost_same_min
         logger.info(
-            "Number %d on camera %s went to %s",
+            "Number %d on camera %s went to the individual of number %d",
             track.number,
             track.camera,
-            f"the individual of number {other.number}" if moved else "another",
+            other.number,
         )
-        if moved:
-            self._exchange(track, other)
-            other.last = max(other.last, moment)
-        else:
-            del numbered[track.number]
-            _since(track, track.strange[0])
-            self._apart(track)
+        self._exchange(track, other)
+        other.last = max(other.last, moment)
 
     def _exchange(self, track: Track, other: Track) -> None:
-        """Give each the other's number, and the other where the first was since
-        that was seen to be another."""
-        other.places.extend(_since(track, track.strange[0]))
+        """Give each the other's number, and where that was since the first was
+        seen to be another."""
+        since = track.strange[0]
+        mine, theirs = _since(track, since), _since(other, since)
+        track.places.extend(theirs)
+        other.places.extend(mine)
         track.number, other.number = other.number, track.number
         for one in track, other:
+            # Whom it met since then was met by the other.
+            for near, met in list(one.met.items()) if one.strange else ():
+                if met.since > one.sure and near not in (track, other):
+                    del one.met[near], near.met[one]
             self._cameras[one.camera].numbered[one.number] = one
-            self._apart(one, track, other)
-
-    def _apart(self, track: Track, *but: Track) -> None:
-        """Take back whom a track met since its number was on another."""
-        for near, met in list(track.met.items()) if track.strange else ():
-            if met.since > track.sure and near not in but:
-                del track.met[near], near.met[track]
-        track.strange.clear()
-        self._changed(track.someone)
+            one.strange.clear()
+            self._changed(one.someone)
 
     def _go_on(self, camera: str, moment: datetime) -> None:
         """Join the new tracks on a camera with those that were lost where

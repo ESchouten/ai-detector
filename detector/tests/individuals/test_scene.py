@@ -130,26 +130,6 @@ def test_looks_like_a_neighbour_that_is_there_and_looks_like_itself_say_little()
     assert (first.number, second.number) == (1, 2)
 
 
-def test_a_number_that_moves_to_somebody_else_than_a_neighbour_starts_anew():
-    stage = Stage()
-    first, second = stage.show(range(5), {1: LEFT, 2: RIGHT})
-    stage.save(first, RED, 4)
-    stage.save(second, GREEN, 4)
-    # More like the second, which is gone, than like the first, but not much.
-    blueish = direction(0, 0.4, 1)
-    stage.show(range(5, 9), {1: MIDDLE})
-    stage.look(first, blueish, 6, 7)
-    assert stage.names(HERD) == {1: "412", 2: "233"}
-    stage.look(first, blueish, 8)
-    assert stage.scene.track(STALL, 1) is None
-    assert stage.scene.track(STALL, 2) is second
-    # Where the number was since, nobody says.
-    assert [moment for moment, _ in first.places] == [at(s) for s in range(6)]
-    [new] = stage.show(range(9, 14), {1: MIDDLE})
-    stage.save(new, blueish, 13)
-    assert stage.names(HERD)[1] == "87"
-
-
 def lost_and_back(stage):
     """One is lost, and soon there is one with a new number in its place."""
     [lost] = stage.show(range(6), {1: LEFT})

@@ -1760,7 +1760,7 @@
           "type": "number"
         },
         "lost_same_min": {
-          "description": "How alike the most alike pictures of the two have to be for it, as the model that recognises sees them, as cosine likeness. It asks more than `same_min`: a track says by itself that it is still the same individual, and a new one does not. A tracker's number that moved to another individual is taken to be on a neighbour from this likeness on.",
+          "description": "How alike the most alike pictures of the two have to be for it, as the model that recognises sees them, as cosine likeness. It asks more than `same_min`: a track says by itself that it is still the same individual, and a new one does not.",
           "maximum": 1,
           "minimum": 0,
           "title": "Lost Same Min",

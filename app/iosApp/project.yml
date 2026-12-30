@@ -4,7 +4,7 @@
 # then open AIDetector.xcodeproj. The build runs Gradle for the framework.
 name: AIDetector
 options:
-  bundleIdPrefix: io.github.eschouten
+  bundleIdPrefix: com.eschouten
   deploymentTarget:
     iOS: "16.0"
 settings:
@@ -37,7 +37,7 @@ targets:
         NSBonjourServices: [_http._tcp]
     settings:
       base:
-        PRODUCT_BUNDLE_IDENTIFIER: io.github.eschouten.aidetector
+        PRODUCT_BUNDLE_IDENTIFIER: com.eschouten.detector
         GENERATE_INFOPLIST_FILE: YES
         INFOPLIST_KEY_CFBundleDisplayName: AI Detector
         ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon

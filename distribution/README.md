@@ -143,7 +143,7 @@ These entries under **Settings → Secrets and variables → Actions** are requi
   gh secret set ANDROID_KEYSTORE_PASSWORD
   ```
 
-From 2027, country by country, Android refuses apps from outside a store whose maker has not registered its name, `io.github.eschouten.aidetector`, and the fingerprint of this key in the [Android Developer Console](https://developer.android.com/developer-verification).
+From 2027, country by country, Android refuses apps from outside a store whose maker has not registered its name, `com.eschouten.detector`, and the fingerprint of this key in the [Android Developer Console](https://developer.android.com/developer-verification).
 
 The production Sparkle key is backed up in the maintainer's macOS login Keychain under account `io.github.eschouten.ai-detector`; `generate_keys --account io.github.eschouten.ai-detector -p` prints its public half. GitHub Secrets cannot be read back, so that Keychain entry is the backup. Never replace one half without the other: installed applications trust the public key they were built with. The public test keys in `fixtures/` must never sign a release.
 

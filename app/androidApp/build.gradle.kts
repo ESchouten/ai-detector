@@ -8,7 +8,7 @@ android {
   namespace = "com.eschouten.aidetector.app"
   compileSdk = libs.versions.android.compile.sdk.get().toInt()
   defaultConfig {
-    applicationId = "io.github.eschouten.aidetector"
+    applicationId = "com.eschouten.detector"
     minSdk = libs.versions.android.min.sdk.get().toInt()
     targetSdk = libs.versions.android.target.sdk.get().toInt()
     versionCode = (rootProject.extra["buildVersion"] as String).substringBefore('.').toInt()

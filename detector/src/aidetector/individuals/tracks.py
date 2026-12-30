@@ -31,9 +31,6 @@ PLACES_MAX = 1200
 # many seconds of source time in all. A tracker often gives one individual two
 # numbers for a moment: the old one is still there when the new one comes.
 TOGETHER = 10.0
-# A track is where another was lost when their boxes share so much of what they
-# fill together.
-THERE = 0.2
 # How much more alike a new track must be to the lost one it goes on with than
 # to any other, and than any other new track is.
 LEAD = 0.1
@@ -194,27 +191,6 @@ def part(track: Track) -> Someone:
         words = [other.provided for other in before.tracks if other.provided]
         before.provided = words[-1] if words else None
     return alone
-
-
-def took_over(track: Track, other: Track, moment: datetime) -> bool:
-    """Whether a tracker's number may have gone from the individual of a track
-    to that of another: the other was lost shortly before `moment`, and the
-    track was at that place since it was last seen to be itself."""
-    lost = other.places[-1][1]
-    return 0 < (moment - other.last).total_seconds() < GONE and any(
-        _shared(place, lost) >= THERE
-        for seen, place in track.places
-        if seen >= track.sure
-    )
-
-
-def _shared(one: Place, other: Place) -> float:
-    """What two boxes share of what they fill together."""
-    width = min(one[2], other[2]) - max(one[0], other[0])
-    height = min(one[3], other[3]) - max(one[1], other[1])
-    both = max(width, 0.0) * max(height, 0.0)
-    areas = [(box[2] - box[0]) * (box[3] - box[1]) for box in (one, other)]
-    return both / (sum(areas) - both)
 
 
 def goes_on_with(

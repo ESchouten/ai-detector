@@ -250,7 +250,9 @@ class VisitConfig(ConfigModel):
         description="How alike the most alike pictures of the two have to be "
         "for it, as the model that recognises sees them, as cosine likeness. "
         "It asks more than `same_min`: a track says by itself that it is still "
-        "the same individual, and a new one does not.",
+        "the same individual, and a new one does not. A tracker's number that "
+        "moved to another individual is taken to be on a neighbour from this "
+        "likeness on.",
     )
     lost_distance_max: Probability = Field(
         description="How far from where the one was lost the other may appear, "

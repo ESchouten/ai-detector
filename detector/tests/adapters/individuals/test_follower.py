@@ -385,7 +385,7 @@ def test_a_number_can_move_again(tmp_path):
     cows = [(1, "412", PLACES[0]), (2, "233", PLACES[1]), (3, "87", PLACES[2])]
     watch(follower, 8, cows)
     # Her neighbours are lost one after the other, and it goes to each.
-    watch(follower, range(8, 20), [(1, "233", PLACES[1]), (3, "87", PLACES[2])])
+    watch(follower, range(8, 20), [(1, "233", PLACES[1])])
     assert called(follower, 1) == "233"
     watch(follower, range(20, 32), [(1, "87", PLACES[2])])
     assert called(follower, 1) == "87"

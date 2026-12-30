@@ -42,7 +42,6 @@ from aidetector.individuals.tracks import (
     goes_on_with,
     join,
     part,
-    took_over,
 )
 
 logger = logging.getLogger(__name__)
@@ -298,7 +297,7 @@ class Scene:
         }
         likest = max(others, key=others.__getitem__, default=None)
         if track.looks and likest and others[likest] > nearest(track.looks, look):
-            self._doubt(track, likest, moment)
+            self._doubt(track, likest, others[likest], moment)
             return False
         track.sure = moment
         track.strange.clear()
@@ -309,14 +308,15 @@ class Scene:
         self._go_on(track.camera, moment)
         return True
 
-    def _doubt(self, track: Track, other: Track, moment: datetime) -> None:
-        """Take in that a track looks like a neighbour. That says little while
-        the neighbour is in the picture: the two may lie side by side. When it
-        is not, the tracker's number is on another now. On the neighbour, when
-        that was lost before the track first looked so and the track came where
-        it was lost. Then the two change numbers: the tracker often finds the
-        first again under the neighbour's. Otherwise on somebody else, whom a
-        new track follows."""
+    def _doubt(
+        self, track: Track, other: Track, likeness: float, moment: datetime
+    ) -> None:
+        """Take in that a track looks more like a neighbour than like itself.
+        That says little while the neighbour is in the picture: the two may lie
+        side by side. When it is not, the tracker's number is on another now. On
+        the neighbour, if it looks enough like that. Then the two change
+        numbers: the tracker often finds the first again under the
+        neighbour's. Otherwise on somebody else, whom a new track follows."""
         track.strange.append(moment)
         there = max(
             one.last for one in other.someone.tracks if one.camera == track.camera
@@ -327,7 +327,7 @@ class Scene:
             or numbered.get(track.number) is not track
         ):
             return
-        moved = took_over(track, other, track.strange[0])
+        moved = likeness >= self._rules.lost_same_min
         logger.info(
             "Number %d on camera %s went to %s",
             track.number,

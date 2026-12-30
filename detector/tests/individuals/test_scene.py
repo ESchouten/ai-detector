@@ -130,26 +130,23 @@ def test_looks_like_a_neighbour_that_is_there_and_looks_like_itself_say_little()
     assert (first.number, second.number) == (1, 2)
 
 
-@pytest.mark.parametrize("place", [MIDDLE, RIGHT])
-def test_a_number_that_moves_to_nobody_that_was_just_lost_starts_anew(place):
+def test_a_number_that_moves_to_somebody_else_than_a_neighbour_starts_anew():
     stage = Stage()
     first, second = stage.show(range(5), {1: LEFT, 2: RIGHT})
     stage.save(first, RED, 4)
     stage.save(second, GREEN, 4)
-    # It looked like the second before that was lost, or is not where that was.
-    beside = {1: RIGHT, 2: RIGHT} if place == RIGHT else {1: MIDDLE}
-    stage.show(range(5, 7), beside)
-    assert stage.look(first, GREEN, 6) == [False]
-    stage.show(range(7, 10), {1: place})
-    stage.look(first, GREEN, 7, 8)
+    # More like the second, which is gone, than like the first, but not much.
+    blueish = direction(0, 0.4, 1)
+    stage.show(range(5, 9), {1: MIDDLE})
+    stage.look(first, blueish, 6, 7)
     assert stage.names(HERD) == {1: "412", 2: "233"}
-    stage.look(first, GREEN, 9)
+    stage.look(first, blueish, 8)
     assert stage.scene.track(STALL, 1) is None
     assert stage.scene.track(STALL, 2) is second
     # Where the number was since, nobody says.
     assert [moment for moment, _ in first.places] == [at(s) for s in range(6)]
-    [new] = stage.show(range(10, 15), {1: place})
-    stage.save(new, BLUE, 14)
+    [new] = stage.show(range(9, 14), {1: MIDDLE})
+    stage.save(new, blueish, 13)
     assert stage.names(HERD)[1] == "87"
 
 
@@ -257,12 +254,10 @@ def test_one_that_gets_a_moved_number_did_not_come_out_of_the_place_then():
     first, second = stage.show(range(5), {1: MIDDLE, 2: RIGHT})
     stage.save(first, RED, 4)
     stage.save(second, GREEN, 4)
-    stage.show(range(5, 60), {1: MIDDLE, 2: RIGHT})
+    stage.show(range(5, 60), {1: MIDDLE})
     robot.outs.append((at(60), "412", "visit_ended"))
-    # The second is lost where the first goes by, and walks past the exit under
-    # the first's number.
-    stage.show([60], {1: RIGHT})
-    stage.show(range(61, 64), {1: LEFT})
+    # The second was lost, and walks past the exit under the first's number.
+    stage.show(range(60, 64), {1: LEFT})
     assert stage.look(first, GREEN, 61, 62, 63) == [False] * 3
     assert stage.show(range(64, 80), {1: LEFT}) == [second]
     assert stage.names() == {1: None, 2: None}

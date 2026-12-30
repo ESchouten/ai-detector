@@ -130,15 +130,27 @@ def test_looks_like_a_neighbour_that_is_there_and_looks_like_itself_say_little()
     assert (first.number, second.number) == (1, 2)
 
 
-def test_looks_like_a_neighbour_that_was_never_at_the_same_place_say_little():
+@pytest.mark.parametrize("place", [MIDDLE, RIGHT])
+def test_a_number_that_moves_to_nobody_that_was_just_lost_starts_anew(place):
     stage = Stage()
     first, second = stage.show(range(5), {1: LEFT, 2: RIGHT})
     stage.save(first, RED, 4)
     stage.save(second, GREEN, 4)
-    # Her neighbour has walked off, and she shows more of herself.
-    stage.show(range(5, 20), {1: MIDDLE})
-    assert not any(stage.look(first, GREEN, *range(6, 20)))
-    assert (first.number, second.number) == (1, 2)
+    # It looked like the second before that was lost, or is not where that was.
+    beside = {1: RIGHT, 2: RIGHT} if place == RIGHT else {1: MIDDLE}
+    stage.show(range(5, 7), beside)
+    assert stage.look(first, GREEN, 6) == [False]
+    stage.show(range(7, 10), {1: place})
+    stage.look(first, GREEN, 7, 8)
+    assert stage.names(HERD) == {1: "412", 2: "233"}
+    stage.look(first, GREEN, 9)
+    assert stage.scene.track(STALL, 1) is None
+    assert stage.scene.track(STALL, 2) is second
+    # Where the number was since, nobody says.
+    assert [moment for moment, _ in first.places] == [at(s) for s in range(6)]
+    [new] = stage.show(range(10, 15), {1: place})
+    stage.save(new, BLUE, 14)
+    assert stage.names(HERD)[1] == "87"
 
 
 def lost_and_back(stage):

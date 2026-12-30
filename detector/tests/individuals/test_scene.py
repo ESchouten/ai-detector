@@ -130,6 +130,17 @@ def test_looks_like_a_neighbour_that_is_there_and_looks_like_itself_say_little()
     assert (first.number, second.number) == (1, 2)
 
 
+def test_looks_like_a_neighbour_that_was_never_at_the_same_place_say_little():
+    stage = Stage()
+    first, second = stage.show(range(5), {1: LEFT, 2: RIGHT})
+    stage.save(first, RED, 4)
+    stage.save(second, GREEN, 4)
+    # Her neighbour has walked off, and she shows more of herself.
+    stage.show(range(5, 20), {1: MIDDLE})
+    assert not any(stage.look(first, GREEN, *range(6, 20)))
+    assert (first.number, second.number) == (1, 2)
+
+
 def lost_and_back(stage):
     """One is lost, and soon there is one with a new number in its place."""
     [lost] = stage.show(range(6), {1: LEFT})
@@ -234,10 +245,12 @@ def test_one_that_gets_a_moved_number_did_not_come_out_of_the_place_then():
     first, second = stage.show(range(5), {1: MIDDLE, 2: RIGHT})
     stage.save(first, RED, 4)
     stage.save(second, GREEN, 4)
-    stage.show(range(5, 60), {1: MIDDLE})
+    stage.show(range(5, 60), {1: MIDDLE, 2: RIGHT})
     robot.outs.append((at(60), "412", "visit_ended"))
-    # The second was lost, and walks past the exit under the first's number.
-    stage.show(range(60, 64), {1: LEFT})
+    # The second is lost where the first goes by, and walks past the exit under
+    # the first's number.
+    stage.show([60], {1: RIGHT})
+    stage.show(range(61, 64), {1: LEFT})
     assert stage.look(first, GREEN, 61, 62, 63) == [False] * 3
     assert stage.show(range(64, 80), {1: LEFT}) == [second]
     assert stage.names() == {1: None, 2: None}

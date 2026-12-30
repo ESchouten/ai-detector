@@ -385,19 +385,10 @@ def test_a_number_can_move_again(tmp_path):
     cows = [(1, "412", PLACES[0]), (2, "233", PLACES[1]), (3, "87", PLACES[2])]
     watch(follower, 8, cows)
     # Her neighbours are lost one after the other, and it goes to each.
-    watch(follower, range(8, 20), [(1, "233", PLACES[1])])
+    watch(follower, range(8, 20), [(1, "233", PLACES[1]), (3, "87", PLACES[2])])
     assert called(follower, 1) == "233"
     watch(follower, range(20, 32), [(1, "87", PLACES[2])])
     assert called(follower, 1) == "87"
-
-
-def test_two_numbers_that_change_places_change_names(tmp_path):
-    register = register_of(tmp_path)
-    herd(register)
-    follower = follower_of(register)
-    watch(follower, 8, [(1, "412", PLACES[0]), (2, "233", PLACES[1])])
-    watch(follower, range(8, 20), [(1, "233", PLACES[1]), (2, "412", PLACES[0])])
-    assert [called(follower, 1), called(follower, 2)] == ["233", "412"]
 
 
 def test_a_neighbour_that_is_still_there_keeps_her_name_to_herself(tmp_path):

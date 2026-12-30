@@ -42,6 +42,7 @@ from aidetector.individuals.tracks import (
     goes_on_with,
     join,
     part,
+    took_over,
 )
 
 logger = logging.getLogger(__name__)
@@ -310,14 +311,16 @@ class Scene:
 
     def _doubt(self, track: Track, other: Track, moment: datetime) -> None:
         """Take in that a track looks like a neighbour. That says little while
-        the neighbour is in the picture and looks like itself: the two may lie
-        side by side. Otherwise the tracker's number is on the neighbour now,
-        and the two change numbers: the tracker often finds the first again
-        under the neighbour's."""
-        if any(
-            one.camera == track.camera and one.last >= moment and not one.strange
+        the neighbour is in the picture: the two may lie side by side. When it
+        is not and the track came where it was lost, the tracker's number is on
+        the neighbour now, and the two change numbers: the tracker often finds
+        the first again under the neighbour's."""
+        there = any(
+            one.camera == track.camera and one.last >= moment
             for one in other.someone.tracks
-        ):
+        )
+        first = track.strange[0] if track.strange else moment
+        if there or not took_over(track, other, first):
             track.strange.clear()
         track.strange.append(moment)
         numbered = self._cameras[track.camera].numbered
@@ -333,12 +336,9 @@ class Scene:
         other.last = max(other.last, moment)
 
     def _exchange(self, track: Track, other: Track) -> None:
-        """Give each the other's number, and where that was since the first was
-        seen to be another."""
-        since = track.strange[0]
-        mine, theirs = _since(track, since), _since(other, since)
-        track.places.extend(theirs)
-        other.places.extend(mine)
+        """Give each the other's number, and the other where the first was since
+        that was seen to be another."""
+        other.places.extend(_since(track, track.strange[0]))
         track.number, other.number = other.number, track.number
         for one in track, other:
             # Whom it met since then was met by the other.

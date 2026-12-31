@@ -1616,7 +1616,7 @@ wheels = [
 
 [[package]]
 name = "onnxruntime-windowsml"
-version = "1.25.2.202605110140"
+version = "1.30.1.202610302006"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
     { name = "flatbuffers" },
@@ -1625,10 +1625,12 @@ dependencies = [
     { name = "protobuf" },
 ]
 wheels = [
-    { url = "https://files.pythonhosted.org/packages/8b/a7/a3159a0d1e7903fc99656d1654c29cb37b665a8f3fa5525f93c98f941d9a/onnxruntime_windowsml-1.25.2.202605110140-cp312-cp312-win_amd64.whl", hash = "sha256:03243bbc7a295860a367cd3ab88ac074343c785787bbcdd10c470002a3ebff61", size = 25854693, upload-time = "2026-05-28T20:49:26.96Z" },
-    { url = "https://files.pythonhosted.org/packages/82/90/309e3e2bf9e878f40407c9509f64b662830e4b3094de0fdb0406c2857331/onnxruntime_windowsml-1.25.2.202605110140-cp312-cp312-win_arm64.whl", hash = "sha256:dbfbf119ae930f6accc9a0dfc61ec200fa0e272b9af625353526cce6bae43f68", size = 25260280, upload-time = "2026-05-28T20:49:29.88Z" },
-    { url = "https://files.pythonhosted.org/packages/25/b3/5b4e2e2e235751f7edebd645f52a3f0f1b462ba1bc0a9d3297e4eedba29e/onnxruntime_windowsml-1.25.2.202605110140-cp313-cp313-win_amd64.whl", hash = "sha256:eefe1dfb366039acb5cbcfeaf9d5955d5663db8da97bf9da02551e3c9753a575", size = 25854905, upload-time = "2026-05-28T20:49:33.209Z" },
-    { url = "https://files.pythonhosted.org/packages/01/f4/ed51d5b1bd7418352f86c875de2de05c45ffb3f15e386617ffe18fefec7c/onnxruntime_windowsml-1.25.2.202605110140-cp313-cp313-win_arm64.whl", hash = "sha256:d77d08f900ca6a925ede2080c3cfdeb378e92a2a66b15034f4c4d7ffff1c0073", size = 25260339, upload-time = "2026-05-28T20:49:35.92Z" },
+    { url = "https://files.pythonhosted.org/packages/b1/f8/b055496d0fd380f8f4e610d7e727b0eb7e699914ab7276e058e5e0769c04/onnxruntime_windowsml-1.30.1.202610302006-cp312-cp312-win_amd64.whl", hash = "sha256:bfa5ec440e054139fca76482e746cb3ae2cb709e0343293edbe318bdff8b4504", size = 26724267, upload-time = "2026-11-13T20:21:51.415Z" },
+    { url = "https://files.pythonhosted.org/packages/5b/41/36734dc30d4447973ce14c4cf3478fb31bfe742627229f63f5301bb3563e/onnxruntime_windowsml-1.30.1.202610302006-cp312-cp312-win_arm64.whl", hash = "sha256:a8334fadd41869fba0977cdf33e82ecabbdede22292caef6c58ed2a4db73028f", size = 26166747, upload-time = "2026-11-13T20:21:55.014Z" },
+    { url = "https://files.pythonhosted.org/packages/ac/d7/ac2d34e1349bf4f55017012185693859c9d7b24df8d3019a9e80eb7e35f8/onnxruntime_windowsml-1.30.1.202610302006-cp313-cp313-win_amd64.whl", hash = "sha256:585919c06eb31592c30887a7c6dd7b8b5ea6b18ef36da7fe0f62a03ac7a5bc94", size = 26724029, upload-time = "2026-11-13T20:21:58.783Z" },
+    { url = "https://files.pythonhosted.org/packages/01/0c/a1575e8d75f4ead8efefc41b92ce8bd37050c3a4301c89994a4023325937/onnxruntime_windowsml-1.30.1.202610302006-cp313-cp313-win_arm64.whl", hash = "sha256:4d1c9d445e2ba009896c7c7a1c6009945f898d652ba926106d65e0a7d46c64d1", size = 26166260, upload-time = "2026-11-13T20:22:02.181Z" },
+    { url = "https://files.pythonhosted.org/packages/d0/0e/05b6e3a2cec9985c0b58a5dcb93510de42ae70a4c9f9ae8ce7d0e53cf55a/onnxruntime_windowsml-1.30.1.202610302006-cp314-cp314-win_amd64.whl", hash = "sha256:a5777d63a36e2961438993c1928830dd9906d1f6d12e18e1ecd37a3a95a1e063", size = 26724051, upload-time = "2026-11-13T20:22:05.454Z" },
+    { url = "https://files.pythonhosted.org/packages/43/ee/d87a441bb1450af72588345daca3273a207364ac82109ebdac091b322023/onnxruntime_windowsml-1.30.1.202610302006-cp314-cp314-win_arm64.whl", hash = "sha256:b32b9373ba387af840f12953f045920aa9bb9ca1d6ce0077f20974071ee35626", size = 26167920, upload-time = "2026-11-13T20:22:08.616Z" },
 ]
 
 [[package]]
@@ -2796,19 +2798,16 @@ wheels = [
 
 [[package]]
 name = "wasdk-microsoft-windows-ai-machinelearning"
-version = "2.3.0"
+version = "1.8.260209005"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
-    { name = "onnxruntime-windowsml" },
     { name = "winrt-runtime" },
 ]
 wheels = [
-    { url = "https://files.pythonhosted.org/packages/9f/a6/48e093a82d58d52fe63b4f952214a1d268d1a08fd2bd6f0db40c0760ea69/wasdk_microsoft_windows_ai_machinelearning-2.3.0-cp312-cp312-win_amd64.whl", hash = "sha256:5103b5ef526ab9727fd36a6960320a51f5f476e9cd15be01d6786033d4cf4682", size = 90962, upload-time = "2026-07-14T22:02:27.173Z" },
-    { url = "https://files.pythonhosted.org/packages/c4/05/e08011f52a16b4ecdb7308ba51853068d22c7a3c0a80638900c86ec66694/wasdk_microsoft_windows_ai_machinelearning-2.3.0-cp312-cp312-win_arm64.whl", hash = "sha256:fb63d831f4fc09b68c32c72f474aa175e89b95ed2ac98b06b6a838b4bb29718c", size = 90217, upload-time = "2026-07-14T22:02:28.178Z" },
-    { url = "https://files.pythonhosted.org/packages/36/f3/923d19ffef338be49526d45db443f7d192fb80460f677eec965df8769441/wasdk_microsoft_windows_ai_machinelearning-2.3.0-cp313-cp313-win_amd64.whl", hash = "sha256:d65e751da873345e87dfb9003a2d14e7c94e561b76fe94a504781705e16c10cc", size = 90979, upload-time = "2026-07-14T22:02:29.219Z" },
-    { url = "https://files.pythonhosted.org/packages/ca/7f/3d66a2ddc230d6d00afd1d5893a25e4b99a2e4877e49af5a2b885590cb12/wasdk_microsoft_windows_ai_machinelearning-2.3.0-cp313-cp313-win_arm64.whl", hash = "sha256:9c78cdbb4fc3105dc2780bb2df6a244c511088a25507c7156d8cef7ec98a65f6", size = 90228, upload-time = "2026-07-14T22:02:30.298Z" },
-    { url = "https://files.pythonhosted.org/packages/90/f2/2106ea6aa676eeb93b74f2164cb97aac94bab92775844d0bf051df876258/wasdk_microsoft_windows_ai_machinelearning-2.3.0-cp314-cp314-win_amd64.whl", hash = "sha256:cf48a278552aaec2bf6cb200bd408e24d988fbeee00e858f31d4b4bf26072de6", size = 90970, upload-time = "2026-07-14T22:02:31.61Z" },
-    { url = "https://files.pythonhosted.org/packages/56/14/d618954734d7098c12002460cd8e2db48ceb81809500dc1b99c378890ef0/wasdk_microsoft_windows_ai_machinelearning-2.3.0-cp314-cp314-win_arm64.whl", hash = "sha256:92fdeaee7b4e67263b658b30066addb10dc7bc5012677cda7a72c09a0c679f0a", size = 90234, upload-time = "2026-07-14T22:02:32.756Z" },
+    { url = "https://files.pythonhosted.org/packages/32/35/ec5a2b6881d5402b9e937cc5d3bba58662bda34424557fc81bbba9ca0b67/wasdk_microsoft_windows_ai_machinelearning-1.8.260209005-cp312-cp312-win_amd64.whl", hash = "sha256:a8c0b342695fecb1b474b6579435e679b17e070aaf6baa3ccd2ec04511a36991", size = 91033, upload-time = "2026-02-11T07:34:54.42Z" },
+    { url = "https://files.pythonhosted.org/packages/8e/81/e7a4151f4768ed5cb51e3701944e357bbc52a213d847d3a28631689b0098/wasdk_microsoft_windows_ai_machinelearning-1.8.260209005-cp312-cp312-win_arm64.whl", hash = "sha256:54fd6037bd8eb24232de545a623260068557f40ef3d1172949926fec30d83e31", size = 90261, upload-time = "2026-02-11T07:34:55.297Z" },
+    { url = "https://files.pythonhosted.org/packages/2b/e7/45cb87213a95ab30f435d9f505ca6e2693f7a697e528ccb11f7be0580da7/wasdk_microsoft_windows_ai_machinelearning-1.8.260209005-cp313-cp313-win_amd64.whl", hash = "sha256:f6147be2aec8d4e59f6389bb969856352793b7eecee94fc72dfbb238dbc57311", size = 91046, upload-time = "2026-02-11T07:34:57.069Z" },
+    { url = "https://files.pythonhosted.org/packages/da/9d/92ba50a84cbae163e4c3daf91cd7b9a6a4ef0088647beec7916d2bcea4d0/wasdk_microsoft_windows_ai_machinelearning-1.8.260209005-cp313-cp313-win_arm64.whl", hash = "sha256:41065df06ccb5f6b41055932ee96c34c3fff647ee56f2323e53520f4a271efb2", size = 90250, upload-time = "2026-02-11T07:34:58.517Z" },
 ]
 
 [package.optional-dependencies]

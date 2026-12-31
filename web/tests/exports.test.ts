@@ -9,12 +9,8 @@ import * as v from 'valibot';
 import { recordingExportInput } from '../src/lib/detections.ts';
 import { DetectionArchive } from '../src/lib/server/archive.ts';
 import { exportRecordings } from '../src/lib/server/recording-export.ts';
-import { backupSettings } from '../src/lib/server/settings-backup.ts';
 import { zipDownload } from '../src/lib/server/zip-download.ts';
-import { ConfigurationStore } from '../src/lib/server/configuration/store.ts';
-import { InstallationImport } from '../src/lib/server/installation-import/service.ts';
-import { settingsStore } from './support/configuration.ts';
-import { recordingMetadata, temporaryDirectory } from './support/files.ts';
+import { temporaryDirectory, writeRecording } from './support/files.ts';
 import { waitFor } from './support/timers.ts';
 
 async function fixture(t: TestContext) {
@@ -22,14 +18,6 @@ async function fixture(t: TestContext) {
 	const root = path.join(directory, 'detections');
 	const archive = new DetectionArchive(root);
 	return { directory, root, archive };
-}
-
-async function event(root: string, category: string, stage: string, timestamp: string) {
-	const folder = path.join(root, category, stage, timestamp);
-	await mkdir(folder, { recursive: true });
-	await writeFile(path.join(folder, 'metadata.json'), JSON.stringify(recordingMetadata(timestamp)));
-	await writeFile(path.join(folder, 'video.mp4'), `original video ${timestamp}`);
-	return folder;
 }
 
 async function unzip(response: Response) {
@@ -43,7 +31,7 @@ async function unzip(response: Response) {
 test('downloads group manually reviewed events by their effective verdict and retain provenance', async (t) => {
 	const { root, archive } = await fixture(t);
 	const timestamp = '2026-09-22T12-00-00';
-	await event(root, 'activity', 'approved', timestamp);
+	await writeRecording(root, 'activity', 'approved', timestamp);
 	await archive.review({ type: 'activity', archiveStage: 'approved', timestamp }, false, 'web');
 	const files = await unzip(
 		await exportRecordings(
@@ -69,8 +57,8 @@ test('downloads group manually reviewed events by their effective verdict and re
 test('reviewed recordings with matching timestamps never overwrite each other in the ZIP', async (t) => {
 	const { root, archive } = await fixture(t);
 	const timestamp = '2026-09-22T12-00-00';
-	await event(root, 'activity', 'approved', timestamp);
-	await event(root, 'activity', 'rejected', timestamp);
+	await writeRecording(root, 'activity', 'approved', timestamp);
+	await writeRecording(root, 'activity', 'rejected', timestamp);
 	await archive.review({ type: 'activity', archiveStage: 'rejected', timestamp }, true, 'web');
 	const files = await unzip(
 		await exportRecordings(archive, {}, new Request('http://localhost/export'))
@@ -110,10 +98,10 @@ test('export selection matches category, stage and whole days without timezone c
 		'2026-09-22T23-59-59.999999',
 		'2026-09-23T00-00-00.000000'
 	])
-		await event(root, 'activity', 'approved', timestamp);
-	await event(root, 'activity', 'rejected', '2026-09-22T12-00-00');
-	await event(root, 'other', 'approved', '2026-09-22T12-00-00');
-	await event(root, 'activity', '.pending', '2026-09-22T12-00-00');
+		await writeRecording(root, 'activity', 'approved', timestamp);
+	await writeRecording(root, 'activity', 'rejected', '2026-09-22T12-00-00');
+	await writeRecording(root, 'other', 'approved', '2026-09-22T12-00-00');
+	await writeRecording(root, 'activity', '.pending', '2026-09-22T12-00-00');
 	const filter = {
 		type: 'activity',
 		stage: 'approved' as const,
@@ -138,7 +126,7 @@ test('export selection matches category, stage and whole days without timezone c
 test('ZIP includes original media and metadata across all pages, but no configuration or pending files', async (t) => {
 	const { directory, root, archive } = await fixture(t);
 	for (let minute = 0; minute < 30; minute++)
-		await event(
+		await writeRecording(
 			root,
 			'activity',
 			'approved',
@@ -175,7 +163,7 @@ test('ZIP includes original media and metadata across all pages, but no configur
 test('an export of photos only holds the picture without boxes and the details of each event', async (t) => {
 	const { root, archive } = await fixture(t);
 	const timestamp = '2026-09-22T12-00-00';
-	await event(root, 'activity', 'approved', timestamp);
+	await writeRecording(root, 'activity', 'approved', timestamp);
 	const folder = path.join(root, 'activity', 'approved', timestamp);
 	for (const name of ['clean.jpg', 'best.jpg', `${timestamp}_0.jpg`])
 		await writeFile(path.join(folder, name), `image ${name}`);
@@ -196,7 +184,7 @@ test(
 	{ skip: process.platform === 'win32' },
 	async (t) => {
 		const { directory, root, archive } = await fixture(t);
-		const folder = await event(root, 'activity', 'approved', '2026-09-22T12-00-00');
+		const folder = await writeRecording(root, 'activity', 'approved', '2026-09-22T12-00-00');
 		const secret = path.join(directory, 'private.jpg');
 		await writeFile(secret, 'private image');
 		await symlink(secret, path.join(folder, 'linked.jpg'));
@@ -205,7 +193,7 @@ test(
 		);
 		assert.ok(!Object.keys(files).some((name) => name.endsWith('linked.jpg')));
 		const outside = path.join(directory, 'outside');
-		await event(outside, 'private', 'approved', '2026-09-22T12-00-00');
+		await writeRecording(outside, 'private', 'approved', '2026-09-22T12-00-00');
 		await symlink(path.join(outside, 'private'), path.join(root, 'external'));
 		// The link is refused while listing recordings, before any download starts.
 		await assert.rejects(
@@ -221,7 +209,7 @@ test('missing archives and empty date ranges do not produce misleading empty ZIP
 		(await exportRecordings(archive, {}, new Request('http://localhost/export'))).status,
 		404
 	);
-	await event(root, 'activity', 'approved', '2026-09-22T12-00-00');
+	await writeRecording(root, 'activity', 'approved', '2026-09-22T12-00-00');
 	const response = await exportRecordings(
 		archive,
 		{ to: '2025-01-01' },
@@ -283,57 +271,17 @@ test('file errors reject the download instead of completing an incomplete ZIP', 
 	await assert.rejects(response.arrayBuffer(), { code: 'ENOENT' });
 });
 
-test('settings backup preserves cameras, detector options and alerts, and imports into a new setup', async (t) => {
-	const { directory, files, store } = await settingsStore(t);
-	const source = 'rtsp://farmer:private-password@camera.example.test/live';
-	await writeFile(
-		files.config,
-		JSON.stringify({
-			detectors: [
-				{
-					detection: { source: [source], interval: 3 },
-					yolo: { model: 'yolo11n.pt' },
-					exporters: {
-						disk: [{ directory: 'activity' }],
-						telegram: [{ token: 'private-token', chat: '1234' }]
-					}
-				}
-			]
-		})
-	);
-	await writeFile(
-		files.app,
-		JSON.stringify({
-			streams: [{ id: 'barn', source, label: 'Barn' }],
-			detectors: [{ label: 'Activity' }],
-			telegrams: [{ label: 'Phone', token: 'private-token', chat: '1234' }]
-		})
-	);
-	const before = await readFile(files.config);
-	const expected = await store.read();
-	await store.updateDevices(() => [
-		{ id: 'local-device', name: 'Phone', hash: 'device-hash', created: 1, expires: 9999999999999 }
-	]);
-	const zipped = await unzip(await backupSettings(store, new Request('http://localhost/backup')));
-	assert.deepEqual(Object.keys(zipped).sort(), ['README.txt', 'app.json', 'config.json']);
-	assert.deepEqual(JSON.parse(Buffer.from(zipped['config.json']).toString()), expected.config);
-	assert.deepEqual(JSON.parse(Buffer.from(zipped['app.json']).toString()), expected.app);
-	assert.equal((await store.readDevices()).length, 1);
-	assert.match(Buffer.from(zipped['README.txt']).toString(), /Keep this ZIP private/);
-	assert.deepEqual(await readFile(files.config), before);
-	const extracted = path.join(directory, 'extracted');
-	const destination = path.join(directory, 'restored');
-	await mkdir(extracted);
-	await mkdir(destination);
-	for (const [name, data] of Object.entries(zipped))
-		await writeFile(path.join(extracted, name), data);
-	const restored = new ConfigurationStore({
-		config: path.join(destination, 'config.json'),
-		app: path.join(destination, 'app.json')
-	});
-	const importer = new InstallationImport(destination, restored);
-	const summary = await importer.inspect(extracted);
-	await importer.start(summary.id, false);
-	await waitFor(async () => (await importer.getStatus()).phase === 'complete');
-	assert.deepEqual(await restored.read(), expected);
+test('a recording with damaged details is exported with what there is of it', async (t) => {
+	const { archive, root } = await fixture(t);
+	const timestamp = '2026-09-22T12-00-00';
+	const folder = await writeRecording(root, 'mounts', 'rejected', timestamp);
+	for (const content of ['{', JSON.stringify({ validated: 42 })]) {
+		await writeFile(path.join(folder, 'metadata.json'), content);
+		const files = await unzip(
+			await exportRecordings(archive, {}, new Request('http://localhost/export'))
+		);
+		const prefix = `detections/mounts/rejected/${timestamp}`;
+		assert.equal(Buffer.from(files[prefix + '/metadata.json']).toString(), content);
+		assert.ok(files[prefix + '/video.mp4']);
+	}
 });

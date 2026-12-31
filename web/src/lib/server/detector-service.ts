@@ -1,16 +1,11 @@
-import { existsSync } from 'node:fs';
 import path from 'node:path';
-import {
-	APP_CONFIG_PATH,
-	DATA_DIRECTORY,
-	EXECUTABLE_DIRECTORY,
-	PACKAGED
-} from './application-paths';
+import { APP_CONFIG_PATH, DATA_DIRECTORY, DETECTOR_EXECUTABLE } from './application-paths';
 import { ManagedDetector } from './managed-detector';
 import { installationNotes, noteOutages } from './installation-notes';
 import type { RuntimeStatus } from '../runtime';
-import type { Configuration } from '../schema';
+import type { Config } from '../schema';
 import { CameraRelocation, type RelocationWatch } from './cameras/relocation';
+import { ProviderWatch } from './providers/watch';
 import { outageWatch } from './outage-alerts';
 import { diskSpace } from './storage';
 import { recordings } from './recordings';
@@ -19,145 +14,123 @@ import { webLog } from './web-log';
 import { WatchHistory } from './watch-history';
 import { watchState } from '../camera-history';
 
-let detector: ManagedDetector | null = null;
-let initialization: Promise<void> | undefined;
+export const detector = new ManagedDetector({
+	executable: DETECTOR_EXECUTABLE,
+	dataDirectory: DATA_DIRECTORY
+});
 let storageCheckedAt = 0;
 let storageWarning: string | undefined;
 export const watchHistory = new WatchHistory(path.join(DATA_DIRECTORY, 'history'));
-
-/** Every ten seconds is as precisely as a gap in the history is known. */
-async function keepHistory(): Promise<Date | undefined> {
-	let stopped: Date | undefined;
-	try {
-		stopped = await watchHistory.start();
-	} catch (error) {
-		webLog.warn('Could not open the camera history', error);
-		return;
-	}
-	const timer = setInterval(async () => {
-		try {
-			await detector?.refreshMetadata();
-			await watchHistory.sample(
-				(detector?.status().cameras ?? []).map(({ id, state }) => ({
-					id,
-					state: watchState(state)
-				}))
-			);
-		} catch (error) {
-			webLog.warn('Could not keep the camera history', error);
-		}
-	}, 10000);
-	timer.unref();
-	return stopped;
-}
+export const providerWatch = new ProviderWatch();
 
 /** How the settings follow a camera to a new address; the settings store does it. */
 type CameraMoves = Pick<RelocationWatch, 'remember' | 'relocate'>;
 
+/** The native shell keeps the computer awake while monitoring is on. */
+function wakefulness(): () => void {
+	// Unknown at first, so that a shell that outlived an earlier server always hears the state.
+	let awake: boolean | undefined;
+	return () => {
+		const { monitoring } = detector;
+		if (monitoring === awake) return;
+		awake = monitoring;
+		for (const listener of process.rawListeners('aidetector:monitoring'))
+			listener.call(process, monitoring);
+	};
+}
+
+function keepHistory(): Promise<void> {
+	return watchHistory.sample(
+		detector.status().cameras.map(({ id, state }) => ({ id, state: watchState(state) }))
+	);
+}
+
 /**
- * While monitoring is on, the native shell keeps the computer awake, and the people who get a
- * camera's alerts hear when it is not watched, and cameras are followed to a new address.
- * `known` are the settings as read at the start, and `stopped` is when the application last ran.
+ * Looks every ten seconds at what the detector watches: the history keeps it, the people who get
+ * a camera's alarm hear when it is not watched, a camera is followed to a new address, and it is
+ * noted when a connected system goes away.
+ * `known` are the settings as read at the start.
  */
 async function followMonitoring(
-	monitored: ManagedDetector,
-	settings: () => Promise<Configuration>,
+	settings: () => Promise<Config>,
 	cameras: CameraMoves,
-	known: Configuration | undefined,
-	stopped: Date | undefined
+	known: Config | undefined
 ): Promise<void> {
-	// Settings that cannot be read are reported where they are edited.
-	const notes: Awaited<ReturnType<typeof installationNotes>> = await installationNotes(
-		APP_CONFIG_PATH
-	).catch(() => ({}));
-	const sample = outageWatch(
+	// Whatever is wrong with the notes or the history must not keep the server from starting.
+	const notes = await installationNotes(APP_CONFIG_PATH).catch(() => undefined);
+	const looks: [string, () => unknown][] = [['keep the computer awake', wakefulness()]];
+	let stopped: Date | undefined;
+	try {
+		stopped = await watchHistory.start();
+		looks.push(['keep the camera history', keepHistory]);
+	} catch (error) {
+		webLog.warn('Could not open the camera history', error);
+	}
+	const outages = outageWatch(
 		{
-			monitored,
-			directory: DATA_DIRECTORY,
-			noted: notes.outages,
+			monitored: detector,
+			noted: notes?.outages,
 			note: (outages) => noteOutages(APP_CONFIG_PATH, outages),
 			settings,
-			send: ({ topic }, text) => sendNtfyNotice(topic, text),
+			send: sendNtfyNotice,
 			warn: (message, error) => webLog.warn(message, error)
 		},
 		known,
 		// The time the application did not run is an outage only if monitoring was switched on.
-		notes.monitoring === true ? stopped?.getTime() : undefined
+		notes?.monitoring ? stopped?.getTime() : undefined
 	);
 	const relocation = new CameraRelocation({
-		monitored,
-		directory: DATA_DIRECTORY,
+		monitored: detector,
 		settings,
 		remember: cameras.remember,
 		relocate: cameras.relocate,
-		send: ({ topic }, text) => sendNtfyNotice(topic, text),
+		send: sendNtfyNotice,
 		log: (message) => webLog.info(message),
 		warn: (message, error) => webLog.warn(message, error)
 	});
-	// Unknown at first, so that a shell that outlived an earlier server always hears the state.
-	let awake: boolean | undefined;
-	const timer = setInterval(() => {
-		const monitoring = monitored.monitoring;
-		if (monitoring !== awake) {
-			awake = monitoring;
-			for (const listener of process.rawListeners('aidetector:monitoring'))
-				listener.call(process, monitoring);
-		}
-		// Whatever goes wrong with a notice must not take monitoring down with it.
-		try {
-			sample();
-		} catch (error) {
-			webLog.warn('Could not follow the cameras for outage notices', error);
-		}
-		void relocation.sample();
-	}, 10000);
-	timer.unref();
+	looks.push(
+		['tell of cameras that are not watched', outages],
+		['follow cameras to a new address', () => relocation.sample()],
+		[
+			'ask the connected systems how they do',
+			() =>
+				settings().then(
+					(latest) => providerWatch.look(latest),
+					// Unreadable settings are reported on every page.
+					() => undefined
+				)
+		]
+	);
+	setInterval(() => {
+		for (const [what, look] of looks)
+			// What goes wrong with one must not stop the others, nor monitoring.
+			void Promise.try(look).catch((error) => webLog.warn(`Could not ${what}`, error));
+	}, 10_000).unref();
 }
 
-export function initializeDetector(
-	prepareConfiguration: () => Promise<Configuration>,
+export async function initializeDetector(
+	prepareConfiguration: () => Promise<Config>,
 	cameras: CameraMoves
 ): Promise<void> {
-	return (initialization ??= initialize(prepareConfiguration, cameras));
-}
-
-async function initialize(
-	prepareConfiguration: () => Promise<Configuration>,
-	cameras: CameraMoves
-): Promise<void> {
-	const executable =
-		process.env.AIDETECTOR_EXECUTABLE ??
-		path.join(
-			EXECUTABLE_DIRECTORY,
-			'detector',
-			process.platform === 'win32' ? 'aidetector.exe' : 'aidetector'
-		);
-	if (!process.env.AIDETECTOR_EXECUTABLE && (!PACKAGED || !existsSync(executable))) return;
-	detector = new ManagedDetector({ executable, dataDirectory: DATA_DIRECTORY });
-	let known: Configuration | undefined;
+	let known: Config | undefined;
 	try {
 		known = await prepareConfiguration();
 		// The server must remain available while a first model is being prepared.
-		void detector.initialize().catch((error) => detector?.fail(error));
+		void detector.initialize().catch((error) => detector.fail(error));
 	} catch (error) {
 		detector.fail(error);
 	}
-	await followMonitoring(detector, prepareConfiguration, cameras, known, await keepHistory());
-	process.once('sveltekit:shutdown', (reason?: string) => detector?.stop(false, reason));
+	await followMonitoring(prepareConfiguration, cameras, known);
+	process.once('sveltekit:shutdown', (reason?: string) => detector.stop(false, reason));
 	process.once('aidetector:launcher-disconnected', () => {
-		detector?.log.append(
+		detector.log.append(
 			`${new Date().toISOString()} Native launcher disconnected; monitoring continues. Reopen AI Detector to restore the menu.\n`
 		);
-		void detector?.log.flush();
+		void detector.log.flush();
 	});
 }
 
-export function managedDetector(): ManagedDetector | null {
-	return detector;
-}
-
 export async function detectorStatus(): Promise<RuntimeStatus> {
-	await detector?.refreshMetadata();
 	if (Date.now() - storageCheckedAt > 30000) {
 		storageCheckedAt = Date.now();
 		try {
@@ -169,14 +142,5 @@ export async function detectorStatus(): Promise<RuntimeStatus> {
 			webLog.warn('Could not check recording storage', error);
 		}
 	}
-	const status: RuntimeStatus = detector?.status() ?? {
-		managed: false,
-		phase: 'stopped',
-		message:
-			'This web server uses a separately managed detector. Download the complete application to start and stop it here.',
-		dataDirectory: DATA_DIRECTORY,
-		readiness: 'idle',
-		cameras: []
-	};
-	return { ...status, storageWarning };
+	return { ...detector.status(), storageWarning };
 }

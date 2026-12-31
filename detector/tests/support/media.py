@@ -14,3 +14,16 @@ def write_video(path, frames=12, fps=10):
             writer.write(image)
     finally:
         writer.release()
+
+
+def write_still_video(path, image, frames=1, fps=10):
+    height, width = image.shape[:2]
+    writer = cv2.VideoWriter(
+        str(path), cv2.VideoWriter_fourcc(*"MJPG"), fps, (width, height)
+    )
+    assert writer.isOpened()
+    try:
+        for _ in range(frames):
+            writer.write(image)
+    finally:
+        writer.release()

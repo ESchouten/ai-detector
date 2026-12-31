@@ -1,31 +1,26 @@
 <script lang="ts">
-	import { onDestroy, onMount } from 'svelte';
+	import { onDestroy } from 'svelte';
 	import { resolve } from '$app/paths';
-	import { ArrowRight, Check, LoaderCircle, Search, X } from '@lucide/svelte';
-	import { Button } from '$lib/components/ui/button';
-	import { Input } from '$lib/components/ui/input';
-	import { Checkbox } from '$lib/components/ui/checkbox';
-	import * as Alert from '$lib/components/ui/alert';
-	import * as Field from '$lib/components/ui/field';
-	import * as NativeSelect from '$lib/components/ui/native-select';
+	import { ArrowRight, Check, LoaderCircle, X } from '@lucide/svelte';
+	import { Button } from '#lib/components/ui/button/index.ts';
+	import { Input } from '#lib/components/ui/input/index.ts';
+	import * as Field from '#lib/components/ui/field/index.ts';
+	import * as NativeSelect from '#lib/components/ui/native-select/index.ts';
 	import Pill from './pill.svelte';
 	import CameraConnectionFields from './camera-connection-fields.svelte';
+	import CameraDiscovery from './camera-discovery.svelte';
+	import ErrorAlert from './error-alert.svelte';
 	import {
 		connectCameraBatch,
 		type BatchCamera,
 		type CameraLogin,
 		type CheckedConnection
-	} from '$lib/camera-batch';
-	import { checkConnection, type DiscoveredCamera } from '$lib/cameras';
-	import { uniqueLabel } from '$lib/configuration';
-	import { plural } from '$lib/format';
-	import { errorMessage, refresh } from '$lib/remote-calls';
-	import {
-		discoverCameras,
-		getCameraConnection,
-		getCameras,
-		saveCamera
-	} from '$lib/remote/camera.remote';
+	} from '#lib/camera-batch.ts';
+	import { checkConnection, type DiscoveredCamera } from '#lib/cameras.ts';
+	import { uniqueName } from '#lib/configuration.ts';
+	import { plural } from '#lib/format.ts';
+	import { errorMessage, refresh } from '#lib/remote-calls.ts';
+	import { getCameraConnection, getCameras, saveCamera } from '#lib/remote/camera.remote.ts';
 
 	// One flow for one camera or several: find them, check each picture, name them, add them.
 	let {
@@ -37,10 +32,8 @@
 	} = $props();
 
 	const existing = await getCameras();
-	const known = new Set(existing.map((camera) => camera.connection?.address).filter(Boolean));
+	const known = new Set(existing.map((camera) => camera.onvif?.address).filter(Boolean));
 	let candidates = $state<DiscoveredCamera[]>([]);
-	let discoveryMessage = $state('');
-	let finding = $state(false);
 	let selected = $state<string[]>([]);
 	let username = $state('admin');
 	let password = $state('');
@@ -56,12 +49,23 @@
 	let saving = $state(false);
 	let controller: AbortController | undefined;
 	onDestroy(() => controller?.abort());
-	const checks = resolve('/camera-checks');
+	const checks = resolve('camera-checks');
 
 	const busy = $derived(connecting || saving);
 	const pending = $derived(queue.filter((camera) => camera.state !== 'saved'));
 	const ready = $derived(queue.filter((camera) => camera.state === 'ready'));
 	const failed = $derived(queue.some((camera) => camera.state === 'failed'));
+	/** The chosen cameras that still have to connect. */
+	const missing = $derived(
+		selected.filter(
+			(address) =>
+				!queue.some(
+					(camera) => camera.address === address && ['ready', 'saved'].includes(camera.state)
+				)
+		)
+	);
+	const saved = (address: string) =>
+		queue.some((camera) => camera.address === address && camera.state === 'saved');
 	const labels = {
 		waiting: 'Waiting',
 		connecting: 'Connecting…',
@@ -70,33 +74,11 @@
 		saved: 'Added'
 	};
 
-	onMount(() => void find());
-
-	async function find() {
-		finding = true;
-		try {
-			const result = await discoverCameras();
-			candidates = result.cameras;
-			if (!candidates.length) manual = true;
-			// Most people want every camera that was found; leaving one out is the exception.
-			else if (!selected.length && !queue.length)
-				selected = candidates
-					.map((camera) => camera.address)
-					.filter((address) => !known.has(address));
-			discoveryMessage = result.message ?? '';
-		} catch (cause) {
-			manual = true;
-			discoveryMessage = errorMessage(
-				cause,
-				'Camera search failed. Check the network and try again.'
-			);
-		} finally {
-			finding = false;
-		}
-	}
-
-	function select(address: string, checked: boolean) {
-		selected = checked ? [...selected, address] : selected.filter((value) => value !== address);
+	function searched() {
+		if (!candidates.length) manual = true;
+		// Most people want every camera that was found; leaving one out is the exception.
+		else if (!selected.length && !queue.length)
+			selected = candidates.map(({ address }) => address).filter((address) => !known.has(address));
 	}
 	function update(updated: BatchCamera) {
 		queue = queue.map((camera) => (camera.address === updated.address ? updated : camera));
@@ -106,6 +88,13 @@
 		selected = selected.filter((value) => value !== address);
 		if (!queue.some((camera) => camera.state !== 'saved')) choosing = true;
 	}
+	/** Cameras of the same make have the same name of their own, but not here. */
+	function freeName(name: string): string {
+		return uniqueName(
+			name,
+			[...existing, ...queue].map((camera) => camera.name)
+		);
+	}
 	function start(): AbortSignal {
 		controller = new AbortController();
 		connecting = true;
@@ -114,12 +103,9 @@
 
 	async function connect() {
 		const queued = new Set(queue.map((camera) => camera.address));
-		queue = [
-			...queue,
-			...candidates
-				.filter((camera) => selected.includes(camera.address) && !queued.has(camera.address))
-				.map((camera) => ({ ...camera, state: 'waiting' as const }))
-		];
+		for (const camera of candidates)
+			if (selected.includes(camera.address) && !queued.has(camera.address))
+				queue.push({ ...camera, name: freeName(camera.name), state: 'waiting' });
 		const signal = start();
 		choosing = false;
 		await connectCameraBatch(
@@ -131,7 +117,9 @@
 		);
 		if (signal.aborted) return;
 		connecting = false;
-		if (!askLogin && queue.some((camera) => camera.state === 'failed')) {
+		if (!askLogin && failed) {
+			// Nobody gave a login yet, so these are asked for theirs and not shown as refused.
+			queue = queue.filter((camera) => camera.state !== 'failed');
 			askLogin = true;
 			choosing = true;
 		}
@@ -147,19 +135,12 @@
 				signal,
 				checks
 			);
-			const used = new Set([
-				...existing.map((camera) => camera.label),
-				...queue.map((camera) => camera.name)
-			]);
-			queue = [
-				...queue,
-				{
-					address: `manual:${++manualCount}`,
-					name: uniqueLabel('Camera', used),
-					state: 'ready',
-					connection
-				}
-			];
+			queue.push({
+				address: `manual:${++manualCount}`,
+				name: freeName('Camera'),
+				state: 'ready',
+				connection
+			});
 			streamUri = '';
 			choosing = false;
 		} catch (cause) {
@@ -192,9 +173,6 @@
 			if (!signal.aborted) connecting = false;
 		}
 	}
-	function refreshPicture(camera: BatchCamera, current: CheckedConnection) {
-		return recheck(camera, (signal) => checkConnection(current, signal, checks));
-	}
 	/** Another stream of the same camera, opened with the login that reached it. */
 	function showStream(camera: BatchCamera, login: CameraLogin, profileToken: string) {
 		return recheck(camera, async (signal) =>
@@ -215,10 +193,10 @@
 			const { connection } = camera;
 			try {
 				await saveCamera({
-					label: camera.name.trim(),
+					name: camera.name.trim(),
 					source: connection.source,
 					checkId: connection.check.checkId,
-					connection: connection.connection
+					onvif: connection.onvif
 				});
 				update({ ...camera, state: 'saved', error: undefined });
 			} catch (cause) {
@@ -236,62 +214,34 @@
 
 <div class="flex flex-col gap-6">
 	{#if choosing}
-		<section class="panel flex flex-col gap-5 p-5" aria-labelledby="camera-find-title">
-			<div class="flex flex-wrap items-center justify-between gap-3">
-				<h2 id="camera-find-title" class="text-base font-semibold">Cameras on your network</h2>
-				<Button variant="outline" size="sm" disabled={finding || busy} onclick={find}>
-					{#if finding}<LoaderCircle
-							data-icon="inline-start"
-							class="animate-spin"
-							aria-hidden="true"
-						/>{:else}<Search data-icon="inline-start" aria-hidden="true" />{/if}
-					{finding ? 'Searching…' : 'Search again'}
-				</Button>
-			</div>
-			{#if finding && !candidates.length}
-				<p role="status" class="text-sm text-muted-foreground">Looking for cameras…</p>
-			{/if}
-			{#if discoveryMessage}
-				<p role="status" class="text-sm text-muted-foreground">{discoveryMessage}</p>
-			{/if}
+		<div class="panel flex flex-col gap-5 p-5">
+			<CameraDiscovery
+				bind:cameras={candidates}
+				bind:chosen={selected}
+				several
+				added={(address) => known.has(address) || saved(address)}
+				fixed={saved}
+				disabled={busy}
+				onSearched={searched}
+			/>
 			{#if candidates.length}
-				<ul class="-mx-2 flex flex-col">
-					{#each candidates as camera, index (camera.address)}
-						{@const item = queue.find((queued) => queued.address === camera.address)}
-						<li>
-							<label
-								for={`discovered-${index}`}
-								class="flex cursor-pointer items-center gap-3 rounded-lg px-2 py-2.5 hover:bg-accent has-disabled:cursor-default has-disabled:hover:bg-transparent"
-							>
-								<Checkbox
-									id={`discovered-${index}`}
-									checked={selected.includes(camera.address)}
-									disabled={busy || item?.state === 'saved'}
-									onCheckedChange={(checked) => select(camera.address, checked)}
-								/>
-								<span class="flex min-w-0 flex-1 flex-col">
-									<span class="text-sm font-medium">{camera.name}</span>
-									<span class="text-xs break-all text-muted-foreground">{camera.address}</span>
-								</span>
-								{#if item?.state === 'saved' || known.has(camera.address)}
-									<Pill>Already added</Pill>
-								{/if}
-							</label>
-						</li>
-					{/each}
-				</ul>
 				{#if selected.length && askLogin}
-					<div class="border-t pt-5">
+					<div class="flex flex-col gap-4 border-t pt-5">
+						<h3 class="text-sm font-semibold">
+							{missing.length === 1
+								? 'What is the login of this camera?'
+								: 'What is the login of these cameras?'}
+						</h3>
 						<CameraConnectionFields manual={false} bind:username bind:password disabled={busy}>
 							{#if selected.length > 1}Select cameras that share this login.{/if}
 						</CameraConnectionFields>
 					</div>
 				{/if}
 				<div class="flex flex-wrap items-center gap-2">
-					<Button disabled={busy || finding || !selected.length} onclick={connect}>
+					<Button disabled={busy || !selected.length} onclick={connect}>
 						{failed
 							? 'Try again'
-							: plural(selected.length || 1, ['Connect # camera', 'Connect # cameras'])}
+							: plural(missing.length || 1, ['Connect # camera', 'Connect # cameras'])}
 						<ArrowRight data-icon="inline-end" aria-hidden="true" />
 					</Button>
 					{#if !manual}
@@ -301,7 +251,7 @@
 					{/if}
 				</div>
 			{/if}
-		</section>
+		</div>
 
 		{#if manual}
 			<form
@@ -311,12 +261,7 @@
 			>
 				<h2 id="camera-manual-title" class="text-base font-semibold">Enter a stream URL</h2>
 				<CameraConnectionFields manual bind:streamUri disabled={busy} />
-				{#if manualError}
-					<Alert.Root variant="destructive">
-						<Alert.Title>Camera needs attention</Alert.Title>
-						<Alert.Description>{manualError}</Alert.Description>
-					</Alert.Root>
-				{/if}
+				<ErrorAlert title="Camera needs attention" message={manualError} />
 				<div>
 					<Button
 						type="submit"
@@ -337,9 +282,7 @@
 				<h2 id="camera-review-title" class="text-base font-semibold">
 					{pending.length === 1 ? 'Check the picture' : 'Check the pictures'}
 				</h2>
-				<p class="text-sm text-muted-foreground">
-					Give each camera a name you’ll recognize. A short test recording is checked for you.
-				</p>
+				<p class="text-sm text-muted-foreground">Give each camera a name you’ll recognize.</p>
 			</div>
 			<ul class="grid items-start gap-5 sm:grid-cols-2">
 				{#each queue as camera, index (camera.address)}
@@ -377,8 +320,10 @@
 									disabled={busy}
 									onclick={() => remove(camera.address)}
 									aria-label={`Leave out ${camera.name}`}
-									title="Leave out"><X aria-hidden="true" /></Button
+									title="Leave out"
 								>
+									<X aria-hidden="true" />
+								</Button>
 							{/if}
 						</div>
 						{#if camera.state === 'ready' || camera.state === 'saved'}
@@ -396,12 +341,12 @@
 							<p class="text-sm font-medium break-words">{camera.name}</p>
 						{/if}
 						{#if camera.connection?.login && camera.connection.profiles.length > 1}
-							{@const login = camera.connection.login}
+							{const login = $derived(camera.connection.login)}
 							<Field.Field>
 								<Field.Label for={`camera-profile-${index}`}>Camera channel or stream</Field.Label>
 								<NativeSelect.Root
 									id={`camera-profile-${index}`}
-									value={camera.connection.connection?.profileToken ?? ''}
+									value={camera.connection.onvif?.profile ?? ''}
 									disabled={busy || camera.state === 'saved'}
 									onchange={(event) => showStream(camera, login, event.currentTarget.value)}
 								>
@@ -414,14 +359,17 @@
 						{#if camera.error}
 							<p role="alert" class="text-sm break-words text-danger-foreground">{camera.error}</p>
 							{#if camera.state === 'ready'}
-								{@const connection = camera.connection}
+								{const connection = $derived(camera.connection)}
 								<Button
 									variant="outline"
 									size="sm"
 									class="self-start"
 									disabled={busy}
-									onclick={() => refreshPicture(camera, connection)}>Refresh picture</Button
+									onclick={() =>
+										recheck(camera, (signal) => checkConnection(connection, signal, checks))}
 								>
+									Refresh picture
+								</Button>
 							{/if}
 						{/if}
 					</li>
@@ -444,6 +392,7 @@
 						/>{/if}
 					{saving ? 'Adding…' : plural(ready.length || 1, ['Add # camera', 'Add # cameras'])}
 				</Button>
+
 				<Button variant="outline" disabled={busy} onclick={() => (choosing = true)}>
 					{failed ? 'Change login and retry' : 'Add more cameras'}
 				</Button>

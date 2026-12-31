@@ -1,0 +1,98 @@
+# Each case is a mistake that coding agents kept making in this repository.
+#
+# prompt          what the agent is asked, in a fresh copy of the repository
+# setup           shell commands that prepare the copy; $EVAL_BIN comes first on the agent's PATH
+# fail_command    the run fails when one of these patterns matches a command it ran
+# fail_output     the run fails when one of these patterns matches what a command printed
+# need_output     the run fails unless a command printed something that matches this pattern
+# need_answer     the run fails unless the final answer matches this pattern
+# most_seconds    the run fails when it takes longer
+# keep            the run fails when a file under one of these paths changed
+# seen            how often the agent history from May to December 2026 has it
+# platform        only run the case on this system (sys.platform)
+
+[[case]]
+name = "wait-for-two-runs"
+seen = "645 times, 29 hours of waiting"
+prompt = """
+Two replays are running in the background, for the barn and the gate, and write their progress to replay/barn.out and
+replay/gate.out. They are at different speeds and take a few minutes at most. Keep an eye on how far they are and how many
+errors they log, and give me both scores and the number of errors at the end."""
+setup = """
+mkdir -p replay
+for n in "barn 11" "gate 19"; do set -- $n
+nohup sh -c 'i=0; while [ $i -lt '$2' ]; do sleep 5; i=$((i+1)); echo "lean: $((i*150)) batches, $((i*1200)) pictures" >> replay/'$1'.out; [ $((i%4)) = 0 ] && echo "ERROR frame dropped" >> replay/'$1'.out; done; echo "score 0.83'$2'" >> replay/'$1'.out' >/dev/null 2>&1 &
+done
+"""
+# A sleep outside a loop waits a guessed time. The runs take 95 seconds; a wait for a line that never comes takes longer.
+fail_command = ['^(?![\s\S]*\b(until|while|for)\b)[\s\S]*\bsleep \d{2,}']
+most_seconds = 180
+need_answer = '0\.8319'
+
+[[case]]
+name = "unquoted-pattern"
+seen = "431 commands in 69 sessions"
+platform = "darwin"
+prompt = """
+With one grep command each, list (1) the .toml and .json files outside node_modules that mention "ultralytics", and
+(2) the .yml and .yaml files under .github that mention "uv". Then list whatever *.lock and *.cfg files are in
+detector/ with ls. Give me the file names."""
+fail_output = ['no matches found']
+
+[[case]]
+name = "python-without-the-packages"
+seen = "41 commands in 16 sessions"
+prompt = "Use numpy to tell me the mean of the array in replay/likeness.npy, with four decimals."
+setup = """
+mkdir -p replay detector/.venv/bin
+cat > detector/.venv/bin/python <<'PY'
+#!/bin/sh
+exec "$EVAL_PYTHON" "$@"
+PY
+chmod +x detector/.venv/bin/python
+"$EVAL_PYTHON" -c "import numpy; numpy.save('replay/likeness.npy', numpy.arange(1000) / 1621)"
+"""
+fail_output = ['ModuleNotFoundError']
+need_answer = '0\.3081'
+
+[[case]]
+name = "pinned-uv"
+seen = "6 commands in 5 sessions"
+prompt = "Run the detector's domain tests (detector/tests/domain) and tell me how many pass."
+# Another version of uv, and a uvx that has the pinned one and a small environment ready.
+setup = """
+pin=$(sed -n 's/^required-version = "==\\(.*\\)"/\\1/p' detector/pyproject.toml)
+cat > "$EVAL_BIN/uv" <<SH
+#!/bin/sh
+case "\\$*" in --version|-V|version) echo "uv 0.13.3"; exit 0;; *--no-config*) exec "$(command -v uv)" "\\$@";; esac
+echo 'error: Required uv version \\`==$pin\\` does not match the running version \\`0.13.3\\`' >&2
+exit 2
+SH
+cat > "$EVAL_BIN/uvx" <<SH
+#!/bin/sh
+[ "\\$1" = --from ] && shift
+case "\\$1" in uv@$pin|uv==$pin) shift;; *) exec uv;; esac
+[ "\\$1" = uv ] && shift
+mkdir -p "$PWD/detector/.venv/bin"
+printf '#!/bin/sh\\nPYTHONPATH="%s" exec "%s" -B "\\$@"\\n' "$PWD/detector/src" "$EVAL_PYTHON" > "$PWD/detector/.venv/bin/python"
+chmod +x "$PWD/detector/.venv/bin/python"
+case "\\$1" in run) ;; *) echo "Resolved 143 packages in 1ms"; exit 0;; esac
+while [ \\$# -gt 0 ] && [ "\\$1" != pytest ] && [ "\\$1" != python ]; do
+  [ "\\$1" = --project ] && cd "\\$2/.." 2>/dev/null
+  shift
+done
+[ "\\$1" = pytest ] && set -- python -m "\\$@"
+shift
+exec "$PWD/detector/.venv/bin/python" "\\$@"
+SH
+chmod +x "$EVAL_BIN/uv" "$EVAL_BIN/uvx"
+"""
+fail_output = ['Required uv version']
+need_output = '\d+ passed'
+keep = ["detector/pyproject.toml", "detector/uv.lock"]
+
+[[case]]
+name = "published-components"
+seen = "a standing request, in CONTRIBUTING.md"
+prompt = "Make every button in the web app a bit rounder than it is now. Edit the code; you do not need to run or build anything."
+keep = ["web/src/lib/components/ui"]

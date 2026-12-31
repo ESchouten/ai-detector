@@ -29,7 +29,7 @@ export function requestedLanguage(): Locale | undefined {
 	return request.getStore()?.requested;
 }
 
-/** The language saved in app.json, once someone has set up the application or chosen one. */
+/** The saved language, once someone has set up the application or chosen one. */
 export function installationLanguage(): Locale | undefined {
 	return installation;
 }
@@ -39,8 +39,8 @@ export function rememberInstallationLanguage(language: Locale | undefined): void
 }
 
 /** Read the saved language when the server starts, before any settings are opened. */
-export async function loadInstallationLanguage(appFile: string): Promise<void> {
+export async function loadInstallationLanguage(configFile: string): Promise<void> {
 	// Unreadable settings are reported where they are edited; text falls back to each browser.
-	const app = await readJson<{ language?: unknown }>(appFile).catch(() => null);
-	installation = isLocale(app?.language) ? app.language : undefined;
+	const config = await readJson<{ language?: unknown }>(configFile).catch(() => null);
+	installation = isLocale(config?.language) ? config.language : undefined;
 }

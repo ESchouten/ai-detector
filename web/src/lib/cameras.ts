@@ -21,10 +21,8 @@ export function cameraUsername(source: string): string {
 }
 
 /** The cameras a detector watches, by name: "2 cameras · Barn, Yard". */
-export function cameraSummary(sources: string[], cameras: { source: string; label?: string }[]) {
-	const names = sources.map(
-		(source) => cameras.find((camera) => camera.source === source)?.label ?? 'Custom source'
-	);
+export function cameraSummary(watched: object, cameras: { id: string; name: string }[]): string {
+	const names = cameras.filter(({ id }) => id in watched).map(({ name }) => name);
 	return `${plural(names.length, ['# camera', '# cameras'])} · ${names.join(', ')}`;
 }
 

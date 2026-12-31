@@ -27,4 +27,10 @@ if (args[0] === 'venv') {
 		console.error('Download failed: hash mismatch');
 		process.exit(1);
 	}
+	if (args[1] === 'sync') {
+		const python = args[args.indexOf('--python') + 1];
+		const packages = path.join(python, '../../Lib/site-packages');
+		for (const [, name, version] of readFileSync(args.at(-1), 'utf8').matchAll(/(\S+)==(\S+)/g))
+			mkdirSync(path.join(packages, `${name}-${version}.dist-info`), { recursive: true });
+	}
 }

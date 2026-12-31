@@ -1,13 +1,14 @@
 """Controlled input for the CLI's real process/signal lifecycle test."""
 
 import sys
+from concurrent.futures import as_completed
 from datetime import datetime
 from pathlib import Path
 from threading import Event
 
 import numpy as np
 
-from aidetector import bootstrap
+from aidetector import bootstrap, runtime
 from aidetector.application.delivery import Destination, EventDelivery
 from aidetector.application.pipeline import DetectionPipeline
 from aidetector.application.ports import DeliveryError, SourceBatch
@@ -15,6 +16,8 @@ from aidetector.cli import main
 from aidetector.domain.models import Frame, Observation
 from aidetector.domain.policy import Cooldown, EventPolicy, ExportPolicy
 from aidetector.runtime import DetectorWorker, run_detectors
+
+holding = Event()
 
 
 class HoldingSource:
@@ -25,7 +28,7 @@ class HoldingSource:
         yield SourceBatch(
             {"camera": (Frame(datetime.now(), np.zeros((8, 8, 3), dtype=np.uint8)),)}
         )
-        Path("ready").touch()
+        holding.set()
         if not self.stopped.wait(10):
             raise TimeoutError("The test did not request shutdown")
 
@@ -64,18 +67,30 @@ def run(
     data_directory,
     stop_requested=None,
     report_status=None,
-    live_preview=False,
+    view=None,
+    outside=None,
+    wording=None,
     prefer_tensorrt=False,
 ):
     worker = DetectorWorker(
         HoldingSource(),
-        DetectionPipeline(Detector(), EventPolicy(min_frames=1)),
+        DetectionPipeline(Detector(), lambda _: EventPolicy(min_frames=1)),
         EventDelivery(
-            (Destination("archive", Exporter(), ExportPolicy()),), Cooldown()
+            "detector-1",
+            (Destination("archive", Exporter(), ExportPolicy()),),
+            Cooldown(),
         ),
     )
     return run_detectors((worker,), Health(), stop_requested)
 
 
+def wait_for_tasks(tasks):
+    # A signal that comes while the tasks are still being started is not announced as one.
+    assert holding.wait(10), "The detector did not take its picture"
+    Path("ready").touch()
+    return as_completed(tasks)
+
+
+runtime.as_completed = wait_for_tasks
 bootstrap.run_application = run
 raise SystemExit(main(["--config", "config.json", *sys.argv[2:]]))

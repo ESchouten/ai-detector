@@ -1,6 +1,6 @@
 <script lang="ts">
 	import CctvIcon from '@lucide/svelte/icons/cctv';
-	import { cn } from '$lib/utils';
+	import { cn } from '#lib/utils.ts';
 	let { class: className }: { class?: string } = $props();
 </script>
 

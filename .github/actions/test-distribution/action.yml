@@ -39,4 +39,4 @@ runs:
         DESKTOP_WEB_EXECUTABLE: ${{ github.workspace }}/web/dist/ai-detector-web${{ env.EXE_SUFFIX }}
       run: |
         mkdir -p .reports
-        python -m unittest discover -s distribution -p 'test_*.py' -v 2>&1 | tee .reports/distribution-tests.log
+        python -m pytest distribution -v -n logical --dist worksteal 2>&1 | tee .reports/distribution-tests.log

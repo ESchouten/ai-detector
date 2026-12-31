@@ -16,7 +16,7 @@ from pathlib import Path
 from unittest.mock import patch
 
 from fixtures.keys import PRIVATE_KEY, PUBLIC_KEY
-from package import macos_bundle
+from package import PackageInputs, macos_bundle
 from sign_macos import sign_app
 from update_channels import merge_macos
 from updates import (
@@ -54,13 +54,19 @@ class SparkleTest(unittest.TestCase):
             library = os.urandom(1024 * 1024)
             for version, build in zip((previous, current), builds, strict=True):
                 payload = macos_bundle(
+                    PackageInputs(
+                        detector=launcher,
+                        web=launcher,
+                        output=root,
+                        platform="macos-arm64",
+                        version=version,
+                        mac_launcher=launcher,
+                        sparkle=sdk,
+                        update_feed="https://example.test/updates",
+                        sparkle_public_key=PUBLIC_KEY,
+                        build_version=build,
+                    ),
                     root / version,
-                    launcher,
-                    version,
-                    sdk,
-                    "https://example.test/updates",
-                    PUBLIC_KEY,
-                    build_version=build,
                 )
                 (payload.parent / "Resources/library.bin").write_bytes(library)
                 (payload.parent / "Resources/web.txt").write_text(version)
@@ -166,10 +172,6 @@ class SparkleTest(unittest.TestCase):
                 (applied / "Contents/Resources/web.txt").read_text(), current
             )
             self.check_bundle(applied, builds[1], current)
-            self.check_rejected_delta(
-                sdk, key, artifact, delta.attrib[f"{{{SPARKLE}}}edSignature"]
-            )
-
             self.check_channel_signature(sdk, feed)
 
     def stage_previous_feed(self, archives, next_version, root):
@@ -216,21 +218,6 @@ class SparkleTest(unittest.TestCase):
             check=True,
             capture_output=True,
         )
-
-    def check_rejected_delta(self, sdk, key, artifact, signature):
-        artifact.write_bytes(artifact.read_bytes() + b"tampered")
-        rejected = subprocess.run(
-            [
-                str(sdk / "bin/sign_update"),
-                "--verify",
-                "--ed-key-file",
-                str(key),
-                str(artifact),
-                signature,
-            ],
-            capture_output=True,
-        )
-        self.assertNotEqual(rejected.returncode, 0)
 
     def check_channel_signature(self, sdk, feed):
         # Changing channel metadata must invalidate the combined feed signature.

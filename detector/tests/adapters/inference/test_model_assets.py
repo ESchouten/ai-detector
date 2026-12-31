@@ -1,6 +1,7 @@
 import json
 import os
 import socket
+import subprocess
 import sys
 import traceback
 from dataclasses import dataclass
@@ -14,15 +15,17 @@ import numpy as np
 import pytest
 import requests
 from ultralytics.utils import downloads
-from urllib3.exceptions import MaxRetryError, NameResolutionError
 
-from aidetector.adapters.inference.model_assets import resolve_model_path
+from aidetector.adapters.inference.model_assets import (
+    ModelUnavailable,
+    resolve_model_path,
+)
 from aidetector.bootstrap import run_application
 from aidetector.cli import main
-from aidetector.configuration import Config
+from aidetector.configuration.settings import Config
 from tests.support.https import enable_https
 from tests.support.onnx_model import write_detection_model
-from tests.support.status import status_records
+from tests.support.settings import watching
 
 _CONNECT = socket.socket.connect
 
@@ -68,7 +71,7 @@ def asset_server(monkeypatch, tmp_path, request):
         if request.param == "https":
             certificate = tmp_path / "server-ca.pem"
             enable_https(server, certificate)
-            monkeypatch.setenv("SSL_CERT_FILE", str(certificate))
+            monkeypatch.setenv("REQUESTS_CA_BUNDLE", str(certificate))
         thread = Thread(target=server.serve_forever, kwargs={"poll_interval": 0.01})
         thread.start()
         try:
@@ -78,37 +81,57 @@ def asset_server(monkeypatch, tmp_path, request):
             thread.join()
 
 
-def test_model_paths_are_relative_to_config_and_stock_downloads_have_a_managed_directory(
-    tmp_path,
-):
+def test_model_paths_are_relative_to_config(tmp_path):
     model = tmp_path / "custom.onnx"
     model.write_bytes(b"existing")
     cache = tmp_path / "runtime" / "models"
     assert resolve_model_path("custom.onnx", tmp_path, cache) == str(model)
-    assert resolve_model_path("weights/custom.pt", tmp_path, cache) == str(
-        tmp_path / "weights/custom.pt"
-    )
-    assert resolve_model_path("yolo11n.pt", tmp_path, cache) == str(
-        cache / "yolo11n.pt"
-    )
+    with pytest.raises(ModelUnavailable, match="weights.custom.pt") as failure:
+        resolve_model_path("weights/custom.pt", tmp_path, cache)
+    assert failure.value.reason == "model_missing"
 
 
-def test_stock_model_path_keeps_ultralytics_automatic_asset_download(
+def test_a_model_of_ultralytics_is_downloaded_once_and_kept_with_the_others(
     tmp_path, monkeypatch
 ):
     transfers = []
 
     def download(url, file, **kwargs):
         transfers.append(url)
+        # It goes on with a broken download only when it may be online.
+        assert "YOLO_OFFLINE" not in os.environ
         Path(file).write_bytes(b"checkpoint")
 
+    monkeypatch.setenv("YOLO_OFFLINE", "true")
     monkeypatch.setattr(downloads, "safe_download", download)
-    model = resolve_model_path("yolo11n.pt", tmp_path, tmp_path / "models")
-    assert downloads.attempt_download_asset(model) == model
-    assert downloads.attempt_download_asset(model) == model
-    assert len(transfers) == 1
-    assert transfers[0].endswith("/yolo11n.pt")
+    cache = tmp_path / "models"
+    for _ in range(2):
+        model = resolve_model_path("yolo11n.pt", tmp_path, cache)
+        assert model == str(cache / "yolo11n.pt")
     assert Path(model).read_bytes() == b"checkpoint"
+    [url] = transfers
+    assert url.endswith("/yolo11n.pt")
+
+
+def test_a_model_of_ultralytics_that_does_not_download_says_what_to_do(
+    tmp_path, monkeypatch
+):
+    def offline(url, file, **kwargs):
+        raise ConnectionError("Offline")
+
+    monkeypatch.setattr(downloads, "safe_download", offline)
+    progress = []
+    with pytest.raises(ModelUnavailable) as failure:
+        resolve_model_path("yolo11n.pt", tmp_path, tmp_path / "models", progress.append)
+    assert [event.reason for event in progress] == ["downloading_model"]
+    assert failure.value.reason == "model_unreachable"
+
+
+def test_a_name_that_is_no_model_anywhere_is_an_error(tmp_path, monkeypatch):
+    monkeypatch.setattr(downloads, "get_github_assets", lambda *_: ("", []))
+    with pytest.raises(ModelUnavailable, match="barn.pt is neither") as failure:
+        resolve_model_path("barn.pt", tmp_path, tmp_path / "models")
+    assert failure.value.reason == "model_missing"
 
 
 def test_download_reuses_cache_and_separates_urls_with_the_same_filename(
@@ -138,8 +161,9 @@ def test_empty_and_partial_downloads_are_rejected_without_caching(
     base, assets, requests = asset_server
     assets["/model.onnx"] = asset
     cache = tmp_path / "models"
-    with pytest.raises(RuntimeError, match="complete file"):
+    with pytest.raises(ModelUnavailable) as failure:
         resolve_model_path(base + "/model.onnx", tmp_path, cache)
+    assert failure.value.reason == "model_unreachable"
     assert requests == ["/model.onnx"]
     assert not list(cache.rglob("*.onnx"))
     assert not list(cache.rglob("download-*"))
@@ -152,7 +176,7 @@ def test_failed_download_can_be_retried_without_reusing_a_partial_file(
     path = "/model.pt?token=secret"
     assets[path] = Asset(b"unavailable", status=503)
     cache = tmp_path / "models"
-    with pytest.raises(RuntimeError, match="download failed") as failure:
+    with pytest.raises(ModelUnavailable) as failure:
         resolve_model_path(base + path, tmp_path, cache)
     assert "secret" not in full_traceback(failure)
     assert not list(cache.rglob("*.pt"))
@@ -162,45 +186,67 @@ def test_failed_download_can_be_retried_without_reusing_a_partial_file(
     assert requests == [path, path]
 
 
-def test_startup_reports_actionable_download_failure_without_losing_its_cause(
+def test_what_a_killed_detector_left_of_a_download_does_not_stay(
+    tmp_path, asset_server
+):
+    base, assets, _ = asset_server
+    url, cache = base + "/model.onnx", tmp_path / "models"
+    # The process ends the moment it has the first part, as when it is killed.
+    killed = """
+import os, sys
+from pathlib import Path
+from aidetector.adapters.inference import model_assets
+def part(url, target):
+    target.write_bytes(b"part")
+    os._exit(9)
+model_assets._download = part
+model_assets.resolve_model_path(sys.argv[1], Path("."), Path(sys.argv[2]))
+"""
+    for _ in range(2):
+        run = subprocess.run([sys.executable, "-c", killed, url, str(cache)])
+        assert run.returncode == 9
+    assets["/model.onnx"] = Asset(b"model")
+    model = Path(resolve_model_path(url, tmp_path, cache))
+    assert model.read_bytes() == b"model"
+    assert list(cache.rglob("*")) == [model.parent, model]
+
+
+def test_a_run_whose_model_is_refused_says_so_without_its_credentials(
     tmp_path, asset_server
 ):
     base, assets, _ = asset_server
     assets["/model.onnx?token=secret"] = Asset(b"unavailable", status=503)
     config = Config.model_validate(
-        {
-            "detectors": [
-                {
-                    "detection": {"source": "rtsp://camera.example.test/live"},
-                    "yolo": {"model": base + "/model.onnx?token=secret"},
-                }
-            ]
-        }
+        watching(
+            "rtsp://camera.example.test/live",
+            yolo={"model": base + "/model.onnx?token=secret"},
+        )
     )
     observations = []
-    with pytest.raises(RuntimeError, match="download failed"):
+    with pytest.raises(ModelUnavailable) as failure:
         run_application(config, tmp_path, tmp_path, report_status=observations.append)
-    failure = observations[-1]
-    assert failure.kind == "preparation_failed"
-    assert failure.rule_id == "detector-1"
-    assert "HTTP 503" in failure.message
-    assert "secret" not in repr(observations)
-    assert all(event.kind != "ready" for event in observations)
+    assert failure.value.reason == "model_refused"
+    assert failure.value.detail == "HTTP 503"
+    assert "secret" not in full_traceback(failure)
+    [progress] = observations
+    assert (progress.detector, progress.reason) == ("detector-1", "downloading_model")
 
 
 @pytest.mark.parametrize("asset_server", ["https"], indirect=True)
 @pytest.mark.parametrize("custom_ca", [False, True])
 def test_packaged_startup_downloads_over_https_with_bundled_or_custom_certificates(
-    tmp_path, monkeypatch, asset_server, custom_ca, capsys
+    tmp_path, monkeypatch, asset_server, custom_ca, caplog
 ):
     base, assets, requests = asset_server
     # Substitute a test CA for the public bundle; use real TLS and SDK inference.
-    certificate = os.environ["SSL_CERT_FILE"]
-    if not custom_ca:
-        monkeypatch.delenv("SSL_CERT_FILE")
+    certificate = os.environ["REQUESTS_CA_BUNDLE"]
+    monkeypatch.delenv("REQUESTS_CA_BUNDLE")
+    if custom_ca:
+        monkeypatch.setenv("SSL_CERT_FILE", certificate)
+    else:
+        monkeypatch.delenv("SSL_CERT_FILE", raising=False)
         monkeypatch.setattr(certifi, "where", lambda: certificate)
     monkeypatch.setattr(sys, "frozen", True, raising=False)
-    monkeypatch.setenv("MPLCONFIGDIR", str(tmp_path / "matplotlib"))
     model = tmp_path / "fixture.onnx"
     write_detection_model(model)
     assets["/model.onnx"] = Asset(model.read_bytes())
@@ -211,19 +257,15 @@ def test_packaged_startup_downloads_over_https_with_bundled_or_custom_certificat
         json.dumps(
             {
                 "onnx": {"provider": "CPUExecutionProvider"},
-                "detectors": [
-                    {
-                        "detection": {"source": str(image)},
-                        "yolo": {"model": base + "/model.onnx", "imgsz": 64},
-                    }
-                ],
+                **watching(
+                    str(image), yolo={"model": base + "/model.onnx", "imgsz": 64}
+                ),
             }
         )
     )
-    assert main(["--config", str(config), "--status-json"]) == 0
+    assert main(["--config", str(config), "--log-level", "DEBUG"]) == 0
     assert requests == ["/model.onnx"]
-    records = status_records(capsys.readouterr().out)
-    assert any(record["event"] == "inference" for record in records)
+    assert "Predict time:" in caplog.text
 
 
 @pytest.mark.parametrize("asset_server", ["https"], indirect=True)
@@ -231,56 +273,28 @@ def test_untrusted_https_certificate_is_rejected_with_a_useful_diagnostic(
     tmp_path, monkeypatch, asset_server
 ):
     base, _, requests = asset_server
-    monkeypatch.setenv("SSL_CERT_FILE", certifi.where())
-    observations = []
-    cache = tmp_path / "models"
-    with pytest.raises(RuntimeError, match="HTTPS certificate") as failure:
-        resolve_model_path(
-            base + "/model.onnx?token=secret", tmp_path, cache, observations.append
-        )
-    assert observations[-1].kind == "preparation_failed"
-    assert "HTTPS certificate" in observations[-1].message
+    monkeypatch.setenv("REQUESTS_CA_BUNDLE", certifi.where())
+    cache, url = tmp_path / "models", base + "/model.onnx?token=secret"
+    with pytest.raises(ModelUnavailable, match="HTTPS certificate") as failure:
+        resolve_model_path(url, tmp_path, cache)
+    assert failure.value.reason == "model_untrusted"
     assert "secret" not in full_traceback(failure)
     assert requests == []
     assert not list(cache.rglob("*.onnx"))
 
 
-@pytest.mark.parametrize(
-    "error, diagnostic",
-    [
-        (
-            requests.ConnectionError(
-                MaxRetryError(
-                    None,
-                    "secret-url",
-                    NameResolutionError(
-                        "secret-host",
-                        None,
-                        socket.gaierror(-2, "secret-host"),
-                    ),
-                )
-            ),
-            "address could not be resolved",
-        ),
-        (requests.ConnectTimeout("secret-url"), "timed out"),
-        (requests.ConnectionError("secret-url"), "Check the model URL"),
-    ],
-)
-def test_download_reports_transport_failures_without_exposing_credentials(
-    tmp_path, monkeypatch, error, diagnostic
+def test_a_server_that_does_not_answer_is_reported_without_credentials(
+    tmp_path, monkeypatch
 ):
     def fail(*args, **kwargs):
-        raise error
+        raise requests.ConnectTimeout("secret-url")
 
     monkeypatch.setattr(requests, "get", fail)
-    observations = []
-    with pytest.raises(RuntimeError, match=diagnostic) as failure:
+    with pytest.raises(ModelUnavailable, match="ConnectTimeout") as failure:
         resolve_model_path(
             "https://user:secret@host/model.onnx?token=secret",
             tmp_path,
             tmp_path / "models",
-            observations.append,
         )
-    assert diagnostic in observations[-1].message
-    assert "secret" not in repr(observations)
+    assert failure.value.reason == "model_unreachable"
     assert "secret" not in full_traceback(failure)

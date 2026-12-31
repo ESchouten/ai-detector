@@ -23,5 +23,5 @@
 	manual-how-to
 	disable-install-description
 	description={page.url.host}
-	manifest-url={asset('/manifest.webmanifest')}
+	manifest-url={asset('manifest.webmanifest')}
 ></pwa-install>

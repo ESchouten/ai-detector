@@ -1,13 +1,13 @@
 <script lang="ts">
 	import { ChevronRight, ExternalLink } from '@lucide/svelte';
-	import type { NavItem } from '$lib/navigation';
+	import type { NavItem } from '#lib/navigation.ts';
 	// A list of destinations with room to say what each one is for.
 	let { items }: { items: NavItem[] } = $props();
 </script>
 
 <ul class="panel divide-y overflow-hidden">
 	{#each items as item (item.href)}
-		{@const external = item.href.startsWith('http')}
+		{const external = $derived(item.href.startsWith('http'))}
 		<li>
 			<a
 				href={item.href}

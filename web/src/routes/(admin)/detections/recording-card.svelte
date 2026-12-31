@@ -1,32 +1,43 @@
 <script lang="ts">
+	import { page } from '$app/state';
 	import { Play } from '@lucide/svelte';
-	import Pill from '$lib/components/pill.svelte';
-	import { categoryName, recordingVerdict, type Detection } from '$lib/detections';
-	import { clipLength, percent, timeOfDay } from '$lib/format';
-	import ReviewButtons from '$lib/components/review-buttons.svelte';
-	import { recordingMedia } from '$lib/components/recording-viewer.svelte';
+	import Pill from '#lib/components/pill.svelte';
+	import { recordingVerdict, type Category, type Detection } from '#lib/detections.ts';
+	import { clipLength, percent, timeOfDay } from '#lib/format.ts';
+	import { wordsFor } from '#lib/kinds.ts';
+	import { identityLabel } from '#lib/live-boxes.ts';
+	import ReviewButtons from '#lib/components/review-buttons.svelte';
+	import { recordingMedia } from '#lib/components/recording-viewer.svelte';
 
 	let {
+		showRejectionSource = false,
 		entry,
-		colorSeed,
+		category,
 		onOpen,
 		onReview
 	}: {
+		showRejectionSource?: boolean;
 		entry: Detection;
-		colorSeed?: string;
+		category: Category;
 		onOpen: () => void;
 		onReview: (entry: Detection) => void;
 	} = $props();
-	const verdict = $derived(recordingVerdict(entry));
+	const verdict = $derived(recordingVerdict(entry, showRejectionSource));
 	const time = $derived(timeOfDay(entry.start));
 	const dismissed = $derived(entry.stage === 'rejected');
+	const individuals = $derived(
+		(entry.individuals ?? []).flatMap((individual) => {
+			const label = identityLabel(individual);
+			return label ? [wordsFor(page.data.kinds, individual.kind).called(label)] : [];
+		})
+	);
 </script>
 
 <article class="flex min-w-0 flex-col gap-2.5">
 	<button
 		type="button"
 		onclick={onOpen}
-		aria-label={`Play ${categoryName(entry.type)} recording from ${time}`}
+		aria-label={`Play ${category.name} recording from ${time}`}
 		class="group relative aspect-video overflow-hidden rounded-xl bg-media outline-none focus-visible:ring-[3px] focus-visible:ring-ring/60"
 	>
 		<img
@@ -59,7 +70,7 @@
 		<div class="flex min-w-0 flex-col gap-1">
 			<div class="flex flex-wrap items-center gap-x-2 gap-y-1">
 				<time datetime={entry.start} class="text-sm font-semibold tabular-nums">{time}</time>
-				<Pill tone="category" seed={colorSeed ?? entry.type}>{categoryName(entry.type)}</Pill>
+				<Pill tone="category" seed={category.seed}>{category.name}</Pill>
 				{#if verdict?.failure}
 					<Pill tone="warn" title={verdict.failure}>AI check failed</Pill>
 				{/if}
@@ -67,8 +78,12 @@
 			<!-- Separate pieces, so each is a whole phrase to translate; the gaps supply the spaces. -->
 			<p class="flex flex-wrap gap-x-1 text-xs text-muted-foreground">
 				{#if verdict}<span>{verdict.source}</span><span aria-hidden="true">·</span>{/if}
+				{#if verdict?.original}<span>{verdict.original}</span><span aria-hidden="true">·</span>{/if}
 				<span>{percent(entry.confidence)} confidence</span>
 			</p>
+			{#if individuals.length}
+				<p class="text-xs font-medium">{individuals.join(' · ')}</p>
+			{/if}
 		</div>
 		<ReviewButtons {entry} {onReview} />
 	</div>

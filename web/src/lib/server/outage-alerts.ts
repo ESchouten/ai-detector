@@ -1,14 +1,10 @@
 import { setTimeout as wait } from 'node:timers/promises';
-import * as v from 'valibot';
 import { recentMoment } from '../format.ts';
 import type { RuntimeStatus } from '../runtime.ts';
-import { isPhoneAlarm } from '../phone-alarm.ts';
-import type { AppConfig, Configuration } from '../schema.ts';
-import { RuntimeProgress } from './runtime-status.ts';
+import type { Config } from '../schema.ts';
 import { serialQueue } from './serial.ts';
-import { sourceKey } from './source-key.ts';
 
-/** How long a camera may go unwatched before the people who get its alerts are told. */
+/** How long a camera may go unwatched before the phone alarm tells of it. */
 const UNNOTICED = 5 * 60000;
 /** A camera has returned once it was watched this long; one that comes and goes has not. */
 const SETTLED = 60000;
@@ -17,28 +13,20 @@ const INTERRUPTED = 30000;
 /** After such an interruption, cameras get this long to return before their absence is news. */
 const WAKING = 2 * 60000;
 
-/** The phone alarm's ntfy topic, which tells of outages when that is switched on. */
-export interface OutageRecipient {
-	topic: string;
-}
-
 export interface WatchedCamera {
 	id: string;
-	label: string;
+	name: string;
 	watched: boolean;
-	recipients: OutageRecipient[];
 }
 
 interface OutageNotice {
-	recipient: OutageRecipient;
 	text: string;
-	/** The cameras this notice warns about, by id. */
+	/** The cameras this notice warns about, by ID. */
 	stopped: string[];
 }
 
-const savedOutages = v.record(v.string(), v.pipe(v.string(), v.isoTimestamp()));
 /** What a later run needs: each camera people were warned about, and since when it is away. */
-export type SavedOutages = v.InferOutput<typeof savedOutages>;
+export type SavedOutages = Record<string, string>;
 
 interface Outage {
 	camera: WatchedCamera;
@@ -51,40 +39,22 @@ interface Outage {
 	sent: boolean;
 }
 
-/** Whether outages are told through the phone alarm. */
-export function outagesNotified(app: AppConfig): boolean {
-	return app.phoneAlarm?.outages === true;
-}
-
-/** The cameras the detectors watch, whether each is watched now, and who gets its alerts. */
-export function watchedCameras(
-	{ config, app }: Configuration,
-	status: RuntimeStatus,
-	directory: string
+/** The cameras of the detectors that ring the phone alarm, and whether each is watched now. */
+export function alarmedCameras(
+	{ cameras, detectors }: Pick<Config, 'cameras' | 'detectors'>,
+	status: RuntimeStatus
 ): WatchedCamera[] {
-	const topic = app.phoneAlarm?.topic;
-	const ringing = new Set<string>();
-	for (const detector of config.detectors)
-		if (topic && detector.exporters?.webhook?.some((item) => isPhoneAlarm(item, topic)))
-			for (const source of detector.detection.source) ringing.add(sourceKey(source, directory));
-	// The status loses its cameras while the detector restarts; the settings name them as it does.
-	const configured = new RuntimeProgress();
-	configured.configure(config, app, directory);
+	const ringing = Object.values(detectors).filter(({ exporters }) => exporters.alarm);
+	const ids = new Set(ringing.flatMap((detector) => Object.keys(detector.cameras)));
+	// The status loses its cameras while the detector restarts; the settings keep them.
 	const watched = new Set(
-		status.cameras
-			.filter((camera) => camera.state === 'monitoring')
-			.map((camera) => camera.sourceKey)
+		status.cameras.filter(({ state }) => state === 'monitoring').map(({ id }) => id)
 	);
-	return configured.snapshot().cameras.map((camera) => ({
-		id: camera.id,
-		label: camera.label,
-		watched: watched.has(camera.sourceKey),
-		recipients: topic && ringing.has(camera.sourceKey) ? [{ topic }] : []
-	}));
+	return [...ids].map((id) => ({ id, name: cameras[id].name, watched: watched.has(id) }));
 }
 
 function wording(stopped: Outage[], returned: Outage[], still: Outage[], now: number): string {
-	const names = (outages: Outage[]) => outages.map((outage) => outage.camera.label).join(', ');
+	const names = (outages: Outage[]) => outages.map((outage) => outage.camera.name).join(', ');
 	const moment = (at: number) => recentMoment(at, new Date(now));
 	const lines: string[] = [];
 	// Cameras that stopped at the same moment are told about in one sentence.
@@ -103,33 +73,9 @@ function wording(stopped: Outage[], returned: Outage[], still: Outage[], now: nu
 	return lines.join('\n');
 }
 
-/** One message for everyone who gets the alerts of a camera that stopped or returned. */
-function notices(
-	stopped: Outage[],
-	returned: Outage[],
-	still: Outage[],
-	now: number
-): OutageNotice[] {
-	const recipients = new Map<string, OutageRecipient>();
-	for (const outage of [...stopped, ...returned])
-		for (const recipient of outage.camera.recipients)
-			if (!recipients.has(recipient.topic)) recipients.set(recipient.topic, recipient);
-	return Array.from(recipients, ([key, recipient]) => {
-		const theirs = (outages: Outage[]) =>
-			outages.filter((outage) =>
-				outage.camera.recipients.some((recipient) => recipient.topic === key)
-			);
-		return {
-			recipient,
-			text: wording(theirs(stopped), theirs(returned), theirs(still), now),
-			stopped: theirs(stopped).map((outage) => outage.camera.id)
-		};
-	});
-}
-
 /**
- * Tells the people who get a camera's alerts when it has not been watched for five minutes, and
- * when it is watched again. Time in which the application itself did not run counts as unwatched.
+ * Tells through the phone alarm when a camera has not been watched for five minutes, and when it
+ * is watched again. Time in which the application itself did not run counts as unwatched.
  */
 export class OutageAlerts {
 	private readonly outages = new Map<string, Outage>();
@@ -144,8 +90,8 @@ export class OutageAlerts {
 		this.sampledAt = lastRunning;
 		for (const [id, since] of Object.entries(kept))
 			this.outages.set(id, {
-				// Its name and recipients come with the first sample that lists it.
-				camera: { id, label: id, watched: false, recipients: [] },
+				// Its name comes with the first sample that lists it.
+				camera: { id, name: id, watched: false },
 				since: Date.parse(since),
 				told: true,
 				sent: true
@@ -169,7 +115,7 @@ export class OutageAlerts {
 	}
 
 	/** Takes the cameras that should be watched at this moment: none while monitoring is paused. */
-	sample(cameras: WatchedCamera[], now: number): OutageNotice[] {
+	sample(cameras: WatchedCamera[], now: number): OutageNotice | undefined {
 		this.observe(cameras, now);
 		const outages = Array.from(this.outages.values());
 		const stopped = outages.filter(
@@ -198,7 +144,11 @@ export class OutageAlerts {
 		const still = outages.filter(
 			(outage) => outage.told && !stopped.includes(outage) && !returned.includes(outage)
 		);
-		return notices(stopped, reported, still, now);
+		if (!stopped.length && !reported.length) return undefined;
+		return {
+			text: wording(stopped, reported, still, now),
+			stopped: stopped.map((outage) => outage.camera.id)
+		};
 	}
 
 	/** Starts, continues and forgets outages as the cameras are seen now. */
@@ -232,43 +182,44 @@ export class OutageAlerts {
 }
 
 /**
- * Sends each recipient their notices in order. What stops the cameras often stops the internet
- * too, so a notice that cannot be sent is tried again every minute, for a day. `failed` hears of
- * the first attempt that fails.
+ * Sends the notices in order. What stops the cameras often stops the internet too, so a notice
+ * that cannot be sent is tried again every minute, for a day. `failed` hears of the first attempt
+ * that fails.
  */
 export function outageDelivery(
-	send: (recipient: OutageRecipient, text: string) => Promise<void>,
+	send: (text: string) => Promise<void>,
 	failed: (error: unknown) => void,
 	pause: () => Promise<unknown> = () => wait(60000, undefined, { ref: false })
-): (notice: OutageNotice) => Promise<void> {
-	const queues = new Map<string, ReturnType<typeof serialQueue>>();
-	return ({ recipient, text }) => {
-		const queue = queues.get(recipient.topic) ?? serialQueue();
-		queues.set(recipient.topic, queue);
-		return queue(async () => {
+): (text: string) => Promise<void> {
+	const queue = serialQueue();
+	return (text) =>
+		queue(async () => {
 			for (let attempt = 1; ; attempt++)
 				try {
-					return await send(recipient, text);
+					return await send(text);
 				} catch (error) {
 					if (attempt === 1) failed(error);
 					if (attempt === 24 * 60) throw error;
 					await pause();
 				}
 		});
-	};
 }
 
 export interface OutageWatch {
 	/** The detector's supervisor: whether monitoring is switched on, and what is watched now. */
 	monitored: { readonly monitoring: boolean; status(): RuntimeStatus };
-	/** The data folder, against which the detector resolves a local source. */
-	directory: string;
-	/** What an earlier run noted, as it was read, and how to note it for the next. */
-	noted: unknown;
+	/** What an earlier run noted, and how to note it for the next. */
+	noted?: SavedOutages;
 	note(outages: SavedOutages): Promise<void>;
-	settings(): Promise<Configuration>;
-	send(recipient: OutageRecipient, text: string): Promise<void>;
+	settings(): Promise<Config>;
+	/** Sends a text to the phone alarm's topic. */
+	send(topic: string, text: string): Promise<void>;
 	warn(message: string, error: unknown): void;
+}
+
+/** The phone alarm's topic, when outages are told through it. */
+export function outageTopic({ alarm }: Pick<Config, 'alarm'>): string | undefined {
+	return alarm?.outages ? alarm.topic : undefined;
 }
 
 /**
@@ -279,15 +230,14 @@ export interface OutageWatch {
  */
 export function outageWatch(
 	watch: OutageWatch,
-	known: Configuration | undefined,
+	known: Config | undefined,
 	lastRunning: number | undefined
 ): () => void {
-	// A note that cannot be read is no memory at all.
-	const noted = v.safeParse(savedOutages, watch.noted);
-	let outages = new OutageAlerts(noted.success ? noted.output : {}, lastRunning);
+	let outages = new OutageAlerts(watch.noted, lastRunning);
 	let enabled: boolean | undefined;
 	let generation = 0;
 	let written = JSON.stringify(outages.kept);
+	const topic = () => known && outageTopic(known);
 	const keep = () => {
 		const kept = JSON.stringify(outages.kept);
 		if (kept === written) return;
@@ -301,10 +251,10 @@ export function outageWatch(
 	const delivery = () => {
 		const current = generation;
 		return outageDelivery(
-			async (...args) => {
+			async (text) => {
+				const to = topic();
 				// Switching off also cancels queued retries, including after a later switch on.
-				if (current === generation && known && outagesNotified(known.app))
-					await watch.send(...args);
+				if (current === generation && to) await watch.send(to, text);
 			},
 			(error) =>
 				watch.warn(/* @wc-ignore */ 'Could not send an outage notice; trying each minute', error)
@@ -313,21 +263,21 @@ export function outageWatch(
 	let deliver = delivery();
 	return () => {
 		if (known) {
-			const settings = known;
-			const next = outagesNotified(settings.app);
+			const next = topic() !== undefined;
 			if (!next && enabled !== false) {
 				generation++;
 				outages = new OutageAlerts();
 			} else if (next && enabled === false) deliver = delivery();
 			enabled = next;
 			const cameras = watch.monitored.monitoring
-				? watchedCameras(settings, watch.monitored.status(), watch.directory)
+				? alarmedCameras(known, watch.monitored.status())
 				: [];
 			const current = generation;
-			for (const notice of next ? outages.sample(cameras, Date.now()) : [])
-				deliver(notice).then(
+			const notice = next ? outages.sample(cameras, Date.now()) : undefined;
+			if (notice)
+				deliver(notice.text).then(
 					() => {
-						if (current !== generation || !known || !outagesNotified(known.app)) return;
+						if (current !== generation || !topic()) return;
 						outages.delivered(notice);
 						keep();
 					},

@@ -2,16 +2,16 @@
 	import { onMount } from 'svelte';
 	import type * as Monaco from 'monaco-editor';
 	import { mode } from 'mode-watcher';
-	import * as Alert from '$lib/components/ui/alert';
+	import ErrorAlert from './error-alert.svelte';
 
 	let {
-		value = $bindable(''),
+		value = $bindable(),
 		schema,
-		readonly = false
+		readonly
 	}: {
-		value?: string;
+		value: string;
 		schema: Record<string, unknown>;
-		readonly?: boolean;
+		readonly: boolean;
 	} = $props();
 
 	const id = $props.id();
@@ -31,11 +31,15 @@
 		let cancelled = false;
 		let dispose = () => {};
 		async function createEditor() {
-			const [{ default: EditorWorker }, { default: JsonWorker }, monaco] = await Promise.all([
-				import('monaco-editor/editor/editor.worker?worker'),
-				import('monaco-editor/language/json/json.worker?worker'),
-				import('monaco-editor')
-			]);
+			// Only the parts for JSON: the whole of Monaco brings over eighty languages.
+			const [monaco, { jsonDefaults }, { default: EditorWorker }, { default: JsonWorker }] =
+				await Promise.all([
+					import('monaco-editor/editor/editor.api'),
+					import('monaco-editor/languages/features/json/register'),
+					import('monaco-editor/editor/editor.worker?worker'),
+					import('monaco-editor/language/json/json.worker?worker'),
+					import('monaco-editor/features/register.all')
+				]);
 			if (cancelled) return;
 			self.MonacoEnvironment = {
 				getWorker: (_, label) => (label === 'json' ? new JsonWorker() : new EditorWorker())
@@ -55,7 +59,7 @@
 				registeredSchema = schemaUri;
 				// Monaco gives $schema precedence over fileMatch. Bind that URI to the
 				// bundled schema too, so suggestions and diagnostics remain offline.
-				monaco.json.jsonDefaults.setDiagnosticsOptions({
+				jsonDefaults.setDiagnosticsOptions({
 					validate: true,
 					schemaValidation: 'error',
 					allowComments: false,
@@ -105,11 +109,5 @@
 
 <div class="flex flex-col gap-2">
 	<div bind:this={container} class="h-[min(60dvh,640px)] overflow-hidden rounded-xl border"></div>
-	{#if loadError}
-		<Alert.Root variant="destructive"
-			><Alert.Title>Editor unavailable</Alert.Title><Alert.Description
-				>{loadError}</Alert.Description
-			></Alert.Root
-		>
-	{/if}
+	<ErrorAlert title="Editor unavailable" message={loadError} />
 </div>

@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { badgeHue } from '$lib/badge-colors';
+	import { badgeHue } from '#lib/badge-colors.ts';
 	// The same hue as the detector's pills and its boxes on the live picture.
 	let { seed }: { seed: string } = $props();
 </script>

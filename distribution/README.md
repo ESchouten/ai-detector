@@ -8,15 +8,13 @@ The [user guide](../README.md#install) lists the supported systems and the downl
 
 - **macOS**: a menu-bar menu with Open dashboard, Open at login, Check for Updates and Quit.
 - **Windows**: the program for the current user, in `%LOCALAPPDATA%\AIDetector\current`, and a tray menu with the same entries.
-- **Ubuntu**: the program under `/opt/ai-detector`, with an Applications and a login entry.
+- **Ubuntu**: the program under `/opt/ai-detector`, with an Applications and a login entry. An update closes the program and starts it again for everyone who is logged in and had monitoring on.
 
 Login startup runs after login, under that user's account. It is not a service that monitors before anyone signs in.
 
 Releases are not notarized by Apple or signed with a Windows publisher certificate, so macOS may ask for approval in Privacy & Security and Windows may show SmartScreen or block the installer under Smart App Control. The first download must therefore come from the official repository. Updates after that are verified against a key built into the installed copy; see [how updates are trusted](#how-updates-are-trusted).
 
 Settings, models and recordings live in the [data folder](../README.md#good-to-know), outside the installed program, and updates and uninstallers leave them alone. On Linux that folder follows `$XDG_DATA_HOME`, and `AIDETECTOR_DATA_DIR` selects another folder on every system.
-
-The released detector and web executables kept `config.json`, `app.json` and `detections/` beside the program; the [import guide](../web/README.md#bring-an-existing-installation-into-setup) moves such a folder into the application.
 
 ## Updates
 
@@ -49,18 +47,16 @@ The native launchers own the menu, login startup and updates. Everything about c
 - `windows/launcher` is a small .NET Framework 4.8 program, using the runtime that supported Windows versions already include.
 - The Mac bundle embeds PyInstaller's `aidetector.app` under `Contents/Helpers/Detector.app` and links to it, so no unsigned Python files sit in `Contents/MacOS`.
 
-The SvelteKit executable adapter carries a small patch: upstream has no application-bootstrap hook and no way to pass compiler arguments. The patch delegates startup to `web/desktop` and holds no application logic. Remove it when upstream offers the hooks.
-
 ## Windows NVIDIA runtime
 
-The Windows installer carries no GPU binaries. When automatic inference finds an NVIDIA device with compute capability 7.5 or newer, the web application's process manager downloads a CUDA environment into the data folder and runs the same detector source in it. With driver branch 580 or newer that environment uses CUDA 13.2. An older driver from branch 560 on gets CUDA 12.6, except on Blackwell cards such as the RTX 50 series, which CUDA 12.6 predates. Otherwise starting stops with a request to update the driver, and does not fall back to Windows ML. An explicit ONNX provider and a configuration without a YOLO model bypass the download; a computer without such a device uses the bundled Windows ML build.
+The Windows installer carries no GPU binaries. When automatic inference finds an NVIDIA device with compute capability 7.5 or newer, the web application's process manager downloads a CUDA environment into the data folder and runs the same detector source in it. That environment uses CUDA 13.2, which needs driver branch 580 or newer. With an older driver starting stops with a request to update it, and does not fall back to Windows ML: every supported card has a newer driver. An explicit ONNX provider and a configuration without a YOLO model bypass the download; a computer without such a device uses the bundled Windows ML build.
 
-- The build stages `detector/nvidia-runtime/`: the detector source, an entry script, uv, a `runtime.json` naming the Python version, and four locks exported from the detector's lockfile: `pylock.cuda13.toml` and `pylock.cuda12.toml` from the `nvidia` and `nvidia-cuda12` extras, and `pylock.tensorrt-cuda13.toml` and `pylock.tensorrt-cuda12.toml` from the optional TensorRT groups. Every package is pinned by URL and SHA-256.
-- uv installs Python and the packages under `runtimes/nvidia/<hash>/`, with its cache in `cache/uv/`. The hash covers the Python version and the lock, not the application version, so an application update reuses the environment and runs its own newer detector source in it. A driver update across branch 580 prepares the other environment once.
+- The build stages `detector/nvidia-runtime/`: the detector source, an entry script, uv, a `runtime.json` naming the Python version, and two locks exported from the detector's lockfile: `pylock.cuda.toml` from the `nvidia` extra and `pylock.tensorrt.toml` from the optional TensorRT group. Every package is pinned by URL and SHA-256.
+- uv installs Python and the packages under `runtimes/nvidia/<hash>/`, with its cache in `cache/uv/`. The hash covers the Python version and the lock, not the application version, so an application update reuses the environment and runs its own newer detector source in it. An update with other packages gets an environment of its own; once that is ready, the earlier one is removed, and from the cache the packages only it used.
 - A GPU check must pass before `ready.json` marks the environment complete, and runs again at every launch. An interrupted download is retried; a failure stays visible and never silently falls back to the CPU. Pause and quit stop a running preparation.
-- On compute capability 8.0 and newer, TensorRT is installed after the CUDA check. If that fails, CUDA stays in use and the attempt is deferred for 24 hours. Engines are built on the user's GPU by the detector (see [inference backends](../detector/ARCHITECTURE.md#inference-backends)) and are never shipped.
+- On compute capability 8.0 and newer, TensorRT is installed after the CUDA check, while monitoring already runs on CUDA, and monitoring restarts once when it is there. If that fails, CUDA stays in use and the attempt is deferred for 24 hours. Engines are built on the user's GPU by the detector (see [inference backends](../detector/ARCHITECTURE.md#inference-backends)) and are never shipped.
 
-`test_nvidia_runtime.py` checks the staged payload and resolves every lock without downloading GPU binaries. CI installs the real packages of both CUDA versions on a Windows runner; it has no GPU, so GPU speed and model accuracy still need an NVIDIA machine with representative footage.
+`test_nvidia_runtime.py` checks the staged payload and resolves every lock without downloading GPU binaries. CI installs the real packages on a Windows runner; it has no GPU, so GPU speed and model accuracy still need an NVIDIA machine with representative footage.
 
 ## Code map
 
@@ -90,14 +86,14 @@ uv run --project detector --extra default --with-requirements distribution/requi
 
 It checks the host, the tools and the output folder before compiling. Previews have version `0.0.0` and updates disabled, and the command never installs the result. Use `--output` for another empty folder and `--detector PATH` to reuse an already frozen detector. Run one build at a time per checkout.
 
-CI runs the stages separately: `build.py detector`, `web` and `launcher --output DIRECTORY`. `--version` is the numeric application version, `--ref` the Git reference the programs report, and `--channel preview` makes a test build that keeps the presets it was built with. `build.py stamp-detector FOLDER --ref REF` writes a new reference into an already frozen detector, which CI uses to skip freezing when the detector's sources did not change.
+CI runs the stages separately: `build.py detector`, `web` and `launcher --output DIRECTORY`. `--version` is the numeric application version, `--ref` the Git reference the programs report, and `--channel stable` makes one that fetches newer presets from the main branch, instead of keeping those it was built with. `build.py stamp-detector FOLDER --ref REF` writes a new reference into an already frozen detector, which CI uses to skip freezing when the detector's sources did not change.
 
-Install one inference extra at a time: `default`, `nvidia`, `nvidia-cuda12` or `windowsml`. On Linux, `default` takes Torch from PyTorch's CPU index, which keeps several gigabytes of unused CUDA libraries out of the installer. Linux packages are compressed with Zstandard level 9 and Mac deltas with LZFSE: both give a slightly larger download for a much shorter build.
+Install one inference extra at a time: `default`, `nvidia` or `windowsml`. On Linux, `default` takes Torch from PyTorch's CPU index, which keeps several gigabytes of unused CUDA libraries out of the installer. Linux packages are compressed with Zstandard level 9 and Mac deltas with LZFSE: both give a slightly larger download for a much shorter build.
 
 Fast checks:
 
 ```sh
-uv run --project detector --extra default --with-requirements distribution/requirements.txt python -m unittest discover -s distribution -p 'test_*.py'
+uv run --project detector --extra default --with-requirements distribution/requirements.txt python -m pytest distribution -n logical
 pnpm --dir web quality
 bun test ./web/desktop/host.test.ts
 ```
@@ -144,16 +140,17 @@ Prefer a pushed tag when the branch changes workflow files. Creating the release
 
 Push an increasing `vX.Y.Z` tag. A version with a build suffix is rejected.
 
-A version with a prerelease suffix, such as `v1.0.0-rc.0`, is a release candidate. It is published on the preview channel under that name, which the release page and the application's sidebar show. Windows, macOS and Linux show its preview version `0.0.N`, by which updaters order it among the previews, so test builds pushed after it still reach its installations. Its installations receive the official release as any preview installation does. Like any preview it keeps the presets it was built with. Its container image is published as `1.0.0-rc.0`, never as `latest`.
+A version with a prerelease suffix, such as `v1.0.0-rc.0`, is a release candidate. It is published on the preview channel under that name, which the release page and the application's sidebar show. Windows, macOS and Linux show its preview version `0.0.N`, by which updaters order it among the previews, so test builds pushed after it still reach its installations. Its installations receive the official release as any preview installation does; on Ubuntu a preview is replaced by hand. Like any preview it keeps the presets it was built with. Its container image is published as `1.0.0-rc.0`, never as `latest`.
 
 The workflow reads the signed history of the channel, builds the Mac deltas and the Windows packages, and combines both channels into one newly signed feed. When every platform has succeeded it publishes the versioned release and promotes the feeds to the fixed **app-update-channels** release, which the launchers read; **app-updates** and **app-preview-updates** hold each channel's own history, from which the Mac deltas and the combined feed are built. Release runs are serialized because both channels write the same feeds. Never edit or delete a published version: installed applications and retained deltas refer to it.
 
-Two entries under **Settings → Secrets and variables → Actions** are required:
+Three entries under **Settings → Secrets and variables → Actions** are required:
 
 - variable `SPARKLE_PUBLIC_KEY`: the base64 public Ed25519 key built into both launchers;
-- secret `SPARKLE_PRIVATE_KEY`: the 32-byte seed, base64-encoded, as exported by Sparkle's `generate_keys -x`.
+- secret `SPARKLE_PRIVATE_KEY`: the 32-byte seed, base64-encoded, as exported by Sparkle's `generate_keys -x`;
+- secret `APT_SIGNING_KEY`: the armored private GPG key that signs the package list Ubuntu updates from, whose public half is in `linux/ai-detector.sources`. When it is lost, replace both; Ubuntu installations then need one new package installed by hand.
 
-The production key is backed up in the maintainer's macOS login Keychain under account `io.github.eschouten.ai-detector`; `generate_keys --account io.github.eschouten.ai-detector -p` prints its public half. GitHub Secrets cannot be read back, so that Keychain entry is the backup. Never replace one half without the other: installed applications trust the public key they were built with. The public test keys in `fixtures/` must never sign a release.
+The production Sparkle key is backed up in the maintainer's macOS login Keychain under account `io.github.eschouten.ai-detector`; `generate_keys --account io.github.eschouten.ai-detector -p` prints its public half. GitHub Secrets cannot be read back, so that Keychain entry is the backup. Never replace one half without the other: installed applications trust the public key they were built with. The public test keys in `fixtures/` must never sign a release.
 
 Before the first real pair of versions, try a signed update on a Mac and on Windows: leave monitoring running during the download, defer the restart, apply it, and confirm that monitoring resumes with the same settings, recordings and login preference. Also try an update that skips a version and one whose download was interrupted.
 
@@ -188,7 +185,6 @@ Python is pinned in [`detector/.python-version`](../detector/.python-version); t
 | [setup-web](../.github/actions/setup-web/action.yml) | Node, pnpm, Bun, caches and the locked web installation |
 | [setup-detector](../.github/actions/setup-detector/action.yml) | uv, Python and the detector's locked dependencies |
 | [setup-distribution](../.github/actions/setup-distribution/action.yml) | Python and uv, the web setup, and on Windows .NET with the installer tool |
-| [build-launcher](../.github/actions/build-launcher/action.yml) | Compiles the native launcher |
 | [test-distribution](../.github/actions/test-distribution/action.yml) | Packaging and process lifecycle checks against the compiled web application, and the .NET tests on Windows |
 | [package-application](../.github/actions/package-application/action.yml) | Assembles tested binaries, smoke-tests the application, creates installers and update feeds |
 | [setup-container](../.github/actions/setup-container/action.yml) | Buildx and registry login |

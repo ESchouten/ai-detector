@@ -1,20 +1,39 @@
 import { createHash } from 'node:crypto';
-import { readdir, rm, statfs } from 'node:fs/promises';
+import { lstat, readdir, rm, statfs } from 'node:fs/promises';
 import path from 'node:path';
 import type { Config } from '../schema.ts';
-import { archivePath, type DetectionArchive } from './archive.ts';
-import { isMissingFile } from './json-file.ts';
+import type { DetectionArchive } from './archive.ts';
+import { detectorModels, identityModels, modelFolder } from './configuration/published-presets.ts';
+import { UserError } from '../user-error.ts';
+import { entriesOf, isMissingFile } from './json-file.ts';
+
+/** For what is gone, or was never there: nothing. */
+function absent(error: unknown): null {
+	if (isMissingFile(error)) return null;
+	throw error;
+}
 
 /** Free space where recordings go; before the first one, the folder they will be made in. */
 export async function diskSpace(directory: string) {
-	// Checking must not create the folder: importing an earlier installation needs it absent.
-	const { bsize, bavail, blocks } = await statfs(directory).catch((error) => {
-		if (isMissingFile(error)) return statfs(path.dirname(directory));
-		throw error;
-	});
+	const { bsize, bavail, blocks } =
+		(await statfs(directory).catch(absent)) ?? (await statfs(path.dirname(directory)));
 	const available = bsize * bavail;
 	const total = bsize * blocks;
 	return { available, total, low: available < Math.max(2 * 1024 ** 3, total * 0.05) };
+}
+
+/** The bytes of all files under `directory`, which can change meanwhile, without what links point to. */
+export async function folderSize(directory: string): Promise<number | null> {
+	const entries = await readdir(directory, { withFileTypes: true }).catch(absent);
+	if (!entries) return null;
+	const sizes = await Promise.all(
+		entries.map(async (entry) => {
+			const full = path.join(directory, entry.name);
+			if (entry.isDirectory()) return folderSize(full);
+			return entry.isFile() ? (await lstat(full).catch(absent))?.size : 0;
+		})
+	);
+	return sizes.reduce<number>((total, size) => total + (size ?? 0), 0);
 }
 
 export async function recordingCleanup(archive: DetectionArchive, before: string) {
@@ -39,47 +58,27 @@ export async function removeRecordings(
 ): Promise<number> {
 	const preview = await recordingCleanup(archive, before);
 	if (preview.revision !== revision)
-		throw new Error('The recordings changed. Check the number of recordings and confirm again.');
-	let removed = 0;
-	try {
-		for (const location of preview.locations) {
-			const folder = await archivePath(
-				archive.directory,
-				location.type,
-				location.archiveStage,
-				location.timestamp
-			);
-			await rm(folder, { recursive: true });
-			removed++;
-		}
-	} finally {
-		archive.invalidate();
-	}
-	return removed;
+		throw new UserError(
+			'The recordings changed. Check the number of recordings and confirm again.'
+		);
+	for (const location of preview.locations) await archive.remove(location);
+	return preview.count;
 }
 
 /** Called only while monitoring is paused. Originals referenced by settings are preserved. */
 export async function clearModelCache(directory: string, config: Config): Promise<void> {
 	const models = path.join(directory, 'models');
+	const referenced = [
+		...Object.values(config.detectors).flatMap(detectorModels),
+		...Object.values(config.individuals).flatMap((individuals) => identityModels({ individuals }))
+	];
 	const retained = new Set(
-		config.detectors.flatMap((detector) => {
-			const model = detector.yolo?.model;
-			if (!model) return [];
+		referenced.flatMap((model) => {
 			const relative = path.relative(models, path.resolve(directory, model));
-			return [
-				createHash('sha256').update(model).digest('hex').slice(0, 16),
-				relative.split(path.sep)[0]
-			];
+			return [modelFolder(model), relative.split(path.sep)[0]];
 		})
 	);
-	let entries;
-	try {
-		entries = await readdir(models, { withFileTypes: true });
-	} catch (error) {
-		if (isMissingFile(error)) return;
-		throw error;
-	}
-	for (const entry of entries) {
+	for (const entry of await entriesOf(models)) {
 		if (entry.isSymbolicLink() || retained.has(entry.name)) continue;
 		if (entry.isDirectory() && (entry.name === 'prepared' || /^[a-f0-9]{16}$/.test(entry.name)))
 			await rm(path.join(models, entry.name), { recursive: true });

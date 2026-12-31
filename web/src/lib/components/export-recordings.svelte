@@ -3,29 +3,57 @@
 	import { Download } from '@lucide/svelte';
 	import * as v from 'valibot';
 	import { SvelteURLSearchParams } from 'svelte/reactivity';
-	import { Button, buttonVariants } from '$lib/components/ui/button';
-	import { Checkbox } from '$lib/components/ui/checkbox';
-	import { Input } from '$lib/components/ui/input';
-	import * as Dialog from '$lib/components/ui/dialog';
-	import * as Field from '$lib/components/ui/field';
-	import { categoryName, recordingExportInput, stageLabel } from '$lib/detections';
-	import { plural } from '$lib/format';
-	import { getExportCount } from '$lib/remote/detections.remote';
-	import type { Stage } from '$lib/schema';
+	import { Button, buttonVariants } from '#lib/components/ui/button/index.ts';
+	import { Checkbox } from '#lib/components/ui/checkbox/index.ts';
+	import { Input } from '#lib/components/ui/input/index.ts';
+	import * as Dialog from '#lib/components/ui/dialog/index.ts';
+	import * as Field from '#lib/components/ui/field/index.ts';
+	import { recordingExportInput, stageLabel } from '#lib/detections.ts';
+	import { plural } from '#lib/format.ts';
+	import { getExportCount } from '#lib/remote/detections.remote.ts';
+	import type { Stage } from '#lib/schema.ts';
 
-	let { type, stage }: { type?: string; stage?: Stage } = $props();
+	let {
+		type,
+		category,
+		stage,
+		individual,
+		kind
+	}: {
+		type?: string;
+		/** What people read for `type`. */
+		category?: string;
+		stage?: Stage;
+		individual?: string;
+		kind?: string;
+	} = $props();
 	let open = $state(false);
 	let from = $state('');
 	let to = $state('');
 	let photosOnly = $state(false);
 	const selection = $derived(
-		v.safeParse(recordingExportInput, { type, stage, from: from || undefined, to: to || undefined })
+		v.safeParse(recordingExportInput, {
+			type,
+			stage,
+			individual,
+			kind,
+			from: from || undefined,
+			to: to || undefined
+		})
 	);
 	const count = $derived(open && selection.success ? getExportCount(selection.output) : null);
 	const search = $derived.by(() => {
 		const params = new SvelteURLSearchParams();
 		const content = photosOnly ? 'photos' : '';
-		for (const [key, value] of Object.entries({ type, stage, from, to, content })) {
+		for (const [key, value] of Object.entries({
+			type,
+			stage,
+			individual,
+			kind,
+			from,
+			to,
+			content
+		})) {
 			if (value) params.set(key, value);
 		}
 		return params.toString();
@@ -44,7 +72,10 @@
 			</Dialog.Description>
 		</Dialog.Header>
 		<p class="text-sm">
-			{type ? categoryName(type) : 'All categories'} · {stage ? stageLabel(stage) : 'All results'}
+			{category ?? 'All categories'} · {stage ? stageLabel(stage) : 'All results'}
+			{#if individual}
+				<span aria-hidden="true">·</span> {individual}
+			{/if}
 		</p>
 		<Field.Group>
 			<Field.Group class="sm:flex-row">
@@ -71,9 +102,9 @@
 					/>
 				</Field.Field>
 			</Field.Group>
-			<Field.Description id="export-dates-help"
-				>Optional. Leave both empty to include all dates.</Field.Description
-			>
+			<Field.Description id="export-dates-help">
+				Optional. Leave both empty to include all dates.
+			</Field.Description>
 			<Field.Field orientation="horizontal">
 				<Checkbox id="export-photos" bind:checked={photosOnly} />
 				<Field.Content>
@@ -90,9 +121,14 @@
 				{selection.issues[0].message}
 			</p>
 		{:else if count}
-			{#await count}
+			{const total = $derived(count.current)}
+			{#if count.error}
+				<p role="alert" class="text-sm text-danger-foreground">
+					Could not read the recordings. Close this window and try again.
+				</p>
+			{:else if total === undefined}
 				<p role="status" class="text-sm text-muted-foreground">Counting recordings…</p>
-			{:then total}
+			{:else}
 				<p role="status" class="text-sm text-muted-foreground">
 					{total === 0
 						? 'No recordings match these filters.'
@@ -102,20 +138,11 @@
 							])}
 				</p>
 				<Dialog.Footer>
-					<Button
-						href={resolve(`/detections/export?${search}`)}
-						download
-						data-sveltekit-reload
-						disabled={!total}
-					>
+					<Button href={resolve(`detections/export?${search}`)} download disabled={!total}>
 						<Download data-icon="inline-start" aria-hidden="true" />Download ZIP
 					</Button>
 				</Dialog.Footer>
-			{:catch}
-				<p role="alert" class="text-sm text-danger-foreground">
-					Could not read the recordings. Close this window and try again.
-				</p>
-			{/await}
+			{/if}
 		{/if}
 	</Dialog.Content>
 </Dialog.Root>

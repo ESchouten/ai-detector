@@ -5,8 +5,6 @@ import shutil
 import subprocess
 from pathlib import Path
 
-from updates import numeric_version
-
 ASSETS = Path(__file__).parent
 
 
@@ -96,20 +94,24 @@ def linux_tree(folder: Path, version: str) -> Path:
     autostart = root / "etc" / "xdg" / "autostart"
     autostart.mkdir(parents=True)
     shutil.copy2(ASSETS / "linux" / "ai-detector.desktop", autostart)
-    # Later releases arrive through Ubuntu's software updates.
-    sources = root / "etc" / "apt" / "sources.list.d"
-    sources.mkdir(parents=True)
-    shutil.copy2(ASSETS / "linux" / "ai-detector.sources", sources)
+    # Later releases arrive through Ubuntu's software updates. A preview has a lower number
+    # than the official release it is newer than, which Ubuntu would replace it with.
+    if not version.startswith("0.0."):
+        sources = root / "etc" / "apt" / "sources.list.d"
+        sources.mkdir(parents=True)
+        shutil.copy2(ASSETS / "linux" / "ai-detector.sources", sources)
     control = root / "DEBIAN"
     control.mkdir()
     (control / "control").write_text(
         f"Package: ai-detector\nVersion: {version}\nArchitecture: amd64\n"
         "Maintainer: AI Detector contributors\n"
         "Section: video\nPriority: optional\n"
-        "Depends: libc6 (>= 2.35), libstdc++6, libgl1, libglib2.0-0, libgomp1, libcap2-bin, xdg-utils, psmisc, gnome-startup-applications, zenity\n"
+        "Depends: libc6 (>= 2.35), libstdc++6, libgl1, libglib2.0-0, libgomp1, libcap2-bin, xdg-utils, psmisc, zenity\n"
+        # Ubuntu 26.04 no longer has it.
+        "Recommends: gnome-startup-applications\n"
         "Homepage: https://github.com/ESchouten/ai-detector\n"
         "Description: Local camera monitoring and recordings\n"
-        " Bundled desktop application for Ubuntu 22.04 and 24.04 amd64.\n"
+        " Bundled desktop application for Ubuntu 22.04, 24.04 and 26.04 amd64.\n"
         " Opens at desktop login; use Startup Applications to disable automatic opening.\n"
         " Settings and recordings remain in the user's data directory on removal.\n",
         encoding="utf-8",
@@ -149,7 +151,6 @@ def linux(folder: Path, version: str) -> Path:
 
 
 def build_installer(folder: Path, platform: str, version: str) -> Path:
-    numeric_version(version)
     builder = {"macos-arm64": macos, "windows-x64": windows, "linux-x64": linux}[
         platform
     ]

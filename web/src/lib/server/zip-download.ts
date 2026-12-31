@@ -3,7 +3,9 @@ import { createReadStream } from 'node:fs';
 import { addAbortSignal, Readable } from 'node:stream';
 import { ZipArchive } from 'archiver';
 
-export type ZipEntry = { name: string } & ({ file: string } | { content: string });
+export type ZipEntry = { name: string } & (
+	{ file: string } | { content: string } | { pieces: Iterable<string> }
+);
 
 async function appendEntries(
 	zip: ZipArchive,
@@ -12,7 +14,12 @@ async function appendEntries(
 ): Promise<void> {
 	for await (const entry of entries) {
 		signal.throwIfAborted();
-		const source = 'file' in entry ? createReadStream(entry.file, { signal }) : entry.content;
+		const source =
+			'file' in entry
+				? createReadStream(entry.file, { signal })
+				: 'pieces' in entry
+					? Readable.from(entry.pieces, { objectMode: false })
+					: entry.content;
 		if (typeof source !== 'string') source.on('error', (error) => zip.destroy(error));
 		const appended = once(zip, 'entry', { signal });
 		zip.append(source, { name: entry.name });

@@ -1,44 +1,75 @@
 <script lang="ts">
-	import { enhance } from '$app/forms';
+	import { toast } from 'svelte-sonner';
 	import { resolve } from '$app/paths';
-	import { Button } from '$lib/components/ui/button';
-	import { Input } from '$lib/components/ui/input';
-	import { Progress } from '$lib/components/ui/progress';
-	import * as Field from '$lib/components/ui/field';
-	import * as Alert from '$lib/components/ui/alert';
-	import PageHeader from '$lib/components/page-header.svelte';
-	import { calendarDate, calendarDay, dataSize, plural } from '$lib/format';
-	let { data, form } = $props();
-	const used = $derived(data.space.total - data.space.available);
+	import { Button } from '#lib/components/ui/button/index.ts';
+	import { Input } from '#lib/components/ui/input/index.ts';
+	import { Progress } from '#lib/components/ui/progress/index.ts';
+	import * as Field from '#lib/components/ui/field/index.ts';
+	import * as Alert from '#lib/components/ui/alert/index.ts';
+	import ConfirmRemove from '#lib/components/confirm-remove.svelte';
+	import PageHeader from '#lib/components/page-header.svelte';
+	import { calendarDate, calendarDay, dataSize, plural } from '#lib/format.ts';
+	import { Attempt } from '#lib/hooks/attempt.svelte.ts';
+	import { errorMessage, refresh } from '#lib/remote-calls.ts';
+	import { getIdentityStorage } from '#lib/remote/identities.remote.ts';
+	import {
+		clearCache,
+		getDiskSpace,
+		getRecordingsBefore,
+		removeRecordingsBefore
+	} from '#lib/remote/storage.remote.ts';
+
+	const space = $derived(await getDiskSpace());
+	const used = $derived(space.total - space.available);
+	const identityStorage = getIdentityStorage();
+	let before = $state('');
+	const old = $derived(before ? getRecordingsBefore(before) : undefined);
+	const removing = new Attempt();
+	const clearing = new Attempt();
+
+	async function remove(revision: string) {
+		await removing.run(async () => {
+			const count = await removeRecordingsBefore({ before, revision });
+			toast.success(plural(count, ['Removed # recording.', 'Removed # recordings.']));
+		}, 'Recordings could not be removed.');
+		await refresh(getDiskSpace(), getRecordingsBefore(before));
+	}
+	const clear = () =>
+		clearing.run(async () => {
+			await clearCache();
+			toast.success(
+				'Prepared models and unused model downloads removed. Current source models were kept.'
+			);
+			await refresh(getDiskSpace());
+		}, 'The cache could not be cleared.');
 </script>
 
 <section class="page-narrow">
 	<PageHeader
-		back={{ href: resolve('/settings'), label: 'Settings' }}
+		back={{ href: resolve('settings'), label: 'Settings' }}
 		title="Storage"
 		description="Recordings are kept until you remove them. Nothing is deleted automatically."
 	/>
 
 	<div class="panel flex flex-col gap-3 p-5">
 		<div class="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1">
-			<p class="text-lg font-semibold tabular-nums">{dataSize(data.space.available)} free</p>
+			<p class="text-lg font-semibold tabular-nums">{dataSize(space.available)} free</p>
 			<p class="text-sm text-muted-foreground tabular-nums">
-				{dataSize(used)} used of {dataSize(data.space.total)}
+				{dataSize(used)} used of {dataSize(space.total)}
 			</p>
 		</div>
 		<Progress
-			value={data.space.total ? (100 * used) / data.space.total : 0}
+			value={space.total ? (100 * used) / space.total : 0}
 			aria-label="Storage used"
-			class={data.space.low ? '[&>div]:bg-status-bad' : ''}
+			class={space.low ? '[&>div]:bg-status-bad' : ''}
 		/>
 	</div>
-	{#if data.space.low}
+	{#if space.low}
 		<Alert.Root variant="destructive">
 			<Alert.Title>Storage is almost full</Alert.Title>
 			<Alert.Description>Free some space so new recordings can be saved.</Alert.Description>
 		</Alert.Root>
 	{/if}
-	{#if form?.message}<p role="status" class="text-sm font-medium">{form.message}</p>{/if}
 
 	<section class="flex flex-col gap-4" aria-labelledby="storage-cleanup">
 		<div class="flex flex-col gap-1">
@@ -47,41 +78,48 @@
 				Choose a date to see how many recordings would be removed. Export the ones you want to keep
 				first from
 				<a
-					href={resolve('/detections')}
-					class="font-medium text-foreground underline underline-offset-4">Recordings</a
-				>.
+					href={resolve('detections')}
+					class="font-medium text-foreground underline underline-offset-4"
+				>
+					Recordings
+				</a>.
 			</p>
 		</div>
-		<form method="POST" action="?/preview" use:enhance class="flex flex-wrap items-end gap-3">
-			<Field.Field class="w-auto">
-				<Field.Label for="before-date">Recordings before</Field.Label>
-				<Input id="before-date" name="before" type="date" max={calendarDay(new Date())} required />
-			</Field.Field>
-			<Button type="submit" variant="outline">Review</Button>
-		</form>
-		{#if form?.revision}
-			<div class="panel flex flex-col items-start gap-3 p-4">
-				<p class="text-sm font-medium">
-					{plural(form.count ?? 0, [
-						`# recording before ${calendarDate(form.before)}`,
-						`# recordings before ${calendarDate(form.before)}`
-					])}
-				</p>
-				<p class="text-sm text-muted-foreground">
-					{form.count
-						? 'Removing them cannot be undone. Settings and newer recordings are kept.'
-						: 'There is nothing to remove before this date.'}
-				</p>
-				{#if form.count}
-					<form method="POST" action="?/remove" use:enhance>
-						<input type="hidden" name="before" value={form.before} />
-						<input type="hidden" name="revision" value={form.revision} />
-						<Button type="submit" variant="destructive">
-							{plural(form.count, ['Remove # recording', 'Remove # recordings'])}
-						</Button>
-					</form>
-				{/if}
-			</div>
+		<Field.Field class="w-fit">
+			<Field.Label for="before-date">Recordings before</Field.Label>
+			<Input
+				id="before-date"
+				type="date"
+				max={calendarDay(new Date())}
+				bind:value={before}
+				oninput={() => (removing.error = '')}
+				disabled={removing.pending}
+			/>
+		</Field.Field>
+		{#if removing.error || old?.error}
+			<p role="alert" class="text-sm text-danger-foreground">
+				{removing.error || errorMessage(old?.error, 'Could not read the recordings.')}
+			</p>
+		{/if}
+		{#if old?.current}
+			{const { count, revision } = $derived(old.current)}
+			<p role="status" class="text-sm font-medium">
+				{plural(count, [
+					`# recording before ${calendarDate(before)}`,
+					`# recordings before ${calendarDate(before)}`
+				])}
+			</p>
+			{#if count}
+				<ConfirmRemove
+					trigger="Remove these recordings…"
+					title={plural(count, ['Remove # recording?', 'Remove # recordings?'])}
+					description="Removing them cannot be undone. Settings and newer recordings are kept."
+					keep="Keep recordings"
+					confirm="Remove"
+					disabled={removing.pending}
+					onConfirm={() => remove(revision)}
+				/>
+			{/if}
 		{/if}
 	</section>
 
@@ -93,8 +131,43 @@
 				prepares models again, which can take several minutes on NVIDIA hardware.
 			</p>
 		</div>
-		<form method="POST" action="?/cache" use:enhance>
-			<Button type="submit" variant="outline" disabled={!data.managed}>Clear model cache</Button>
-		</form>
+		<Button variant="outline" class="self-start" disabled={clearing.pending} onclick={clear}>
+			Clear model cache
+		</Button>
+		{#if clearing.error}
+			<p role="alert" class="text-sm text-danger-foreground">{clearing.error}</p>
+		{/if}
 	</section>
+
+	<!-- Leave core disk space and cleanup controls usable if identity sizing fails. -->
+	{#if identityStorage.current}
+		{const usage = $derived(identityStorage.current)}
+		<section class="flex flex-col gap-2 border-t pt-6" aria-labelledby="storage-identities">
+			<h2 id="storage-identities" class="text-base font-semibold">Identities</h2>
+			<p class="flex flex-wrap gap-x-1.5 text-sm tabular-nums">
+				<span class="font-medium">{dataSize(usage.bytes)}</span>
+				<span aria-hidden="true" class="text-muted-foreground">·</span>
+				<span class="text-muted-foreground">
+					{plural(usage.named, ['# named sighting', '# named sightings'])}
+				</span>
+				{#if usage.other}
+					<span aria-hidden="true" class="text-muted-foreground">·</span>
+					<span class="text-muted-foreground">
+						{plural(usage.other, ['# unnamed', '# unnamed'])}
+					</span>
+				{/if}
+			</p>
+			<p class="text-sm text-muted-foreground">
+				Named sightings stay until you delete them on
+				<a
+					href={resolve('identities')}
+					class="font-medium text-foreground underline underline-offset-4"
+				>
+					Identities
+				</a>. Unnamed ones are kept only while live or used by a saved recording.
+			</p>
+		</section>
+	{:else if !identityStorage.ready && !identityStorage.error}
+		<p class="border-t pt-6 text-sm text-muted-foreground">Checking identity storage…</p>
+	{/if}
 </section>

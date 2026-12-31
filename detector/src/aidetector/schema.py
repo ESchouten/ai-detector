@@ -2,14 +2,14 @@ import argparse
 import json
 from pathlib import Path
 
-from aidetector.adapters.exporters.archive_metadata import EventMetadata
-from aidetector.configuration import Config
+from aidetector.configuration.settings import Config
+from aidetector.contract import Contract
 
 
 def schemas() -> dict[str, dict]:
     return {
         "config.schema.json": Config.model_json_schema(),
-        "metadata.schema.json": EventMetadata.model_json_schema(),
+        "contract.schema.json": Contract.model_json_schema(),
     }
 
 

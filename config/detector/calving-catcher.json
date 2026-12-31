@@ -1,10 +1,12 @@
 {
+    "classes_off": ["tail_up"],
     "detection": {
         "interval": 1
     },
     "yolo": {
         "model": "https://github.com/CowCatcherAI/CalvingCatcherAI/releases/download/CalvingcatcherV1/calvingcatcherV11.pt",
         "confidence": {
+            "tail_up": 0.7,
             "waterbag": 0.65,
             "legs": 0.65,
             "head": 0.65,
@@ -12,14 +14,39 @@
             "calf": 0.85
         },
         "cooldown": {
-            "calf": 900,
+            "tail_up": 600,
             "waterbag": 900,
             "legs": 900,
             "head": 900,
-            "body": 900
+            "body": 900,
+            "calf": 900
         },
-        "frames_min": 10,
-        "timeout": 30
+        "individual_cooldown": {
+            "seconds": 86400,
+            "steps": [["tail_up"], ["waterbag", "legs", "head", "body"], ["calf"]]
+        },
+        "frames_min": {
+            "tail_up": 24,
+            "waterbag": 10,
+            "legs": 10,
+            "head": 10,
+            "body": 10,
+            "calf": 10
+        },
+        "frames_interval": {
+            "tail_up": 10
+        },
+        "timeout": {
+            "tail_up": 60,
+            "waterbag": 30,
+            "legs": 30,
+            "head": 30,
+            "body": 30,
+            "calf": 30
+        },
+        "time_max": {
+            "tail_up": 360
+        }
     },
     "exporters": {
         "disk": {
@@ -29,10 +56,5 @@
             "include_video": false,
             "include_plot": true
         }
-    },
-    "vlm": {
-        "key": null,
-        "prompt": "Does the footage show visible signs of a cow giving birth: a water bag, calf legs, head or body emerging, or a newly born calf beside the cow? Set detected to true only when such a sign is visible.",
-        "strategy": "VIDEO"
     }
 }

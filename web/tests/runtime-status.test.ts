@@ -1,90 +1,63 @@
 import assert from 'node:assert/strict';
-import { createHash } from 'node:crypto';
-import path from 'node:path';
 import { test } from 'node:test';
-import { RuntimeProgress, STATUS_PREFIX } from '../src/lib/server/runtime-status.ts';
+import type { StatusRecord } from '../src/lib/generated/contract.ts';
+import { checked } from '../src/lib/server/contract.ts';
+import { RuntimeProgress } from '../src/lib/server/runtime-status.ts';
+import { settings } from './support/configuration.ts';
 
-const source = 'rtsp://farmer:secret@camera.example.test/live';
-const sourceKey = createHash('sha256').update(source).digest('hex');
+const cameras = {
+	barn: { name: 'Barn', source: 'rtsp://farmer:secret@camera.example.test/live' }
+};
+const watched = { cameras: { barn: {} } };
 const now = Date.parse('2026-09-22T12:00:00Z');
 
-function progress() {
+function progress(
+	detectors: Record<string, object> = {
+		'detector-1': { exporters: { disk: {} }, yolo: { model: 'model.onnx' } }
+	}
+) {
 	const state = new RuntimeProgress();
-	state.configure(
-		{
-			detectors: [
-				{
-					detection: { source: [source] },
-					yolo: { model: 'model.onnx' },
-					exporters: { disk: [{}] }
-				}
-			]
-		},
-		{
-			streams: [{ id: 'stable-camera', label: 'Barn', source }],
-			telegrams: [],
-			llms: [],
-			detectors: []
-		},
-		'/data'
-	);
+	const all = Object.entries(detectors).map(([id, detector]) => [id, { ...watched, ...detector }]);
+	state.configure(settings({ cameras, detectors: Object.fromEntries(all) }));
 	return state;
 }
 
 function record(
 	state: RuntimeProgress,
-	event: string,
-	message?: string,
+	event: StatusRecord['event'],
+	reason?: StatusRecord['reason'],
 	at = now,
-	identity: { ruleId?: string; destinationId?: string } = {}
+	about: { detector?: string; destination?: string; detail?: string } = {}
 ) {
-	state.accept(
-		STATUS_PREFIX +
-			JSON.stringify({
-				version: 1,
-				event,
-				sourceKey,
-				at: new Date(at).toISOString(),
-				message,
-				ruleId: 'detector-1',
-				destinationId: 'disk-1',
-				...identity
-			})
+	state.take(
+		checked('status', {
+			type: 'status',
+			event,
+			camera: 'barn',
+			at: new Date(at).toISOString(),
+			reason,
+			detector: 'detector-1',
+			destination: 'disk-1',
+			...about
+		})
 	);
 }
-
-test('status names each camera by the key the detector reports for its source', () => {
-	const state = new RuntimeProgress();
-	const sources = ['clips/yard.mp4', '0', source];
-	state.configure(
-		{ detectors: [{ detection: { source: sources } }] },
-		{ streams: [], telegrams: [], llms: [], detectors: [] },
-		'/data'
-	);
-	const hash = (value: string) => createHash('sha256').update(value).digest('hex');
-	const keys = state.snapshot(now).cameras.map((camera) => camera.sourceKey);
-	// The detector hashes the source it opens: a local file by its full path.
-	assert.deepEqual(keys, [hash(path.resolve('/data', 'clips/yard.mp4')), hash('0'), hash(source)]);
-});
 
 test('camera readiness requires actual frames and processing; recordings remain separately observed', () => {
 	const state = progress();
 	assert.equal(state.snapshot(now).readiness, 'preparing');
 	record(state, 'ready');
 	assert.equal(state.snapshot(now).readiness, 'connecting');
-	record(state, 'frame');
+	record(state, 'frame', undefined, now, { detail: '640 × 360' });
 	assert.equal(state.snapshot(now).cameras[0].state, 'receiving');
 	record(state, 'inference');
+	assert.equal(state.snapshot(now).cameras[0].picture, '640 × 360');
 	const ready = state.snapshot(now);
 	assert.equal(ready.readiness, 'monitoring');
-	assert.equal(ready.cameras[0].id, 'stable-camera');
-	assert.equal(ready.cameras[0].label, 'Barn');
+	assert.equal(ready.cameras[0].id, 'barn');
+	assert.equal(ready.cameras[0].name, 'Barn');
 	assert.ok(!JSON.stringify(ready).includes('secret'));
-	record(
-		state,
-		'delivery_failed',
-		'Delivery failed. Check the connection and see Logs for details.'
-	);
+	record(state, 'delivery_failed');
 	assert.equal(state.snapshot(now).readiness, 'degraded');
 	assert.equal(state.snapshot(now).cameras[0].state, 'monitoring');
 	assert.match(state.snapshot(now).cameras[0].recordingError!, /Check free disk space/);
@@ -96,9 +69,9 @@ test('camera readiness requires actual frames and processing; recordings remain 
 
 test('a failed preparation fails the run and keeps its advice', () => {
 	const state = progress();
-	record(state, 'preparing', 'Downloading the detection model…');
+	record(state, 'preparing', 'downloading_model');
 	assert.match(state.preparation!, /Detector 1: Downloading/);
-	record(state, 'preparation_failed', 'Check the internet connection and try again.');
+	record(state, 'preparation_failed', 'model_unreachable');
 	assert.equal(state.snapshot(now).readiness, 'failed');
 	assert.match(state.preparationFailure!, /internet connection/);
 });
@@ -107,7 +80,7 @@ test('offline cameras need a new frame; completion of an old batch does not clai
 	const state = progress();
 	record(state, 'frame');
 	record(state, 'inference');
-	record(state, 'offline', 'Camera disconnected');
+	record(state, 'offline', 'disconnected');
 	record(state, 'inference');
 	assert.equal(state.snapshot(now).cameras[0].state, 'offline');
 	record(state, 'frame');
@@ -150,12 +123,12 @@ test('stall recovery waits for readiness and fresh frames, and does not restart 
 
 test('a ready detector that reports nothing for a minute counts as frozen; an unreachable camera still reports', () => {
 	const state = progress();
-	record(state, 'preparing', 'Downloading the detection model…');
+	record(state, 'preparing', 'downloading_model');
 	assert.equal(state.silentDetector(now + 600000), false, 'Model preparation may be slow');
 	record(state, 'ready');
 	assert.equal(state.silentDetector(now + 60000), false);
 	assert.equal(state.silentDetector(now + 61000), true);
-	record(state, 'offline', 'Camera could not be reached. Reconnecting…', now + 55000);
+	record(state, 'offline', 'unreachable', now + 55000);
 	assert.equal(state.silentDetector(now + 115000), false);
 	assert.equal(state.silentDetector(now + 116000), true);
 });
@@ -164,15 +137,17 @@ test('validator and delivery failures remain visible until that connection succe
 	const state = progress();
 	record(state, 'frame');
 	record(state, 'inference');
-	record(state, 'backend', 'ENGINE on cuda:0');
-	record(state, 'validation_failed', 'Validator unavailable');
-	record(state, 'delivery_failed', 'Delivery unavailable', now, { destinationId: 'telegram-1' });
+	record(state, 'backend', undefined, now, { detail: 'ENGINE on cuda:0' });
+	record(state, 'validation_failed');
+	record(state, 'delivery_failed', undefined, now, { destination: 'telegram-1' });
 	assert.equal(state.snapshot(now).readiness, 'degraded');
 	assert.equal(state.issues.length, 2);
-	assert.deepEqual(state.backends, [{ label: 'Detector 1', engine: 'ENGINE on cuda:0' }]);
+	assert.deepEqual(state.backends, [{ detector: 'Detector 1', engine: 'ENGINE on cuda:0' }]);
 	record(state, 'validation');
-	assert.deepEqual(state.issues, ['Detector 1 · Telegram alert: Delivery unavailable']);
-	record(state, 'delivery', undefined, now, { destinationId: 'telegram-1' });
+	assert.deepEqual(state.issues, [
+		'Detector 1 · Telegram alert: An event could not be delivered. Check the connection. The log says more.'
+	]);
+	record(state, 'delivery', undefined, now, { destination: 'telegram-1' });
 	assert.equal(state.snapshot(now).readiness, 'monitoring');
 });
 
@@ -198,49 +173,25 @@ test('a lost queue-wait signal cannot suppress stall recovery indefinitely', () 
 	record(state, 'ready');
 	record(state, 'frame');
 	record(state, 'waiting_delivery');
-	record(state, 'waiting_delivery', undefined, now + 180000, { ruleId: 'detector-99' });
+	record(state, 'waiting_delivery', undefined, now + 180000, { detector: 'detector-99' });
 	record(state, 'frame', undefined, now + 180000);
 	assert.equal(state.stalledDetector(now + 180000), 'Detector 1');
 });
 
-test('unsupported, invalid and unknown-camera status records cannot create monitoring success', () => {
+test('a camera that is not watched cannot create monitoring success', () => {
 	const state = progress();
-	for (const value of [
-		'{broken',
-		JSON.stringify({ version: 2, event: 'inference', at: new Date(now).toISOString(), sourceKey }),
-		JSON.stringify({ version: 1, event: 'inference', at: 'tomorrow', sourceKey }),
-		JSON.stringify({
-			version: 1,
-			event: 'inference',
-			at: new Date(now).toISOString(),
-			sourceKey: 'f'.repeat(64)
-		})
-	])
-		state.accept(STATUS_PREFIX + value);
+	const at = new Date(now).toISOString();
+	const another = { type: 'status', event: 'inference', at, camera: 'another' };
+	state.take(checked('status', another));
 	assert.equal(state.snapshot(now).readiness, 'preparing');
 });
 
-test('every rule must process the camera, and a healthy rule cannot hide another stalled rule', () => {
-	const state = new RuntimeProgress();
-	state.configure(
-		{
-			detectors: [
-				{ detection: { source: [source] }, yolo: { model: 'first.onnx' } },
-				{ detection: { source: [source] }, yolo: { model: 'second.onnx' } }
-			]
-		},
-		{
-			streams: [],
-			telegrams: [],
-			llms: [],
-			detectors: [{ label: 'Calving' }, { label: 'Mounts' }]
-		},
-		'/data'
-	);
+test('every detector must process the camera, and a healthy one cannot hide another that stalled', () => {
+	const state = progress({ 'detector-1': { name: 'Calving' }, 'detector-2': { name: 'Mounts' } });
 	record(state, 'frame');
 	record(state, 'inference');
 	assert.equal(state.snapshot(now).cameras[0].state, 'receiving');
-	record(state, 'inference', undefined, now, { ruleId: 'detector-2' });
+	record(state, 'inference', undefined, now, { detector: 'detector-2' });
 	assert.equal(state.snapshot(now).readiness, 'monitoring');
 	record(state, 'frame', undefined, now + 16000);
 	record(state, 'inference', undefined, now + 16000);
@@ -248,29 +199,17 @@ test('every rule must process the camera, and a healthy rule cannot hide another
 	assert.match(state.snapshot(now + 16000).cameras[0].error!, /Mounts/);
 });
 
-test('recording failures remain attached to their rule and destination until that destination succeeds', () => {
-	const state = new RuntimeProgress();
-	state.configure(
-		{
-			detectors: [
-				{ detection: { source: [source] }, exporters: { disk: [{}, {}] } },
-				{ detection: { source: [source] }, exporters: { disk: [{}] } }
-			]
-		},
-		{
-			streams: [],
-			telegrams: [],
-			llms: [],
-			detectors: [{ label: 'Calving' }, { label: 'Mounts' }]
-		},
-		'/data'
-	);
+test('recording failures remain attached to their detector and destination until that destination succeeds', () => {
+	const state = progress({
+		'detector-1': { name: 'Calving', exporters: { disk: [{}, {}] } },
+		'detector-2': { name: 'Mounts', exporters: { disk: {} } }
+	});
 	record(state, 'frame');
 	record(state, 'processed');
-	record(state, 'processed', undefined, now, { ruleId: 'detector-2' });
+	record(state, 'processed', undefined, now, { detector: 'detector-2' });
 	record(state, 'delivery_failed');
-	record(state, 'delivery', undefined, now, { ruleId: 'detector-2' });
-	record(state, 'delivery', undefined, now, { destinationId: 'disk-2' });
+	record(state, 'delivery', undefined, now, { detector: 'detector-2' });
+	record(state, 'delivery', undefined, now, { destination: 'disk-2' });
 	assert.equal(state.snapshot(now).readiness, 'degraded');
 	assert.match(
 		state.snapshot(now).cameras[0].recordingError!,

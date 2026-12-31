@@ -12,7 +12,10 @@ export function openDashboard(url: string): void {
 	child.unref();
 }
 
-/** The native shell owns dialogs; standalone Windows downloads need their own. */
+/**
+ * The native shell owns dialogs. The Windows launcher opens the dashboard by starting this program
+ * without that shell, and then it needs its own.
+ */
 export async function reportFailure(message: string): Promise<void> {
 	const summary = message.replace(/\s+/g, ' ').slice(0, 4000);
 	console.error(`AI_DETECTOR_ERROR ${summary}`);

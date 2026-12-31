@@ -1,9 +1,22 @@
 #!/bin/sh
 set -eu
-# Allow the dashboard to bind port 80 while the application runs as the desktop user.
-# Reapply after upgrades because replacing the executable removes file capabilities.
+program='/opt/ai-detector/AI Detector'
 case "$1" in
     configure)
-        setcap cap_net_bind_service=+ep '/opt/ai-detector/AI Detector'
+        # Allow the dashboard to bind port 80 while the application runs as the desktop user.
+        # Reapply after upgrades because replacing the executable removes file capabilities.
+        setcap cap_net_bind_service=+ep "$program"
+        # The update closed AI Detector. Start it again for everyone who is logged in and had
+        # monitoring on, in their own session: what is started from here ends with the installer.
+        if [ -n "${2:-}" ]; then
+            loginctl list-users --no-legend | while read -r uid _; do
+                home=$(getent passwd "$uid" | cut -d: -f6)
+                if grep -qs '"monitoring": true' "$home/.local/share/ai-detector/app.json"; then
+                    systemd-run --user --machine="$uid@" --collect --quiet \
+                        "$program" --background </dev/null ||
+                        echo 'Open AI Detector to continue monitoring.' >&2
+                fi
+            done
+        fi
         ;;
 esac

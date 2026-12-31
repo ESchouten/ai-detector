@@ -18,9 +18,6 @@ internal class VerifiedUpdateManager(SignedUpdateSource source, IVelopackLocator
         // The signed policy chooses an eligible build before Velopack compares versions.
         ExplicitChannel = "selected",
         AllowVersionDowngrade = true,
-        // Delta reconstruction re-compresses the ZIP, so its bytes need not match
-        // the signed full-package hash. Download that exact archive for verification.
-        MaximumDeltasBeforeFallback = 0,
     }, locator: locator)
 {
     public UpdateChannelPolicy ChannelPolicy => source.Policy;
@@ -89,14 +86,10 @@ internal class VerifiedUpdateManager(SignedUpdateSource source, IVelopackLocator
         var file = PackagePath(pending);
         try
         {
-            var signed = source.ReadCachedFeed().Assets.SingleOrDefault(asset =>
-                asset.Type == VelopackAssetType.Full && asset.PackageId == AppId && asset.Version == pending.Version);
-            if (signed == null)
-                throw new CryptographicException("The downloaded update has no signed release metadata.");
-            await VerifyPackageChecksumAsync(signed, file).ConfigureAwait(false);
+            await VerifyPackageChecksumAsync(pending, file).ConfigureAwait(false);
             return pending;
         }
-        catch (Exception error) when (error is ChecksumFailedException or CryptographicException or IOException or JsonException or FormatException or ArgumentException)
+        catch (Exception error) when (error is ChecksumFailedException or IOException)
         {
             // Clear the pending state so the next menu action can download again.
             File.Delete(file);

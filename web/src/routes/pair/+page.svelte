@@ -1,11 +1,12 @@
 <script lang="ts">
 	import { onMount } from 'svelte';
+	import { fromAction } from 'svelte/attachments';
 	import { enhance } from '$app/forms';
-	import { Button } from '$lib/components/ui/button';
-	import { Input } from '$lib/components/ui/input';
-	import * as Field from '$lib/components/ui/field';
-	import * as Alert from '$lib/components/ui/alert';
-	import BrandMark from '$lib/components/brand-mark.svelte';
+	import { Button } from '#lib/components/ui/button/index.ts';
+	import { Input } from '#lib/components/ui/input/index.ts';
+	import * as Field from '#lib/components/ui/field/index.ts';
+	import * as Alert from '#lib/components/ui/alert/index.ts';
+	import BrandMark from '#lib/components/brand-mark.svelte';
 	let { form } = $props();
 	let code = $state('');
 	let scanned = $state(false);
@@ -36,13 +37,13 @@
 	<form
 		class="flex flex-col gap-6"
 		method="POST"
-		use:enhance={() => {
+		{@attach fromAction(enhance, () => () => {
 			pending = true;
 			return async ({ update }) => {
 				await update();
 				pending = false;
 			};
-		}}
+		})}
 	>
 		<Field.Group>
 			<Field.Field>

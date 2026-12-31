@@ -14,7 +14,6 @@ from aidetector.application.ports import (
     ReportStatus,
     SourceBatch,
     StatusEvent,
-    camera_id,
     ignore_status,
 )
 from aidetector.domain.models import DetectionEvent, ValidationStatus
@@ -26,13 +25,13 @@ def _batch_summary(batch: SourceBatch) -> str:
     return json.dumps(
         [
             {
-                "source": camera_id(source),
+                "camera": camera,
                 "retained_frames": len(frames),
                 "latest_at": frames[-1].date.isoformat(),
                 "shape": list(frames[-1].image.shape),
                 "dtype": str(frames[-1].image.dtype),
             }
-            for source, frames in batch.frames.items()
+            for camera, frames in batch.frames.items()
         ]
     )
 
@@ -157,8 +156,8 @@ class DetectorWorker:
         try:
             while (event := self._queue.get()) is not None:
                 logger.info(
-                    "Delivering event: source=%s; started=%s",
-                    camera_id(event.source),
+                    "Delivering event: camera=%s; started=%s",
+                    event.camera,
                     event.start.isoformat(),
                 )
                 self.stats.record(self.delivery.deliver(event))

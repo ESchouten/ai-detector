@@ -1,10 +1,6 @@
 node_modules
 
 # Output
-.output
-.vercel
-.netlify
-.wrangler
 /.svelte-kit
 /build
 /dist
@@ -21,11 +17,8 @@ Thumbs.db
 # Env
 .env
 .env.*
-!.env.example
-!.env.test
 
 # Vite
-vite.config.js.timestamp-*
 vite.config.ts.timestamp-*
 
 # Local quality evidence
@@ -35,7 +28,7 @@ vite.config.ts.timestamp-*
 /.camera-checks/
 /cache/
 /history/
-/live/
+/individuals/
 /logs/
 /models/
 /presets/

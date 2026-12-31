@@ -116,7 +116,7 @@ class ChannelFeedTest(unittest.TestCase):
         previous = sign_feed(
             b'{"Assets":[{"BuildVersion":"44.0.0"}]}', PRIVATE_KEY, PUBLIC_KEY
         )
-        with self.assertRaisesRegex(ValueError, "advance across both"):
+        with self.assertRaisesRegex(ValueError, "must be newer"):
             self.publish_windows(b'{"Assets":[]}', previous)
         self.assertFalse((self.root / "channel-updates/releases.win.json").exists())
 

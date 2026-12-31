@@ -1,48 +1,44 @@
 <script lang="ts">
 	import { onDestroy, untrack } from 'svelte';
 	import { CircleCheck, LoaderCircle } from '@lucide/svelte';
-	import { Button } from '$lib/components/ui/button';
-	import { Input } from '$lib/components/ui/input';
-	import { Checkbox } from '$lib/components/ui/checkbox';
-	import * as Alert from '$lib/components/ui/alert';
-	import * as Field from '$lib/components/ui/field';
-	import * as NativeSelect from '$lib/components/ui/native-select';
+	import { Button } from '#lib/components/ui/button/index.ts';
+	import { Input } from '#lib/components/ui/input/index.ts';
+	import { Checkbox } from '#lib/components/ui/checkbox/index.ts';
+	import * as Field from '#lib/components/ui/field/index.ts';
+	import * as NativeSelect from '#lib/components/ui/native-select/index.ts';
 	import {
-		getTelegrams,
+		getRecipients,
 		beginTelegramPairing,
 		pollTelegramPairing,
 		cancelTelegramPairing,
-		discoverTelegramChats,
 		testTelegram
-	} from '$lib/remote/alerts.remote';
+	} from '#lib/remote/alerts.remote.ts';
 	import {
 		TelegramPairing,
 		type TelegramDestination,
-		type TelegramPairingState,
-		type TelegramRecipient
-	} from '$lib/telegram-pairing';
-	import { errorMessage } from '$lib/remote-calls';
-	import type { TelegramMeta } from '$lib/schema';
+		type TelegramPairingState
+	} from '#lib/telegram-pairing.ts';
+	import { Attempt } from '#lib/hooks/attempt.svelte.ts';
+	import type { Recipient } from '#lib/schema.ts';
+	import ErrorAlert from './error-alert.svelte';
 	import TelegramBotHelp from './telegram-bot-help.svelte';
 
 	let {
 		initial,
-		token = $bindable(''),
-		chat = $bindable(''),
-		received = $bindable(false),
-		busy = $bindable(false),
-		disabled = false,
+		token = $bindable(),
+		chat = $bindable(),
+		received = $bindable(),
+		disabled,
 		onRecipient
 	}: {
-		initial?: TelegramMeta;
-		token?: string;
-		chat?: string;
-		received?: boolean;
-		busy?: boolean;
-		disabled?: boolean;
-		onRecipient?: (name: string) => void;
+		initial?: Recipient;
+		token: string;
+		chat: string;
+		received: boolean;
+		disabled: boolean;
+		onRecipient: (name: string) => void;
 	} = $props();
-	const recipients = await getTelegrams();
+	const recipients = await getRecipients();
 	const bots = [...new Map(recipients.map((recipient) => [recipient.token, recipient])).values()];
 	let savedBot = $state(untrack(() => (!initial && bots.length ? 0 : -1)));
 	untrack(() => {
@@ -52,13 +48,9 @@
 	let editing = $state(untrack(() => !initial));
 	let manual = $state(false);
 	let pairingState = $state<TelegramPairingState>({ state: 'idle' });
-	let chats = $state<TelegramRecipient[]>([]);
 	let switching = $state(false);
-	let finding = $state(false);
-	let testing = $state(false);
+	const testing = new Attempt();
 	let testSent = $state(false);
-	let message = $state('');
-	let error = $state('');
 	const pairing = new TelegramPairing(
 		{
 			begin: beginTelegramPairing,
@@ -70,27 +62,31 @@
 			if (state.state === 'matched') {
 				chat = state.chat.id;
 				received = true;
-				onRecipient?.(state.chat.name);
+				onRecipient(state.chat.name);
 				testSent = false;
 			}
 		}
 	);
-	$effect(() => {
-		busy = disabled || finding || testing || switching || pairingState.state === 'starting';
-	});
+	const busy = $derived(
+		disabled || testing.pending || switching || pairingState.state === 'starting'
+	);
 	onDestroy(() => void pairing.cancel());
 
 	function clearTest() {
 		received = false;
 		testSent = false;
-		error = '';
+		testing.error = '';
 	}
 	function tokenChanged() {
 		void pairing.cancel();
 		chat = '';
-		chats = [];
-		message = '';
 		clearTest();
+	}
+	/** Use the bot of a saved recipient, or a new one with -1. */
+	function useBot(index: number) {
+		savedBot = index;
+		token = bots[index]?.token ?? '';
+		tokenChanged();
 	}
 	function changeConnection() {
 		editing = true;
@@ -109,31 +105,12 @@
 		clearTest();
 		void pairing.start(token, destination);
 	}
-	async function findChats() {
-		finding = true;
-		error = '';
-		try {
-			chats = await discoverTelegramChats({ token });
-			message = chats.length
-				? 'Choose your recipient below.'
-				: 'Send a message to your bot, then try again. In a group, mention the bot in your message.';
-		} catch (cause) {
-			error = errorMessage(cause, 'Could not find Telegram chats.');
-		} finally {
-			finding = false;
-		}
-	}
-	async function sendTest() {
-		testing = true;
+	function sendTest() {
 		clearTest();
-		try {
+		return testing.run(async () => {
 			await testTelegram({ token, chat });
 			testSent = true;
-		} catch (cause) {
-			error = errorMessage(cause, 'The test could not be sent. Check your bot and recipient.');
-		} finally {
-			testing = false;
-		}
+		}, 'The test could not be sent. Check your bot and recipient.');
 	}
 </script>
 
@@ -144,9 +121,9 @@
 				<CircleCheck class="size-5 shrink-0 text-status-ok" aria-hidden="true" />
 				Connected in Telegram.
 			</p>
-			<Button variant="outline" size="sm" disabled={busy} onclick={changeConnection}
-				>Connect again</Button
-			>
+			<Button variant="outline" size="sm" disabled={busy} onclick={changeConnection}>
+				Connect again
+			</Button>
 		</div>
 	{:else if received}
 		<div class="flex flex-wrap items-center justify-between gap-3">
@@ -154,9 +131,9 @@
 				<CircleCheck class="size-5 shrink-0 text-status-ok" aria-hidden="true" />
 				Telegram connected and test alert confirmed.
 			</p>
-			<Button variant="outline" size="sm" disabled={busy} onclick={changeConnection}
-				>Change connection</Button
-			>
+			<Button variant="outline" size="sm" disabled={busy} onclick={changeConnection}>
+				Change connection
+			</Button>
 		</div>
 	{:else if !manual && (pairingState.state === 'waiting' || pairingState.state === 'choosing' || pairingState.state === 'confirming')}
 		<div class="flex flex-col gap-5 sm:flex-row sm:items-start">
@@ -170,9 +147,9 @@
 					Scan with your phone, or open Telegram on this device. Choose <strong>Start</strong>, then
 					follow the message to confirm your connection.
 				</p>
-				<Button href={pairingState.session.url} target="_blank" rel="noreferrer"
-					>Open Telegram</Button
-				>
+				<Button href={pairingState.session.url} target="_blank" rel="noreferrer">
+					Open Telegram
+				</Button>
 				<p class="flex items-start gap-2 text-sm text-muted-foreground" role="status">
 					<LoaderCircle class="mt-0.5 size-4 shrink-0 animate-spin" aria-hidden="true" />
 					<span>
@@ -183,9 +160,9 @@
 								: 'Waiting for Telegram…'} Keep this page open. The link expires in five minutes.
 					</span>
 				</p>
-				<Button variant="ghost" size="sm" class="-ml-2.5" onclick={() => pairing.cancel()}
-					>Cancel connection</Button
-				>
+				<Button variant="ghost" size="sm" class="-ml-2.5" onclick={() => pairing.cancel()}>
+					Cancel connection
+				</Button>
 			</div>
 		</div>
 	{:else}
@@ -197,20 +174,16 @@
 						id="saved-bot"
 						value={String(savedBot)}
 						disabled={busy}
-						onchange={(event) => {
-							savedBot = Number(event.currentTarget.value);
-							token = bots[savedBot].token;
-							tokenChanged();
-						}}
+						onchange={(event) => useBot(Number(event.currentTarget.value))}
 					>
 						{#each bots as bot, index (bot.token)}
-							<NativeSelect.Option value={String(index)}>{bot.label}</NativeSelect.Option>
+							<NativeSelect.Option value={String(index)}>{bot.name}</NativeSelect.Option>
 						{/each}
 					</NativeSelect.Root>
 				</Field.Field>
 			{:else}
 				<p class="text-sm text-muted-foreground">
-					Using the Telegram bot you set up for {bots[0].label}.
+					Using the Telegram bot you set up for {bots[0].name}.
 				</p>
 			{/if}
 		{:else}
@@ -243,32 +216,8 @@
 		{/if}
 		{#if manual}
 			<p class="text-sm text-muted-foreground">
-				For a group, add your bot and send a message mentioning it. Find the chat below, or enter
-				its chat ID.
+				Add your bot to a group or channel before you enter its chat ID.
 			</p>
-			<Button
-				variant="outline"
-				class="self-start"
-				disabled={busy || !token.trim()}
-				onclick={findChats}>{finding ? 'Finding chats…' : 'Find chats'}</Button
-			>
-			{#if message}<p class="text-sm text-muted-foreground" role="status">{message}</p>{/if}
-			{#if chats.length}
-				<Field.Field class="max-w-md">
-					<Field.Label for="recipient-chat">Send alerts to</Field.Label>
-					<NativeSelect.Root
-						id="recipient-chat"
-						bind:value={chat}
-						onchange={clearTest}
-						disabled={busy}
-					>
-						<NativeSelect.Option value="">Choose a recipient</NativeSelect.Option>
-						{#each chats as choice (choice.id)}
-							<NativeSelect.Option value={choice.id}>{choice.name}</NativeSelect.Option>
-						{/each}
-					</NativeSelect.Root>
-				</Field.Field>
-			{/if}
 			<Field.Field class="max-w-md">
 				<Field.Label for="notification-chat">Telegram chat ID</Field.Label>
 				<Input id="notification-chat" bind:value={chat} oninput={clearTest} disabled={busy} />
@@ -278,46 +227,31 @@
 				{pairingState.state === 'starting' ? 'Checking your bot…' : 'Connect Telegram'}
 			</Button>
 			{#if pairingState.state === 'failed'}
-				<Alert.Root variant="destructive">
-					<Alert.Title>Connection needs attention</Alert.Title>
-					<Alert.Description>{pairingState.message}</Alert.Description>
-				</Alert.Root>
+				<ErrorAlert title="Connection needs attention" message={pairingState.message} />
 			{/if}
 		{/if}
 		<div class="flex flex-wrap gap-x-1 gap-y-1">
-			{#if savedBot >= 0}
+			{#if bots.length}
 				<Button
 					variant="ghost"
 					size="sm"
 					class="-ml-2.5"
 					disabled={busy}
-					onclick={() => {
-						savedBot = -1;
-						token = '';
-						tokenChanged();
-					}}>Use another bot</Button
+					onclick={() => useBot(savedBot >= 0 ? -1 : 0)}
 				>
-			{:else if bots.length}
-				<Button
-					variant="ghost"
-					size="sm"
-					class="-ml-2.5"
-					disabled={busy}
-					onclick={() => {
-						savedBot = 0;
-						token = bots[0].token;
-						tokenChanged();
-					}}>Use saved bot</Button
-				>
+					{savedBot >= 0 ? 'Use another bot' : 'Use saved bot'}
+				</Button>
 			{/if}
 			{#if token.trim()}
 				<Button
 					variant="ghost"
 					size="sm"
-					class={savedBot >= 0 || bots.length ? '' : '-ml-2.5'}
+					class={bots.length ? '' : '-ml-2.5'}
 					disabled={busy}
-					onclick={changeMethod}>{manual ? 'Choose in Telegram' : 'Enter chat ID manually'}</Button
+					onclick={changeMethod}
 				>
+					{manual ? 'Choose in Telegram' : 'Enter chat ID manually'}
+				</Button>
 			{/if}
 		</div>
 	{/if}
@@ -326,8 +260,10 @@
 			variant={editing ? 'default' : 'outline'}
 			class="self-start"
 			disabled={busy}
-			onclick={sendTest}>{testing ? 'Sending test…' : 'Send test alert'}</Button
+			onclick={sendTest}
 		>
+			{testing.pending ? 'Sending test…' : 'Send test alert'}
+		</Button>
 	{/if}
 	{#if testSent && !received}
 		{#if !editing}
@@ -338,14 +274,9 @@
 				I received the test on the intended phone or chat
 			</label>
 		{/if}
-		<Button variant="outline" size="sm" class="self-start" disabled={busy} onclick={sendTest}
-			>Send test again</Button
-		>
+		<Button variant="outline" size="sm" class="self-start" disabled={busy} onclick={sendTest}>
+			Send test again
+		</Button>
 	{/if}
-	{#if error}
-		<Alert.Root variant="destructive">
-			<Alert.Title>Alerts need attention</Alert.Title>
-			<Alert.Description>{error}</Alert.Description>
-		</Alert.Root>
-	{/if}
+	<ErrorAlert title="Alerts need attention" message={testing.error} />
 </div>

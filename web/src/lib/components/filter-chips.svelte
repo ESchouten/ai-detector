@@ -1,7 +1,7 @@
 <script lang="ts" generics="Value extends string">
 	import type { Component } from 'svelte';
 	import { X } from '@lucide/svelte';
-	import { cn } from '$lib/utils';
+	import { cn } from '#lib/utils.ts';
 
 	// A short list to filter by, as chips that stay on one scrollable line on a phone. Nothing
 	// chosen shows everything, and pressing the chosen chip again clears it, unless one is required.
@@ -26,7 +26,7 @@
 	class="-mx-4 flex [scrollbar-width:none] gap-1.5 overflow-x-auto px-4 md:mx-0 md:flex-wrap md:px-0"
 >
 	{#each options as option (option.value)}
-		{@const selected = option.value === value}
+		{const selected = $derived(option.value === value)}
 		<button
 			type="button"
 			aria-pressed={selected}

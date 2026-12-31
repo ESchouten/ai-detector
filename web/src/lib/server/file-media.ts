@@ -8,16 +8,8 @@ import { isMissingFile } from './json-file.ts';
 /** The pictures and clips a recording can hold, by extension. */
 export const MEDIA_TYPES: Record<string, string> = {
 	'.jpg': 'image/jpeg',
-	'.jpeg': 'image/jpeg',
-	'.png': 'image/png',
-	'.gif': 'image/gif',
-	'.webp': 'image/webp',
-	'.bmp': 'image/bmp',
-	'.mp4': 'video/mp4',
-	'.webm': 'video/webm',
-	'.mov': 'video/quicktime'
+	'.mp4': 'video/mp4'
 };
-const ARCHIVE_TYPES: Record<string, string> = { ...MEDIA_TYPES, '.json': 'application/json' };
 
 /** Unsupported multipart ranges are served in full; an unsatisfiable range gets 416. */
 function byteRange(
@@ -34,7 +26,9 @@ function byteRange(
 export async function fileMedia(
 	filename: string,
 	request: Request,
-	contentType: string
+	contentType: string,
+	/** How many seconds a browser may show it again without asking. */
+	keep = 30
 ): Promise<Response> {
 	let file;
 	try {
@@ -64,7 +58,7 @@ export async function fileMedia(
 			'Content-Type': contentType,
 			'Content-Length': String(range ? range.end - range.start + 1 : stats.size),
 			'Accept-Ranges': 'bytes',
-			'Cache-Control': 'private, max-age=30',
+			'Cache-Control': `private, max-age=${keep}`,
 			'X-Content-Type-Options': 'nosniff'
 		});
 		if (range) headers.set('Content-Range', `bytes ${range.start}-${range.end}/${stats.size}`);
@@ -91,14 +85,16 @@ export async function archiveMedia(
 	request: Request
 ): Promise<Response> {
 	const { category, stage, timestamp, resource } = location;
-	const contentType = ARCHIVE_TYPES[path.extname(resource).toLowerCase()];
+	const contentType = MEDIA_TYPES[path.extname(resource).toLowerCase()];
 	if (!STAGES.some((value) => value === stage) || !contentType)
 		return new Response(/* @wc-ignore */ 'Not found', { status: 404 });
 	try {
 		return await fileMedia(
 			await archivePath(directory, category, stage, timestamp, resource),
 			request,
-			contentType
+			contentType,
+			// A recording's pictures are written once; only its metadata.json changes.
+			contentType === 'application/json' ? undefined : 7 * 86400
 		);
 	} catch (error) {
 		if (error instanceof ArchivePathError || isMissingFile(error))

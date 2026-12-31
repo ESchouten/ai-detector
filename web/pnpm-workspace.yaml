@@ -1,6 +1,5 @@
-packages:
-  - .
+engineStrict: true
 
-onlyBuiltDependencies:
-  - esbuild
-  - ffmpeg-static
+# Only these may run a script when they are installed.
+allowBuilds:
+  ffmpeg-static: true

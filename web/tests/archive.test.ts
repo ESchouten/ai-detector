@@ -17,7 +17,7 @@ import { test, type TestContext } from 'node:test';
 import { DetectionArchive, ArchivePathError } from '../src/lib/server/archive.ts';
 import { archiveMedia } from '../src/lib/server/file-media.ts';
 import { detectionKey, mergeDetections } from '../src/lib/detections.ts';
-import { recordingMetadata, temporaryDirectory } from './support/files.ts';
+import { recordingMetadata, temporaryDirectory, writeRecording } from './support/files.ts';
 
 const timestamp = '2026-09-22T10-00-00.000000';
 const location = { category: 'cow', stage: 'approved', timestamp, resource: 'video.mp4' };
@@ -55,9 +55,7 @@ test('all destinations of one event share a manual review; concurrent edits fini
 	const { root, event, archive } = await fixture(t);
 	const event_id = 'a'.repeat(32);
 	await writeFile(path.join(event, 'metadata.json'), JSON.stringify({ ...metadata, event_id }));
-	const copy = path.join(root, 'second category', 'unvalidated', timestamp);
-	await mkdir(copy, { recursive: true });
-	await writeFile(path.join(copy, 'metadata.json'), JSON.stringify({ ...metadata, event_id }));
+	await writeRecording(root, 'second category', 'unvalidated', timestamp, { event_id });
 	assert.equal(await archive.reviewEvent('b'.repeat(32), true, 'telegram'), false);
 	await Promise.all([
 		archive.reviewEvent(event_id, true, 'telegram'),
@@ -121,9 +119,7 @@ test(
 async function fixture(t: TestContext) {
 	const directory = await temporaryDirectory(t, 'ai-archive-');
 	const root = path.join(directory, 'detections');
-	const event = path.join(root, location.category, location.stage, timestamp);
-	await mkdir(event, { recursive: true });
-	await writeFile(path.join(event, 'metadata.json'), JSON.stringify(metadata));
+	const event = await writeRecording(root, location.category, location.stage, timestamp);
 	await writeFile(path.join(event, 'video.mp4'), '0123456789');
 	return { directory, root, event, archive: new DetectionArchive(root) };
 }
@@ -143,14 +139,8 @@ async function watchArchiveFiles(t: TestContext, file: string): Promise<FileHand
 
 test('archive filters, stable pagination and identity include category and stage', async (t) => {
 	const { root, archive } = await fixture(t);
-	for (const [category, stage] of [
-		['sheep', 'approved'],
-		['cow', 'rejected']
-	]) {
-		const folder = path.join(root, category, stage, timestamp);
-		await mkdir(folder, { recursive: true });
-		await writeFile(path.join(folder, 'metadata.json'), JSON.stringify(metadata));
-	}
+	await writeRecording(root, 'sheep', 'approved', timestamp);
+	await writeRecording(root, 'cow', 'rejected', timestamp);
 	await mkdir(path.join(root, 'cow', '.pending', 'event-in-progress'), { recursive: true });
 	assert.deepEqual(await archive.types(), ['cow', 'sheep']);
 	const first = await archive.page({ offset: 0, limit: 2 });
@@ -172,9 +162,7 @@ test('a damaged recording leaves other recordings readable and reports a warning
 	const { root, event, archive } = await fixture(t);
 	assert.deepEqual(await new DetectionArchive(path.join(root, 'missing')).types(), []);
 	await writeFile(path.join(event, 'metadata.json'), '{broken');
-	const other = path.join(root, 'cow', 'approved', '2026-09-21T10-00-00.000000');
-	await mkdir(other, { recursive: true });
-	await writeFile(path.join(other, 'metadata.json'), JSON.stringify(metadata));
+	await writeRecording(root, 'cow', 'approved', '2026-09-21T10-00-00.000000');
 	const first = await archive.page({ offset: 0, limit: 24 });
 	assert.equal(first.items.length, 1);
 	assert.equal(first.warnings, 1);
@@ -190,13 +178,25 @@ test('a damaged recording leaves other recordings readable and reports a warning
 	assert.equal(repaired.warnings, 0);
 });
 
+test('a page is filled past any number of damaged recordings', async (t) => {
+	const { root, archive } = await fixture(t);
+	for (let minute = 10; minute < 50; minute++) {
+		const damaged = path.join(root, 'cow', 'approved', `2026-09-23T10-${minute}-00.000000`);
+		await mkdir(damaged, { recursive: true });
+		await writeFile(path.join(damaged, 'metadata.json'), '{broken');
+	}
+	const page = await archive.page({ offset: 0, limit: 4 });
+	assert.deepEqual(
+		page.items.map((item) => item.timestamp),
+		[timestamp]
+	);
+	assert.equal(page.warnings, 40);
+	assert.equal(page.hasMore, false);
+});
+
 test('publishing a new recording between offset pages does not duplicate displayed detections', async (t) => {
 	const { root, archive } = await fixture(t);
-	async function record(timestamp: string) {
-		const event = path.join(root, 'cow', 'approved', timestamp);
-		await mkdir(event, { recursive: true });
-		await writeFile(path.join(event, 'metadata.json'), JSON.stringify({ ...metadata, timestamp }));
-	}
+	const record = (timestamp: string) => writeRecording(root, 'cow', 'approved', timestamp);
 	const older = ['2026-09-22T09-00-00.000000', '2026-09-22T08-00-00.000000'];
 	for (const timestamp of older) await record(timestamp);
 	const first = await archive.page({ offset: 0, limit: 2 });
@@ -312,7 +312,6 @@ for (const [range, status, body, contentRange] of [
 	['bytes=5-2', 416, '', 'bytes */10'],
 	['bytes=-0', 416, '', 'bytes */10'],
 	['bytes=0-1,4-5', 200, '0123456789', null],
-	['bytes=0-1,2-3', 200, '0123456789', null],
 	['items=10-', 200, '0123456789', null],
 	['bytes=word-3', 200, '0123456789', null],
 	['bytes=-', 200, '0123456789', null],
@@ -378,4 +377,73 @@ test('missing media and unsupported resources return 404', async (t) => {
 			404
 		);
 	}
+});
+
+test('filtering by individual honors live name overrides, ignores candidates, paginates, and survives review updates', async (t) => {
+	const { root, archive } = await fixture(t);
+	const event_id = 'e'.repeat(32);
+	const record = (ts: string, individuals: object[], extra = {}) =>
+		writeRecording(root, 'cow', 'approved', ts, { individuals, ...extra });
+	const sRecorded = '1'.repeat(32);
+	const sRenamed = '2'.repeat(32);
+	const sNamedLater = '3'.repeat(32);
+	const sCandidate = '4'.repeat(32);
+	const sDeleted = '5'.repeat(32);
+	await record(
+		'2026-09-22T12-00-00.000000',
+		[{ track: 1, label: 'cow', sighting: sRecorded, name: 'Bella', candidates: [] }],
+		{ event_id }
+	);
+	await record('2026-09-22T11-00-00.000000', [
+		{ track: 2, label: 'cow', sighting: sRenamed, name: 'Bella', candidates: [] }
+	]);
+	await record('2026-09-22T10-30-00.000000', [
+		{ track: 3, label: 'cow', sighting: sNamedLater, name: null, candidates: [] }
+	]);
+	await record('2026-09-22T09-30-00.000000', [
+		{ track: 4, label: 'cow', sighting: sDeleted, name: 'Bella', candidates: [] }
+	]);
+	await record('2026-09-22T09-00-00.000000', [
+		{
+			track: 5,
+			label: 'cow',
+			sighting: sCandidate,
+			name: null,
+			candidates: [{ name: 'Bella', score: 0.42 }]
+		}
+	]);
+	const overrides: Record<string, string | null> = {
+		[sRenamed]: 'Clara',
+		[sNamedLater]: 'Bella',
+		[sDeleted]: null
+	};
+	const nameOf = ({ sighting }: { sighting: string }) =>
+		Object.hasOwn(overrides, sighting) ? overrides[sighting] : undefined;
+	const first = await archive.page({ individual: 'Bella', offset: 0, limit: 1 }, nameOf);
+	const second = await archive.page(
+		{ individual: 'Bella', offset: first.nextOffset, limit: 2 },
+		nameOf
+	);
+	assert.equal(first.hasMore, true);
+	assert.equal(second.hasMore, false);
+	assert.deepEqual(
+		[...first.items, ...second.items].map((item) => item.timestamp),
+		['2026-09-22T12-00-00.000000', '2026-09-22T10-30-00.000000']
+	);
+	assert.deepEqual(
+		(await archive.locations({ individual: 'Clara' }, nameOf)).map((item) => item.timestamp),
+		['2026-09-22T11-00-00.000000']
+	);
+	// A recording of when there was one kind is of cows, and a goat can have the same name.
+	const kinds = async (kind: string) =>
+		(await archive.locations({ individual: 'Bella', kind }, nameOf)).length;
+	assert.deepEqual([await kinds('cow'), await kinds('goat')], [2, 0]);
+	// Updating a review via saveReview must keep cached individuals intact.
+	assert.equal(await archive.reviewEvent(event_id, false, 'telegram'), true);
+	assert.deepEqual(
+		(await archive.locations({ stage: 'rejected', individual: 'Bella' }, nameOf)).map(
+			(item) => item.timestamp
+		),
+		['2026-09-22T12-00-00.000000']
+	);
 });

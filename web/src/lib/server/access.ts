@@ -1,8 +1,8 @@
 import { error, redirect, type RequestEvent } from '@sveltejs/kit';
-import { configuration } from './configuration';
+import { APP_CONFIG_PATH } from './application-paths';
 import { DeviceAccess, localDashboard } from './device-access';
 
-export const access = new DeviceAccess(configuration);
+export const access = new DeviceAccess(APP_CONFIG_PATH);
 export const ACCESS_COOKIE = 'ai-detector-device';
 export const sessionCookie = (secure: boolean) => ({
 	path: '/',

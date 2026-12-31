@@ -29,7 +29,7 @@ MUTATIONS = {
     "os.unsetenv",
 }
 PROCESSES = {"os.system", "os.fork", "os.forkpty", "os.posix_spawn", "os.exec"}
-INFERENCE_MODULES = {"torch", "numpy", "cv2", "ultralytics", "litellm", "onnxruntime"}
+INFERENCE_MODULES = {"torch", "numpy", "cv2", "ultralytics", "onnxruntime"}
 violations: list[str] = []
 
 

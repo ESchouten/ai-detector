@@ -3,7 +3,7 @@ description: Install uv, the pinned Python and the detector's locked dependencie
 runs:
   using: composite
   steps:
-    - uses: astral-sh/setup-uv@v7
+    - uses: astral-sh/setup-uv@v10.4.2
       with:
         working-directory: detector
         version-file: pyproject.toml

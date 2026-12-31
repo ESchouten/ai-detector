@@ -20,13 +20,30 @@ def test_event_keeps_context_but_only_counts_matching_observations():
     assert events.observe("camera", (observation(0), observation(1, cow=0.8))) == []
     assert events.observe("camera", (observation(2, cow=0.9),)) == []
     [event] = events.finish()
-    assert event.source == "camera"
+    assert event.camera == "camera"
     assert [item.date for item in event.observations] == [
         START + timedelta(seconds=second) for second in (0, 1, 2)
     ]
     assert event.best.confidence == {"cow": 0.9}
     assert event.duration == 2
     assert events.finish() == []
+
+
+@pytest.mark.parametrize("every", [0.4, 1, 5, 10])
+def test_an_interval_counts_one_picture_at_a_time_however_many_there_are(every):
+    policy = EventPolicy(
+        min_frames=24, max_duration=360, inactivity_timeout=60, interval=10
+    )
+    events = EventAssembler(policy)
+    seconds = np.arange(0, 400, every, dtype=float).tolist()
+    batches = [
+        (observation(second - 0.01), observation(second, tail_up=0.8))
+        for second in seconds
+    ]
+    [event] = [event for batch in batches for event in events.observe("camera", batch)]
+    # Six minutes, and none of the pictures between them.
+    assert len(event.observations) == 36
+    assert all(seen.confidence for seen in event.observations)
 
 
 def test_context_frames_do_not_satisfy_minimum():
@@ -44,6 +61,17 @@ def test_timeout_uses_last_matching_frame_and_expires_at_boundary():
     assert event.end == START + timedelta(seconds=1)
 
 
+def test_a_clock_that_is_set_back_ends_an_event():
+    events = EventAssembler(EventPolicy(min_frames=1, inactivity_timeout=5))
+    events.observe("camera", (observation(3600, cow=0.8),))
+    # A picture can come a little out of order.
+    assert events.observe("camera", (observation(3599),)) == []
+    [event] = events.observe("camera", (observation(5, cow=0.8),))
+    assert event.start == START + timedelta(hours=1)
+    [event] = events.advance(START + timedelta(seconds=10))
+    assert event.start == START + timedelta(seconds=5)
+
+
 def test_subsecond_timeout_is_active_and_expires_at_its_boundary():
     events = EventAssembler(EventPolicy(min_frames=1, inactivity_timeout=0.5))
     events.observe("camera", (observation(0, cow=0.8),))
@@ -51,7 +79,7 @@ def test_subsecond_timeout_is_active_and_expires_at_its_boundary():
     assert events.advance(START + timedelta(seconds=0.499)) == []
     [event] = events.advance(START + timedelta(seconds=0.5))
 
-    assert event.source == "camera"
+    assert event.camera == "camera"
     assert event.start == event.end == START
 
 
@@ -144,10 +172,10 @@ def test_sources_have_independent_windows():
     events = EventAssembler(EventPolicy(min_frames=1, inactivity_timeout=5))
     events.observe("one", (observation(0, cow=0.8),))
     events.observe("two", (observation(3, cow=0.9),))
-    assert [event.source for event in events.advance(START + timedelta(seconds=5))] == [
+    assert [event.camera for event in events.advance(START + timedelta(seconds=5))] == [
         "one"
     ]
-    assert [event.source for event in events.finish()] == ["two"]
+    assert [event.camera for event in events.finish()] == ["two"]
 
 
 def test_finishing_a_source_leaves_other_sources_open():
@@ -156,9 +184,9 @@ def test_finishing_a_source_leaves_other_sources_open():
     events.observe("two", (observation(1, cow=0.9),))
 
     assert events.finish("unknown") == []
-    assert [event.source for event in events.finish("one")] == ["one"]
+    assert [event.camera for event in events.finish("one")] == ["one"]
     assert events.finish("one") == []
-    assert [event.source for event in events.finish()] == ["two"]
+    assert [event.camera for event in events.finish()] == ["two"]
 
 
 def test_overlapping_context_does_not_duplicate_frames_or_matches():
@@ -205,7 +233,8 @@ def test_assembler_compresses_non_best_frames_on_admission_and_keeps_best_raw():
 
     def compress(image):
         calls.append(int(image[0, 0, 0]))
-        return bytes([image[0, 0, 0]]) * 16
+        jpeg = bytes([image[0, 0, 0]]) * 16
+        return lambda: jpeg
 
     events = EventAssembler(EventPolicy(min_frames=2), compress_image=compress)
 

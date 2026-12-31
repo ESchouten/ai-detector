@@ -1,6 +1,6 @@
 import type { RequestHandler } from '@sveltejs/kit';
 import * as v from 'valibot';
-import { webLog } from '$lib/server/web-log';
+import { webLog } from '#lib/server/web-log.ts';
 
 const report = v.object({
 	message: v.pipe(v.string(), v.maxLength(1000)),

@@ -10,26 +10,31 @@ import pytest
 
 from aidetector.adapters.sources.files import FileSource
 from aidetector.adapters.sources.streams import StreamPool, StreamSource
-from aidetector.bootstrap import build_source
-from aidetector.configuration import SourceConfig
+from aidetector.bootstrap import _publisher, build_source
+from aidetector.configuration.settings import Config
+from tests.support.individuals import READER_RULES, cow
 from tests.support.media import write_video
+from tests.support.settings import watching
+
+
+def source_of(settings, directory):
+    """The source of its first detector."""
+    config = Config.model_validate(settings)
+    detector = next(iter(config.detectors))
+    return build_source(config, detector, directory, StreamPool())
 
 
 @pytest.mark.parametrize(
     "value", ["rtsp://camera/live.mp4", "0", "https://camera/stream"]
 )
 def test_live_source_classification_is_independent_of_the_url_suffix(tmp_path, value):
-    config = SourceConfig.model_validate({"source": value})
-    source = build_source(config, tmp_path, StreamPool())
-    assert isinstance(source, StreamSource)
-    assert source.sources == (value,)
+    assert isinstance(source_of(watching(value), tmp_path), StreamSource)
 
 
 def test_relative_file_paths_resolve_from_config_without_changing_cwd(tmp_path):
-    config = SourceConfig.model_validate({"source": "clips/video.mp4"})
-    source = build_source(config, tmp_path, StreamPool())
+    source = source_of(watching("clips/video.mp4"), tmp_path)
     assert isinstance(source, FileSource)
-    assert source.sources == (str(tmp_path / "clips/video.mp4"),)
+    assert source.cameras == {"barn": str(tmp_path / "clips/video.mp4")}
 
 
 @pytest.mark.parametrize(
@@ -47,11 +52,9 @@ def test_relative_file_paths_resolve_from_config_without_changing_cwd(tmp_path):
 def test_local_image_names_are_not_parsed_as_urls(tmp_path, name):
     path = tmp_path / name
     assert cv2.imwrite(str(path), np.zeros((8, 8, 3), dtype=np.uint8))
-    config = SourceConfig.model_validate({"source": name})
-    source = build_source(config, tmp_path, StreamPool())
-    batches = list(source.batches())
-    assert list(batches[0].frames) == [str(path)]
-    assert batches[1].finished_sources == (str(path),)
+    batches = list(source_of(watching(name), tmp_path).batches())
+    assert list(batches[0].frames) == ["barn"]
+    assert batches[1].finished == ("barn",)
 
 
 @pytest.mark.parametrize(("address", "raises"), [("rtsp://camera", False), ("0", True)])
@@ -70,7 +73,7 @@ def test_closing_wakes_a_reader_whose_camera_cannot_be_opened(
         "aidetector.adapters.sources.streams.cv2.VideoCapture", unavailable
     )
     streams = StreamPool()
-    source = streams.subscribe((address,), width=1280, retention=15, interval=0)
+    source = streams.subscribe({"barn": address}, width=1280, retention=15, interval=0)
     with streams.open(), ThreadPoolExecutor(max_workers=1) as pool:
         task = pool.submit(lambda: list(source.batches()))
         try:
@@ -102,7 +105,10 @@ def test_partial_capture_startup_stops_the_threads_that_already_started(monkeypa
     monkeypatch.setattr("aidetector.adapters.sources.streams.Thread", create_thread)
     streams = StreamPool()
     source = streams.subscribe(
-        ("rtsp://first", "rtsp://second"), width=1280, retention=15, interval=0
+        {"one": "rtsp://first", "two": "rtsp://second"},
+        width=1280,
+        retention=15,
+        interval=0,
     )
     with pytest.raises(RuntimeError, match="Cannot start another capture thread"):
         with streams.open():
@@ -121,7 +127,9 @@ def test_concurrent_capture_failures_are_all_reported(monkeypatch, caplog):
         "aidetector.adapters.sources.streams.cv2.VideoCapture", broken_capture
     )
     streams = StreamPool()
-    source = streams.subscribe(("0", "1"), width=1280, retention=15, interval=0)
+    source = streams.subscribe(
+        {"one": "0", "two": "1"}, width=1280, retention=15, interval=0
+    )
     with pytest.raises(TypeError, match="Capture [01] failed"), streams.open():
         next(source.batches())
     assert "Capture 0 failed" in caplog.text
@@ -132,11 +140,9 @@ def test_file_sampling_uses_media_time_instead_of_sleeping(tmp_path):
     video = tmp_path / "input.avi"
     write_video(video, frames=12, fps=10)
     source = FileSource(
-        (str(video),), width=1280, interval=0.5, started_at=datetime(2026, 1, 1)
+        {"barn": str(video)}, width=1280, interval=0.5, started_at=datetime(2026, 1, 1)
     )
-    dates = [
-        batch.frames[str(video)][0].date for batch in source.batches() if batch.frames
-    ]
+    dates = [batch.frames["barn"][0].date for batch in source.batches() if batch.frames]
     assert [date.isoformat() for date in dates] == [
         "2026-01-01T00:00:00",
         "2026-01-01T00:00:00.500000",
@@ -147,5 +153,64 @@ def test_file_sampling_uses_media_time_instead_of_sleeping(tmp_path):
 def test_sampling_at_the_frame_rate_does_not_drop_frames_to_rounding(tmp_path):
     video = tmp_path / "input.avi"
     write_video(video, frames=12, fps=10)
-    source = FileSource((str(video),), width=1280, interval=0.1)
+    source = FileSource({"barn": str(video)}, width=1280, interval=0.1)
     assert len([batch for batch in source.batches() if batch.frames]) == 12
+
+
+def test_a_file_source_also_gives_a_picture_as_it_is_in_the_file_where_asked(tmp_path):
+    video, other = tmp_path / "input.avi", tmp_path / "other.avi"
+    write_video(video, frames=2)
+    write_video(other, frames=2)
+    source = FileSource(
+        {"barn": str(video), "yard": str(other)}, width=32, interval=0, whole=["barn"]
+    )
+    batches = [batch for batch in source.batches() if batch.frames]
+    assert [
+        {name: frames[0].image.shape for name, frames in batch.frames.items()}
+        for batch in batches
+    ] == [{"barn": (24, 32, 3)}] * 2 + [{"yard": (24, 32, 3)}] * 2
+    assert [
+        {name: image.shape for name, image in batch.originals.items()}
+        for batch in batches
+    ] == [{"barn": (48, 64, 3)}] * 2 + [{}] * 2
+
+
+@pytest.mark.parametrize("address", ["rtsp://{}", "{}.mp4"])
+def test_a_detector_gets_whole_pictures_of_the_cameras_a_reader_reads(
+    tmp_path, address
+):
+    reader = {"finder": "words.pt", "reader": "reader.onnx", **READER_RULES}
+    follows = {"model": "seg.pt", "task": "segment", "tracking": True}
+
+    def whole(pen, yard):
+        config = Config.model_validate(
+            {
+                "cameras": {
+                    "pen": {"source": address.format("pen"), "readers": pen},
+                    "yard": {"source": address.format("yard"), "readers": yard},
+                },
+                "detectors": {
+                    "herd": {"cameras": {"pen": {}, "yard": {}}, "yolo": follows},
+                    # It follows no individuals, so nothing is read from its pictures.
+                    "calving": {"cameras": {"yard": {}}, "yolo": {"model": "a.pt"}},
+                },
+                "individuals": {"cow": cow(readers={"ear-tag": reader})},
+            }
+        )
+        return [
+            set(build_source(config, detector, tmp_path, StreamPool()).whole)
+            for detector in config.detectors
+        ]
+
+    assert whole([], ["ear-tag"]) == [{"yard"}, set()]
+    assert whole(["ear-tag"], ["ear-tag"]) == [{"pen", "yard"}, set()]
+    # A reader that the identities do not have reads nothing.
+    assert whole([], ["collar"]) == [set(), set()]
+
+
+def test_whoever_follows_the_individuals_is_handed_the_whole_picture():
+    handed = []
+    follower = SimpleNamespace(observe=lambda *given: handed.append(given))
+    publish = _publisher(None, "detector-1", ["yard"], follower)
+    publish("yard", "observation", "picture")
+    assert handed == [("yard", "observation", "picture")]

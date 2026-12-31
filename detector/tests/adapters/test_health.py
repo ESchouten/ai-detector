@@ -6,7 +6,7 @@ import pytest
 
 from aidetector.adapters.health import Healthcheck
 from aidetector.application.ports import DeliveryError
-from aidetector.configuration import HealthcheckConfig
+from aidetector.configuration.services import HealthcheckConfig
 
 
 def test_healthcheck_stops_without_waiting_for_the_next_interval(monkeypatch):

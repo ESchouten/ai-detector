@@ -1,6 +1,6 @@
 <script lang="ts">
-	import { buttonVariants } from '$lib/components/ui/button';
-	import * as AlertDialog from '$lib/components/ui/alert-dialog';
+	import { buttonVariants } from '#lib/components/ui/button/index.ts';
+	import * as AlertDialog from '#lib/components/ui/alert-dialog/index.ts';
 	// The last row of an editor: removes what is being edited, after asking.
 	let {
 		trigger,
@@ -28,8 +28,10 @@
 			type="button"
 			class={buttonVariants({ variant: 'ghost', size: 'sm' }) +
 				' -ml-2.5 text-danger-foreground hover:text-danger-foreground'}
-			{disabled}>{trigger}</AlertDialog.Trigger
+			{disabled}
 		>
+			{trigger}
+		</AlertDialog.Trigger>
 		<AlertDialog.Content>
 			<AlertDialog.Header>
 				<AlertDialog.Title>{title}</AlertDialog.Title>
@@ -43,8 +45,10 @@
 					onclick={() => {
 						open = false;
 						onConfirm();
-					}}>{confirm}</AlertDialog.Action
+					}}
 				>
+					{confirm}
+				</AlertDialog.Action>
 			</AlertDialog.Footer>
 		</AlertDialog.Content>
 	</AlertDialog.Root>

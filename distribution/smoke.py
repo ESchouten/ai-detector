@@ -82,12 +82,13 @@ def smoke(folder: Path) -> None:
         (data / "config.json").write_text(
             json.dumps(
                 {
-                    "detectors": [
-                        {
-                            "detection": {"source": "input.bmp"},
+                    "cameras": {"picture": {"source": "input.bmp"}},
+                    "detectors": {
+                        "general": {
+                            "cameras": {"picture": {}},
                             "exporters": {"disk": {}},
                         }
-                    ],
+                    },
                 }
             ),
             encoding="utf-8",

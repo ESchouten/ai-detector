@@ -4,16 +4,16 @@ export type RuntimeReadiness =
 
 export interface CameraRuntimeStatus {
 	id: string;
-	label: string;
-	sourceKey: string;
+	name: string;
 	state: 'connecting' | 'receiving' | 'monitoring' | 'offline' | 'failed' | 'paused';
 	lastFrameAt: string | null;
+	/** How large its picture is, such as `640 × 360`. */
+	picture?: string;
 	error?: string;
 	recordingError?: string;
 }
 
 export interface RuntimeStatus {
-	managed: boolean;
 	phase: RuntimePhase;
 	/** Why the detector last failed, from the fifth failure in a row until one is ready again. */
 	failing?: string;
@@ -25,6 +25,6 @@ export interface RuntimeStatus {
 	preparation?: string;
 	notice?: string;
 	issues?: string[];
-	backends?: { label: string; engine: string }[];
+	backends?: { detector: string; engine: string }[];
 	storageWarning?: string;
 }

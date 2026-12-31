@@ -1,11 +1,11 @@
 <script lang="ts">
 	import { LoaderCircle, Pause, Play, RotateCw, X } from '@lucide/svelte';
 	import { toast } from 'svelte-sonner';
-	import { Button, type ButtonSize } from '$lib/components/ui/button';
-	import { useRuntimeStatus } from '$lib/hooks/runtime-status.svelte';
-	import type { MonitoringAction } from '$lib/monitoring';
-	import { errorMessage, refresh } from '$lib/remote-calls';
-	import { startDetector, stopDetector } from '$lib/remote/runtime.remote';
+	import { Button, type ButtonSize } from '#lib/components/ui/button/index.ts';
+	import { useRuntimeStatus } from '#lib/hooks/runtime-status.svelte.ts';
+	import type { MonitoringAction } from '#lib/monitoring.ts';
+	import { errorMessage, refresh } from '#lib/remote-calls.ts';
+	import { startDetector, stopDetector } from '#lib/remote/runtime.remote.ts';
 
 	let {
 		action,
@@ -22,6 +22,7 @@
 		cancel: 'Cancel',
 		pause: 'Pause monitoring'
 	};
+	const icons = { start: Play, retry: RotateCw, cancel: X, pause: Pause };
 	const starts = $derived(action === 'start' || action === 'retry');
 
 	async function run() {
@@ -43,26 +44,14 @@
 </script>
 
 {#if action}
+	{const Icon = $derived(pending ? LoaderCircle : icons[action])}
 	<Button
 		{size}
 		variant={starts ? 'default' : 'outline'}
 		disabled={pending || monitor.stale}
 		onclick={run}
 	>
-		{#if pending}<LoaderCircle
-				data-icon="inline-start"
-				class="animate-spin"
-				aria-hidden="true"
-			/>{:else if action === 'start'}<Play
-				data-icon="inline-start"
-				aria-hidden="true"
-			/>{:else if action === 'retry'}<RotateCw
-				data-icon="inline-start"
-				aria-hidden="true"
-			/>{:else if action === 'cancel'}<X data-icon="inline-start" aria-hidden="true" />{:else}<Pause
-				data-icon="inline-start"
-				aria-hidden="true"
-			/>{/if}
+		<Icon data-icon="inline-start" class={pending ? 'animate-spin' : ''} aria-hidden="true" />
 		{labels[action]}
 	</Button>
 {/if}

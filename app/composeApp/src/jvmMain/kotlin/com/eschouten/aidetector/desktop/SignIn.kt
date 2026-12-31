@@ -10,7 +10,7 @@ object SignIn {
   private const val NAME = "AI Detector"
 
   /** Where versions 1.0 and 2.0 were, so that this one takes their place. */
-  private const val WINDOWS = """HKCU\Software\Microsoft\Windows\CurrentVersion\Run"""
+  private val windows = RunKey("""HKCU\Software\Microsoft\Windows\CurrentVersion\Run""")
   private const val MAC = "io.github.eschouten.ai-detector"
   private val agent = File(Installation.home, "Library/LaunchAgents/$MAC.plist")
   private val entry = File(System.getenv("XDG_CONFIG_HOME") ?: "${Installation.home}/.config", "autostart/ai-detector.desktop")
@@ -23,7 +23,7 @@ object SignIn {
 
   val isOn: Boolean
     get() = when (Installation.os) {
-      Os.Windows -> run("reg", "query", WINDOWS, "/v", NAME)
+      Os.Windows -> windows.isOn
       Os.Mac -> agent.isFile
       Os.Linux -> if (entry.isFile) entry.readLines().none(OFF::contains) else everybody.isFile
     }
@@ -32,9 +32,7 @@ object SignIn {
   fun set(on: Boolean) {
     val program = Installation.program ?: return
     when (Installation.os) {
-      Os.Windows ->
-        if (on) run("reg", "add", WINDOWS, "/v", NAME, "/d", "\"$program\" $BACKGROUND", "/f")
-        else run("reg", "delete", WINDOWS, "/v", NAME, "/f")
+      Os.Windows -> if (on) windows.add(program) else windows.delete()
       Os.Mac -> if (on) agent.write(launchAgent()) else agent.delete()
       Os.Linux -> if (on && everybody.isFile) entry.delete() else entry.write(autostart(program, on))
     }
@@ -69,6 +67,15 @@ object SignIn {
     Hidden=${!on}
   """.trimIndent()
 
-  private fun run(vararg command: String): Boolean =
-    ProcessBuilder(*command).redirectErrorStream(true).redirectOutput(ProcessBuilder.Redirect.DISCARD).start().waitFor() == 0
+  /** A key of the Windows registry with the programs that open at sign-in. */
+  class RunKey(private val key: String) {
+    val isOn get() = reg("query", key, "/v", NAME)
+
+    /** Quotes that are part of a value reach `reg` only with a backslash before them. */
+    fun add(program: File) = reg("add", key, "/v", NAME, "/d", "\\\"$program\\\" $BACKGROUND", "/f")
+    fun delete() = reg("delete", key, "/v", NAME, "/f")
+
+    private fun reg(vararg asked: String) =
+      ProcessBuilder("reg", *asked).redirectErrorStream(true).redirectOutput(ProcessBuilder.Redirect.DISCARD).start().waitFor() == 0
+  }
 }

@@ -147,7 +147,7 @@ From 2027, country by country, Android refuses apps from outside a store whose m
 
 The production Sparkle key is backed up in the maintainer's macOS login Keychain under account `io.github.eschouten.ai-detector`; `generate_keys --account io.github.eschouten.ai-detector -p` prints its public half. GitHub Secrets cannot be read back, so that Keychain entry is the backup. Never replace one half without the other: installed applications trust the public key they were built with. The public test keys in `fixtures/` must never sign a release.
 
-Before the first release of the new app, try on a Mac and on Windows: an update from 1.0, and one between two new versions, while it watches; confirm that it goes on watching afterwards with the same settings, recordings and sign-in preference. Also try an update whose download was interrupted.
+Before the first release of the new app, try on a Mac and on Windows: an update from 2.0, and one between two new versions, while it watches; confirm that it goes on watching afterwards with the same settings, recordings and sign-in preference. Also try an update whose download was interrupted.
 
 ## CI workflows
 

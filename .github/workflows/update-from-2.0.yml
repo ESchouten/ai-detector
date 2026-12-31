@@ -1,0 +1,82 @@
+# One-off, to be taken out again: a computer with 2.0 on it is updated to this app.
+name: Update from 2.0
+
+on:
+  push:
+    branches: [eschouten/project-thread-vqg2ac]
+    paths: ['.github/workflows/update-from-2.0.yml', '.github/update-from-2.0.py']
+
+permissions:
+  contents: read
+
+defaults:
+  run:
+    shell: bash
+
+jobs:
+  build:
+    strategy: &systems
+      fail-fast: false
+      matrix:
+        os: [windows-latest, ubuntu-24.04]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 90
+    env:
+      YOLO_AUTOINSTALL: 'false'
+      ULTRALYTICS_SKIP_REQUIREMENTS_CHECKS: '1'
+    steps:
+      - uses: actions/checkout@v7
+      - uses: ./.github/actions/setup-distribution
+      - uses: ./.github/actions/setup-app
+      - run: uv pip install --requirement distribution/requirements.txt
+      - run: python distribution/build.py detector --ref test-0.0.900
+      - run: |
+          updates=()
+          if [ "$RUNNER_OS" = Windows ]; then
+            # The public test key: nothing here is ever published.
+            updates=(--update-feed https://updates.invalid --build-version 900.0.0 --public-key "$(jq -r .publicKey distribution/fixtures/signed-update.json)")
+          fi
+          python distribution/build.py all --detector "$DETECTOR" --version 0.0.900 "${updates[@]}"
+      - uses: actions/upload-artifact@v7
+        with:
+          name: trial-${{ matrix.os }}
+          path: |
+            application-dist/*.deb
+            application-dist/*.nupkg
+          if-no-files-found: error
+          compression-level: 0
+          retention-days: 2
+
+  update:
+    needs: build
+    strategy: *systems
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 45
+    env:
+      GH_TOKEN: ${{ github.token }}
+      PYTHONUTF8: 1
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/download-artifact@v8
+        with:
+          name: trial-${{ matrix.os }}
+          path: new
+      - name: On Windows
+        if: runner.os == 'Windows'
+        run: |
+          gh release download test-run-52741342651 -p '*setup.zip' -D old
+          unzip -q old/*.zip -d old
+          python .github/update-from-2.0.py old/*.exe new/*.nupkg
+      - name: On Ubuntu
+        if: runner.os == 'Linux'
+        run: |
+          gh release download test-run-52741342651 -p '*.deb' -D old
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq xvfb
+          Xvfb :99 &
+          sudo loginctl enable-linger "$USER"
+          XDG_RUNTIME_DIR="/run/user/$(id -u)"
+          export XDG_RUNTIME_DIR
+          sleep 3
+          systemctl --user set-environment DISPLAY=:99
+          python3 .github/update-from-2.0.py old/*.deb new/*.deb

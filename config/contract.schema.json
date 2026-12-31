@@ -1373,6 +1373,57 @@
       "title": "NamesFile",
       "type": "object"
     },
+    "NumbersFile": {
+      "additionalProperties": false,
+      "description": "numbers.json: what the individuals that an outside system knows were\ncalled, which only the web application writes. A number goes from one\nanimal to another, such as with the collar of one that left; a life number\ndoes not. The names in the other files stay as they were given.",
+      "properties": {
+        "version": {
+          "const": 1,
+          "default": 1,
+          "title": "Version",
+          "type": "integer"
+        },
+        "checked": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "When that was last looked at, in the local time of the computer.",
+          "title": "Checked"
+        },
+        "known": {
+          "additionalProperties": {
+            "items": {
+              "minLength": 1,
+              "pattern": "\\S",
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "default": {},
+          "description": "By the long number each carries for life: its names, the last one its\nname now.",
+          "title": "Known",
+          "type": "object"
+        },
+        "renumbered": {
+          "default": {},
+          "patternProperties": {
+            "^[a-f0-9]{32}$": {
+              "$ref": "#/$defs/Renumbered"
+            }
+          },
+          "title": "Renumbered",
+          "type": "object"
+        }
+      },
+      "title": "NumbersFile",
+      "type": "object"
+    },
     "PlaceEvent": {
       "additionalProperties": false,
       "description": "What happened at a place where another system knows who is there, such\nas a milking robot. Whom it refused leaves it at once.",
@@ -1571,6 +1622,31 @@
         }
       },
       "title": "ReadsFile",
+      "type": "object"
+    },
+    "Renumbered": {
+      "additionalProperties": false,
+      "description": "What a sighting is called since its individual got another number.",
+      "properties": {
+        "was": {
+          "description": "The name that names.json or provided.json has for it. With another one\nthere, given since, this says nothing.",
+          "minLength": 1,
+          "pattern": "\\S",
+          "title": "Was",
+          "type": "string"
+        },
+        "now": {
+          "minLength": 1,
+          "pattern": "\\S",
+          "title": "Now",
+          "type": "string"
+        }
+      },
+      "required": [
+        "was",
+        "now"
+      ],
+      "title": "Renumbered",
       "type": "object"
     },
     "SeenFile": {
@@ -1990,6 +2066,9 @@
     "names": {
       "$ref": "#/$defs/NamesFile"
     },
+    "numbers": {
+      "$ref": "#/$defs/NumbersFile"
+    },
     "provided": {
       "$ref": "#/$defs/ProvidedFile"
     },
@@ -2043,6 +2122,7 @@
     "recording",
     "review",
     "names",
+    "numbers",
     "provided",
     "places",
     "seen",

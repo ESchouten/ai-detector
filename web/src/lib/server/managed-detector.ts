@@ -295,7 +295,8 @@ export class ManagedDetector {
 			config,
 			(command) => tell(child, command),
 			(message) => this.log.append(`${new Date().toISOString()} ${message}\n`),
-			closed.signal
+			closed.signal,
+			this.options.meet
 		);
 		child.on('spawn', () => {
 			if (this.state.phase !== 'starting') return;

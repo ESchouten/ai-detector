@@ -1,5 +1,6 @@
 import path from 'node:path';
 import { APP_CONFIG_PATH, DATA_DIRECTORY, DETECTOR_EXECUTABLE } from './application-paths';
+import { individuals } from './individuals';
 import { ManagedDetector } from './managed-detector';
 import { installationNotes, noteOutages } from './installation-notes';
 import type { RuntimeStatus } from '../runtime';
@@ -16,7 +17,8 @@ import { watchState } from '../camera-history';
 
 export const detector = new ManagedDetector({
 	executable: DETECTOR_EXECUTABLE,
-	dataDirectory: DATA_DIRECTORY
+	dataDirectory: DATA_DIRECTORY,
+	meet: (kind, known) => individuals.of(kind).renumber(known)
 });
 let storageCheckedAt = 0;
 let storageWarning: string | undefined;

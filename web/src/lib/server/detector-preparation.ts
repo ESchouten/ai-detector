@@ -4,6 +4,7 @@ import { existsSync } from 'node:fs';
 import { rm } from 'node:fs/promises';
 import path from 'node:path';
 import { createInterface } from 'node:readline';
+import type { KnownIndividual } from '../generated/contract.ts';
 import type { AiConnection, Config } from '../schema.ts';
 import { UserError } from '../user-error.ts';
 import { writeJson } from './json-file.ts';
@@ -18,6 +19,8 @@ import {
 export interface DetectorOptions {
 	executable: string;
 	dataDirectory: string;
+	/** Takes in whom an outside system knows now. */
+	meet?: (kind: string, individuals: KnownIndividual[]) => Promise<void>;
 }
 
 /** Temporary configuration checks and runtime dependencies, before process supervision begins. */

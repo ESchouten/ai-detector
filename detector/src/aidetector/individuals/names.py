@@ -3,7 +3,7 @@
 from collections.abc import Mapping
 from dataclasses import dataclass, field
 
-from aidetector.contract.individuals import Given, NamesFile
+from aidetector.contract.individuals import Given, NamesFile, Renumbered
 
 # What `Given.by` says when it was a person.
 PERSON = "person"
@@ -44,6 +44,7 @@ class Names:
         said: tuple[int, int] | None,
         file: NamesFile,
         provided: Mapping[str, Given],
+        renumbered: Mapping[str, Renumbered] | None = None,
     ) -> "Names":
         own = {
             sighting: given
@@ -51,6 +52,9 @@ class Names:
             if sighting not in file.names and sighting not in file.unnamed
         }
         called = {sighting: given.name for sighting, given in own.items()} | file.names
+        for sighting, name in (renumbered or {}).items():
+            if called.get(sighting) == name.was:
+                called[sighting] = name.now
         yes = {sighting for sighting, given in own.items() if given.confirmed}
         return cls(
             called,

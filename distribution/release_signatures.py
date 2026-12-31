@@ -9,7 +9,7 @@ from cryptography.hazmat.primitives.asymmetric.ed25519 import (
 )
 
 # What a signature is for, so that a list for one system is none for the other. The app checks it
-# (Updater.kt), and so does version 1.0 on Windows.
+# (Updater.kt), and so do versions 1.0 and 2.0 on Windows.
 PURPOSES = {
     "windows-x64": b"AI Detector Windows updates v1\n",
     "macos-arm64": b"AI Detector macOS updates v1\n",

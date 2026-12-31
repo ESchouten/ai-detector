@@ -1,7 +1,7 @@
 """What a release adds to the published lists of updates, by updates.py as CI runs it.
 
 The lists are on a server of the test's own. On a Mac with Sparkle's tools (SPARKLE_SDK) those make
-and check the list for version 1.0; elsewhere two stand-ins do.
+and check the list for versions 1.0 and 2.0; elsewhere two stand-ins do.
 """
 
 import http.server
@@ -191,7 +191,7 @@ class MacTest(UpdatesTest):
         )
 
     def sparkle(self) -> list[tuple[str | None, str | None, str]]:
-        """Build, channel and address of what version 1.0 on the Mac is offered."""
+        """Build, channel and address of what versions 1.0 and 2.0 on the Mac are offered."""
         items = ET.parse(self.published / "appcast.xml").findall("./channel/item")
         return [
             (

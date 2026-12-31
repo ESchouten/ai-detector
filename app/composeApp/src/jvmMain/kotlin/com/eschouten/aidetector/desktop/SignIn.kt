@@ -9,7 +9,7 @@ object SignIn {
 
   private const val NAME = "AI Detector"
 
-  /** Where version 1.0 was, so that this one takes its place. */
+  /** Where versions 1.0 and 2.0 were, so that this one takes their place. */
   private const val WINDOWS = """HKCU\Software\Microsoft\Windows\CurrentVersion\Run"""
   private const val MAC = "io.github.eschouten.ai-detector"
   private val agent = File(Installation.home, "Library/LaunchAgents/$MAC.plist")

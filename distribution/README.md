@@ -8,9 +8,9 @@ The [user guide](../README.md#install) lists the supported systems and the downl
 
 - **macOS**: `AI Detector.app`, dragged from the disk image to Applications.
 - **Windows**: the program for the current user, in `%LOCALAPPDATA%\AIDetector\current`, with shortcuts on the desktop and in the Start menu.
-- **Ubuntu**: a package with the program under `/opt/ai-detector`, an entry among the applications and one that opens it at sign-in. It also adds our apt index to the system, for updates. A preview does not, and is replaced by hand: Ubuntu would put the last release in its place, which has a higher number. An update closes the app, and opens it again for whoever had it open.
+- **Ubuntu**: a package with the program under `/opt/ai-detector`, an entry among the applications and one that opens it at sign-in. It also adds our apt index to the system, for updates. A preview does not, and is replaced by hand: Ubuntu would put the last release in its place, which has a higher number. An update closes the app, and opens it again for whoever is signed in and had it watching.
 
-The app opens at sign-in, under that user's account, with its window hidden: by a LaunchAgent on macOS, the registry's Run key on Windows, and on Ubuntu an entry in `~/.config/autostart` that goes before the package's own in `/etc/xdg/autostart`. **Settings → This computer** turns it off. It is not a service that watches before anyone signs in. Where a desktop shows no icon beside the clock, as GNOME without an extension, the app goes on without one, and opening it again shows its window.
+The app opens at sign-in, under that user's account, with its window hidden: by a LaunchAgent on macOS, the registry's Run key on Windows, and on Ubuntu an entry in `~/.config/autostart` that goes before the package's own in `/etc/xdg/autostart`. **Settings → Updates and starting up** turns it off. It is not a service that watches before anyone signs in. Where a desktop shows no icon beside the clock, as GNOME without an extension, the app goes on without one, and opening it again shows its window.
 
 Releases are not notarized by Apple or signed with a Windows publisher certificate, so macOS may ask for approval in Privacy & Security, and Windows may show SmartScreen or block the installer under Smart App Control. The first download must therefore come from the official repository. Updates after that are checked with a key that is built into the installed copy; see [how updates are trusted](#how-updates-are-trusted).
 
@@ -20,16 +20,16 @@ Settings, models and recordings are in the [data folder](../README.md#good-to-kn
 
 [Velopack](https://docs.velopack.io/integrating/overview) installs and updates the app on Windows and the Mac. Its `vpk` tool is pinned in `dotnet-tools.json`, and the .NET SDK it runs on in `toolchain.json`.
 
-One list per system, `releases.win.json` and `releases.osx.json` of the fixed GitHub release **app-update-channels**, offers the newest official release and the newest preview. The app reads it a minute after it starts and then every twelve hours, and says once in a notification when there is a newer version. That is installed under **Settings → This computer**, never silently: the app downloads the whole package, checks its size and SHA-256 by the signed list, stops the server, which lets the detector finish, and hands the package to Velopack's updater, which puts it in place and starts the new version. When a download or a check fails, the running version stays as it is. **Previews too** also offers previews; it starts on for an installed preview and off for an official release. Turned off, a computer on a preview waits for the next official release: an update never goes back.
+One list per system, `releases.win.json` and `releases.osx.json` of the fixed GitHub release **app-update-channels**, offers the newest official release and the newest preview. The app reads it a minute after it starts and then every twelve hours, and says once in a notification when there is a newer version. That is installed under **Settings → Updates and starting up**, never silently: the app downloads the whole package, checks its size and SHA-256 by the signed list, stops the server, which lets the detector finish, and hands the package to Velopack's updater, which puts it in place and starts the new version. When a download or a check fails, the running version stays as it is. **Previews too** also offers previews; it starts on for an installed preview and off for an official release. Turned off, a computer on a preview waits for the next official release: an update never goes back.
 
 Packages are always whole. Velopack makes no deltas here, so what is installed is exactly what the signed list vouches for.
 
-Ubuntu updates the package with the system's other software, from the signed apt index on the latest official release. The app quits before its files are replaced, and opens again for whoever had it open. A preview there is replaced by the next official release.
+Ubuntu updates the package with the system's other software, from the signed apt index on the latest official release. The app quits before its files are replaced, and opens again for whoever is signed in and had it watching. A preview there is replaced by the next official release.
 
-### From version 1.0
+### From versions 1.0 and 2.0
 
-- **Windows**: 1.0 reads the same `releases.win.json`, signed the same way, and installs the new version as its next update.
-- **Mac**: 1.0 updates with Sparkle, so every Mac release also adds its disk image to `appcast.xml`, signed with the same key. Sparkle requires that the app in it carries that key (`SUPublicEDKey`) and the build version (`CFBundleVersion`). The new app then updates with Velopack.
+- **Windows**: they read the same `releases.win.json`, signed the same way, and install the new version as their next update.
+- **Mac**: they update with Sparkle, so every Mac release also adds its disk image to `appcast.xml`, signed with the same key. Sparkle requires that the app in it carries that key (`SUPublicEDKey`) and the build version (`CFBundleVersion`). The new app then updates with Velopack.
 
 ## How updates are trusted
 
@@ -45,7 +45,7 @@ The app is the program people open; [the app's architecture](../app/ARCHITECTURE
 
 ## Port 80 on Linux
 
-The server takes port 80 when it may, else 8070 or the next free one up to 8079, which stays clear of 8099 and 8080, where Agrigate can be. On Ubuntu a program needs root or a file capability for port 80, and a file capability would make Linux ignore the relative library paths the frozen detector loads its libraries by, so the Ubuntu package grants none: there it uses 8070. Version 1.0 granted the capability to its web server, which was another program.
+The server takes port 80 when it may, else 8070 or the next free one up to 8079, which stays clear of 8099 and 8080, where Agrigate can be. On Ubuntu a program needs root or a file capability for port 80, and a file capability would make Linux ignore the relative library paths the frozen detector loads its libraries by, so the Ubuntu package grants none: there it uses 8070. Versions 1.0 and 2.0 granted the capability to their web server, which was another program.
 
 ## Windows NVIDIA runtime
 
@@ -97,9 +97,9 @@ Fast checks:
 uv run --project detector --extra default --extra server --with-requirements distribution/requirements.txt python -m pytest distribution -n logical
 ```
 
-They use temporary folders and public test keys, and install nothing. Some need more and are skipped without it: the Ubuntu package `dpkg-deb` and `desktop-file-validate`, the Windows package the .NET SDK, and the NVIDIA installation Windows with `NVIDIA_RUNTIME_BUNDLE` set to a staged runtime. On a Mac with `SPARKLE_SDK` set to Sparkle's tools (`macos/sparkle.sh DIR`), those make the list for version 1.0 instead of a stand-in.
+They use temporary folders and public test keys, and install nothing. Some need more and are skipped without it: the Ubuntu package `dpkg-deb` and `desktop-file-validate`, the Windows package the .NET SDK, and the NVIDIA installation Windows with `NVIDIA_RUNTIME_BUNDLE` set to a staged runtime. On a Mac with `SPARKLE_SDK` set to Sparkle's tools (`macos/sparkle.sh DIR`), those make the list for versions 1.0 and 2.0 instead of a stand-in.
 
-What no check here establishes: an update from 1.0 or between two new versions on Windows and the Mac, opening at sign-in, and detection on real hardware.
+What no check here establishes: an update from 2.0 or between two new versions on Windows and the Mac, opening at sign-in, and detection on real hardware.
 
 Regenerate the artwork with `swift app/composeApp/icons/render-artwork.swift` and `python app/composeApp/icons/render-ico.py`. The first renders the Mac icon, the disk image's background and the icons of the browser, Android and iPhone apps from the SVGs beside it.
 

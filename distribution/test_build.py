@@ -94,7 +94,7 @@ class BuildTest(unittest.TestCase):
                 "build": "42.0.0",
             },
         )
-        # And version 1.0 on the Mac sees in it what an update has to have.
+        # And versions 1.0 and 2.0 on the Mac see in it what an update has to have.
         self.assertEqual(
             plistlib.loads((app / "Contents/Info.plist").read_bytes()),
             {

@@ -1,6 +1,18 @@
 # Upgrading the detector
 
-What someone who comes from version 1.0, or reads the detector's files from other software, needs to know or do. The application upgrades by itself; changes that need no action are in the Git history, not here.
+What someone who updates, or reads the detector's files from other software, needs to know or do. The application upgrades by itself; changes that need no action are in the Git history, not here. Coming from version 2.0, only the first part is new.
+
+## The web app of versions 1.0 and 2.0
+
+The web app is replaced by an app for the computer, the browser and phones, with its server in the detector, `aidetector --serve`. An installed application updates to it as to any other version, keeps its settings, recordings and connected phones, and goes on watching. What needs doing:
+
+- **Ubuntu**: the app is found at port 8070 instead of 80, so `http://<computer>:8070`. A bookmark or a phone's home-screen link to the old address needs the new one. Why is in the [distribution guide](../distribution/README.md#port-80-on-linux).
+- **A Mac with "Open at login" on**: the Mac goes on opening the app, with its window. To have it beside the clock only, take AI Detector out of the list under **System Settings → General → Login Items**, and turn on **Open when you sign in** in the app, under **Settings → Updates and starting up**.
+- **A computer where the web app was at port 8080 to 8089**, because another program had port 80: the app moves to 80 if that is free now, else to 8070 to 8079. Bookmarks need the new address, which **Settings → Phones and computers** shows.
+- **Docker**: the image holds no Node any more. `PORT` is read as before. A Compose file that runs its own `command` or `entrypoint` runs `/app/server` instead of `node /app/node-server.mjs`.
+- **From source**: the server's packages are the extra `server`, so `uv sync --extra default --extra server`; a detector that runs without the server needs only an inference extra.
+
+The files `desktop-instance.json` and `desktop-shutdown.json` in the data folder are no longer used and can be deleted.
 
 ## Settings of version 1.0
 
@@ -51,16 +63,6 @@ becomes:
 
 A camera's ID is what its recordings are kept under. Those of version 1.0 carry the first 12 characters of the SHA-256 of its address, as in `metadata.json`: use them as the ID to keep the recordings with the camera.
 
-## The app of version 1.0
-
-The web app of version 1.0 is replaced by an app for the computer, the browser and phones, with its server in the detector, `aidetector --serve`. An installed application updates to it by itself and keeps its settings, recordings and sign-in preference. What needs doing:
-
-- **Ubuntu**: the app is found at port 8070 instead of 80, so `http://<computer>:8070`. A bookmark or a phone's home-screen link to the old address needs the new one. Why is in the [distribution guide](../distribution/README.md#port-80-on-linux).
-  Version 1.0 closes for an update and does not open again. Open AI Detector once after this one, and it goes on watching. Later updates open it again if it was open.
-- **A computer where version 1.0 was at port 8080 to 8089**, because another program had port 80: the app moves to 80 if that is free now, else to 8070 to 8079. Agrigate can be at 8080. Bookmarks need the new address, which **Settings → Phones and computers** shows.
-- **Docker**: the image holds no Node any more. `PORT` is read as before. A Compose file that runs its own `command` or `entrypoint` runs `/app/server` instead of `node /app/node-server.mjs`.
-- **From source**: the server's packages are the extra `server`, so `uv sync --extra default --extra server`; a detector that runs without the server needs only an inference extra.
-
 ## Calving Catcher and the raised tail
 
 Calving Catcher now looks for a raised tail too, once **Raised tail** is switched on in the detector's settings, so the separate preset for it is gone. A detector made from that preset goes on with the settings it has, but gets no newer model. To replace it, add a second Calving Catcher with only **Raised tail** on. In one detector with the signs of a birth, a raised tail rings the same phone alarm.
@@ -77,7 +79,7 @@ The NVIDIA driver has to be of branch 580 or newer. With an older one detection 
 
 - Recordings stay where they were, `detections/<category>/<stage>/<timestamp>/`, with the same files. `metadata.json` also names the `detector` and, when individuals are followed, the `individuals`.
 - A webhook carries everything that `metadata.json` says. The fields it had in version 1.0 are still there under the same names; `crop` is the picture, as before.
-- `--managed` takes the place of `--control-stdin`, `--status-json` and `--live-preview`: the detector and the program that started it exchange [messages](ARCHITECTURE.md#the-connection-with-the-server) over its output and input. The folder `live/` and the files `desktop-instance.json` and `desktop-shutdown.json` are no longer used and can be deleted.
+- `--managed` takes the place of `--control-stdin`, `--status-json` and `--live-preview`: the detector and the program that started it exchange [messages](ARCHITECTURE.md#the-connection-with-the-server) over its output and input. The folder `live/` is no longer used and can be deleted.
 
 ## Identities of test versions
 

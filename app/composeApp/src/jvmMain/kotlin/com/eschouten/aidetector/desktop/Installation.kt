@@ -14,14 +14,14 @@ object Installation {
 
   val home = File(System.getProperty("user.home"))
 
-  /** The same folder as the server's own choice (aidetector.server.paths), and as version 1.0 had. */
+  /** The same folder as the server's own choice (aidetector.server.paths), and as before this app. */
   val data: File = System.getenv("AIDETECTOR_DATA_DIR")?.let(::File) ?: when (os) {
     Os.Windows -> File(System.getenv("LOCALAPPDATA") ?: "$home/AppData/Local", "AI Detector")
     Os.Mac -> File(home, "Library/Application Support/AI Detector")
     Os.Linux -> File(System.getenv("XDG_DATA_HOME") ?: "$home/.local/share", "ai-detector")
   }
 
-  /** Nothing was set on this computer yet, also not by version 1.0. */
+  /** Nothing was set on this computer yet, also not by an earlier version. */
   val isNew get() = !File(data, "config.json").exists() && !File(data, "app.json").exists()
 
   /** The program that a person starts; none when it runs from a build. */

@@ -178,7 +178,7 @@ def build_app(target: Target, detector: Path, args) -> Path:
         }
         (resources / "release.json").write_text(json.dumps(release), "utf-8")
         if target.name == "macos-arm64":
-            # Version 1.0 updates by these. It takes only an app with the key it has itself.
+            # Versions 1.0 and 2.0 update by these. They take only an app with the key they have.
             about = app / "Contents/Info.plist"
             values = plistlib.loads(about.read_bytes()) | {
                 "CFBundleShortVersionString": args.version,

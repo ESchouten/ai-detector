@@ -35,7 +35,7 @@ def release_config(ref: str, repository: str, run_number: int) -> dict[str, str]
         "channel": "stable" if official else "preview",
         "tag": tag,
         "release_url": f"{downloads}/{quote(tag, safe='')}",
-        # Installed apps read what is new here, those of version 1.0 too.
+        # Installed apps read what is new here, those of versions 1.0 and 2.0 too.
         "feed_url": f"{downloads}/app-update-channels",
     }
 

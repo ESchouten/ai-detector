@@ -30,7 +30,7 @@ Watching goes on when you close the window: AI Detector stays beside the clock. 
 
 - **Other devices.** Under **Settings → Phones and computers** the app shows a code that you scan with a phone, or fill in at `http://aidetector.local/` or `http://<computer-IP>/` in a browser on the same network. If another program on the computer already uses port 80, the server moves to `:8070`, or the next number up; on Ubuntu it always does. The app shows the right address. The connection is not encrypted, so use a network you trust.
 - **Opening at sign-in.** AI Detector opens when you sign in to the computer, without its window. **Settings → Updates and starting up** turns that off.
-- **New versions.** On Windows and the Mac, AI Detector looks for one twice a day, and **Settings → Updates and starting up** installs it. Ubuntu updates it with the system's other software; if it was open then, it opens again. A detector made from a preset gets better models by itself.
+- **New versions.** On Windows and the Mac, AI Detector looks for one twice a day, and **Settings → Updates and starting up** installs it. Ubuntu updates it with the system's other software; if it was watching then, it goes on. A detector made from a preset gets better models by itself.
 - **Your data.** Settings, models and recordings live outside the program, and uninstalling leaves them in place. Back up the whole folder:
   - Windows: `%LOCALAPPDATA%\AI Detector`
   - macOS: `~/Library/Application Support/AI Detector`

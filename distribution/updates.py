@@ -2,8 +2,8 @@
 
 A list offers the newest release and the newest preview. Each new one takes the place of the one
 before it in the list that is published, which is then signed again with the release key. The app
-reads Velopack's list (Feed.kt), and so does version 1.0 on Windows. Version 1.0 on the Mac reads
-Sparkle's, which offers it the disk image of this app.
+reads Velopack's list (Feed.kt), and so do versions 1.0 and 2.0 on Windows. On the Mac those read
+Sparkle's, which offers them the disk image of this app.
 """
 
 import argparse

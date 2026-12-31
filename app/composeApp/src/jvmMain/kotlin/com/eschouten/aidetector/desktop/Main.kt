@@ -81,8 +81,8 @@ fun main(args: Array<String>) {
     "--quit" in args -> exitProcess(if (one.ask(OneApp.Ask.Quit)) 0 else 1)
     one.ask(if (background) OneApp.Ask.Nothing else OneApp.Ask.Show) -> return
   }
-  // An entry of version 1.0, or of a copy that was elsewhere, has to become one of this copy. One
-  // that is only tried, with a folder of its own, leaves it alone.
+  // An entry of version 2.0 and before, or of a copy that was elsewhere, has to become one of this
+  // copy. One that is only tried, with a folder of its own, leaves it alone.
   if (System.getenv("AIDETECTOR_DATA_DIR") == null && (isNew || SignIn.isOn)) SignIn.set(true)
 
   val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)

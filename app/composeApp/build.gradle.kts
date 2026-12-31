@@ -110,7 +110,7 @@ compose.desktop.application {
     appResourcesRootDir = beside
     macOS {
       iconFile = file("icons/AI Detector.icns")
-      // That of version 1.0, so that it is the same app to the Mac.
+      // That of versions 1.0 and 2.0, so that it is the same app to the Mac.
       bundleID = "io.github.eschouten.ai-detector"
       minimumSystemVersion = "14.0"
       infoPlist {

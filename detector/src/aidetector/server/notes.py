@@ -59,8 +59,8 @@ class PairedDevice(BaseModel):
     name: str
     hash: str
     created: float
-    """In milliseconds since the epoch, as version 1.0 noted it, and so is
-    `expires`."""
+    """In milliseconds since the epoch, as versions 1.0 and 2.0 noted it, and
+    so is `expires`."""
     expires: float
     push: Subscription | None = None
     """For who wants alerts on this phone."""

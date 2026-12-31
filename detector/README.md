@@ -2,7 +2,7 @@
 
 The Python detector reads cameras or recorded media, groups YOLO observations into events, can compare them with local reviews or verify them with a vision language model, and delivers them to disk, Telegram or HTTP endpoints.
 
-Most people use it through the [complete application](../README.md). This guide is for running it by itself and for working on it. Coming from version 1.0, read [MIGRATION.md](MIGRATION.md).
+Most people use it through the [complete application](../README.md). This guide is for running it by itself and for working on it. Coming from an earlier version, read [MIGRATION.md](MIGRATION.md).
 
 ## Run it
 

@@ -82,9 +82,8 @@ class LinuxTest(InstallerTest):
         """`fuser` finds who uses a program. The app ends when it is told, and the detector two
         looks later."""
         left = self.root / "left"
-        fuser = self.root / "fuser"
-        fuser.write_text(
-            f"#!{sys.executable}\n"
+        self.stand_in(
+            "fuser",
             "import pathlib, sys\n"
             f"left = pathlib.Path({str(left)!r})\n"
             "looks = int(left.read_text())\n"
@@ -96,18 +95,44 @@ class LinuxTest(InstallerTest):
             "    left.write_text(str(max(looks - 1, 0)))\n"
             "    sys.exit(looks == 0)\n"
             "else:\n"
-            "    sys.exit(looks < 3)\n"
+            "    sys.exit(looks < 3)",
+            sys.executable,
         )
-        fuser.chmod(0o755)
         left.write_text("3")
+        self.maintain("prerm", "remove")
+        self.assertEqual(left.read_text(), "0")
+
+    def test_an_upgrade_opens_it_again_for_whoever_had_it_watching(self):
+        for user, watching in {"1000": True, "1001": False}.items():
+            data = self.root / user / ".local/share/ai-detector"
+            data.mkdir(parents=True)
+            notes = json.dumps({"monitoring": watching}, indent=2)
+            (data / "app.json").write_text(notes)
+        opened = self.root / "opened"
+        self.stand_in("loginctl", "printf ' 1000 anna\\n 1001 bert\\n 1002 carl\\n'")
+        self.stand_in("getent", f'echo "name:x:$2:$2::{self.root}/$2:/bin/sh"')
+        # Without a session to open it in, the upgrade succeeds all the same.
+        self.stand_in("systemd-run", f"echo \"$@\" >> '{opened}'; exit 1")
+
+        self.maintain("postinst", "configure", "")
+        self.assertFalse(opened.exists())
+        self.maintain("postinst", "configure", "2.0.0")
+        (once,) = opened.read_text().splitlines()
+        self.assertIn("--machine=anna@.host", once)
+        self.assertTrue(once.endswith("/opt/ai-detector/bin/AI Detector --background"))
+
+    def stand_in(self, command, script, runner="/bin/sh"):
+        (self.root / command).write_text(f"#!{runner}\n{script}\n")
+        (self.root / command).chmod(0o755)
+
+    def maintain(self, script, *arguments):
         path = f"{self.root}{os.pathsep}{os.environ['PATH']}"
         subprocess.run(
-            ["sh", LINUX / "DEBIAN/prerm", "remove"],
+            ["sh", LINUX / "DEBIAN" / script, *arguments],
             env={**os.environ, "PATH": path},
             check=True,
             timeout=20,
         )
-        self.assertEqual(left.read_text(), "0")
 
 
 @unittest.skipUnless(shutil.which("dotnet"), "Needs .NET, for Velopack's vpk")

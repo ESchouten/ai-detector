@@ -192,8 +192,8 @@ def for_detector(settings: Settings) -> Settings:
 
 
 def _js(value: Any) -> str:
-    """JSON as a browser writes it, with sorted keys: the versions that the
-    web application of version 1.0 saved have to come out the same here."""
+    """JSON as a browser writes it, with sorted keys: the versions that the web
+    app of versions 1.0 and 2.0 saved have to come out the same here."""
     match value:
         case dict():
             pairs = (f"{_js(key)}:{_js(value[key])}" for key in sorted(value))

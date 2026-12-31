@@ -109,10 +109,7 @@ def goes_on(known):
 
 def windows(setup, package):
     subprocess.run([setup, "--silent"], check=True, timeout=300)
-    until("2.0 opened", running)
-    # Its first start asks whether to open at sign-in, the second does not.
-    subprocess.run(["taskkill", "/F", "/T", "/IM", "AI Detector.exe"])
-    until("nothing runs", lambda: not running(), 30)
+    until("2.0 is there", (APP / "current/ai-detector-web.exe").exists, 60)
     subprocess.run(["reg", "add", RUN, "/v", "AI Detector", "/d", f'"{PROGRAM}"', "/f"], check=True)
     prepare()
     subprocess.Popen([PROGRAM])

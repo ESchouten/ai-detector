@@ -16,40 +16,30 @@ defaults:
 
 jobs:
   update:
-    strategy:
-      fail-fast: false
-      matrix:
-        os: [windows-latest]
-    runs-on: ${{ matrix.os }}
-    timeout-minutes: 45
+    runs-on: windows-latest
+    timeout-minutes: 60
     env:
       GH_TOKEN: ${{ github.token }}
       PYTHONUTF8: 1
     steps:
       - uses: actions/checkout@v7
+      - uses: ./.github/actions/setup-distribution
+      - uses: ./.github/actions/setup-app
       - uses: actions/download-artifact@v8
         with:
-          name: trial-${{ matrix.os }}
-          path: new
-          # Built from 7c140b1f.
+          name: trial-windows-latest
+          path: before
+          # Built from 7c140b1f, with the same detector.
           run-id: 52999415481
           github-token: ${{ github.token }}
-      - name: On Windows
-        if: runner.os == 'Windows'
+      - run: uv pip install --requirement distribution/requirements.txt
+      - name: Build the app again around that detector
+        run: |
+          python -m zipfile -e before/*.nupkg before/all
+          python distribution/build.py all --detector before/all/lib/app/app/resources/aidetector --version 0.0.900 \
+            --update-feed https://updates.invalid --build-version 900.0.0 --public-key "$(jq -r .publicKey distribution/fixtures/signed-update.json)"
+      - name: Update 2.0 to it
         run: |
           gh release download test-run-52741342651 -p '*setup.zip' -D old
           python -m zipfile -e old/*.zip old
-          python .github/update-from-2.0.py old/*.exe new/*.nupkg
-      - name: On Ubuntu
-        if: runner.os == 'Linux'
-        run: |
-          gh release download test-run-52741342651 -p '*.deb' -D old
-          sudo apt-get update -qq
-          sudo apt-get install -y -qq xvfb
-          Xvfb :99 &
-          sudo loginctl enable-linger "$USER"
-          XDG_RUNTIME_DIR="/run/user/$(id -u)"
-          export XDG_RUNTIME_DIR
-          sleep 3
-          systemctl --user set-environment DISPLAY=:99
-          python3 .github/update-from-2.0.py old/*.deb new/*.deb
+          python .github/update-from-2.0.py old/*.exe application-dist/*.nupkg

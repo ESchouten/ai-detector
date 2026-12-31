@@ -8,48 +8,18 @@ on:
 
 permissions:
   contents: read
+  actions: read
 
 defaults:
   run:
     shell: bash
 
 jobs:
-  build:
-    strategy: &systems
+  update:
+    strategy:
       fail-fast: false
       matrix:
         os: [windows-latest, ubuntu-24.04]
-    runs-on: ${{ matrix.os }}
-    timeout-minutes: 90
-    env:
-      YOLO_AUTOINSTALL: 'false'
-      ULTRALYTICS_SKIP_REQUIREMENTS_CHECKS: '1'
-    steps:
-      - uses: actions/checkout@v7
-      - uses: ./.github/actions/setup-distribution
-      - uses: ./.github/actions/setup-app
-      - run: uv pip install --requirement distribution/requirements.txt
-      - run: python distribution/build.py detector --ref test-0.0.900
-      - run: |
-          updates=()
-          if [ "$RUNNER_OS" = Windows ]; then
-            # The public test key: nothing here is ever published.
-            updates=(--update-feed https://updates.invalid --build-version 900.0.0 --public-key "$(jq -r .publicKey distribution/fixtures/signed-update.json)")
-          fi
-          python distribution/build.py all --detector "$DETECTOR" --version 0.0.900 "${updates[@]}"
-      - uses: actions/upload-artifact@v7
-        with:
-          name: trial-${{ matrix.os }}
-          path: |
-            application-dist/*.deb
-            application-dist/*.nupkg
-          if-no-files-found: error
-          compression-level: 0
-          retention-days: 2
-
-  update:
-    needs: build
-    strategy: *systems
     runs-on: ${{ matrix.os }}
     timeout-minutes: 45
     env:
@@ -61,11 +31,14 @@ jobs:
         with:
           name: trial-${{ matrix.os }}
           path: new
+          # Built from 7c140b1f.
+          run-id: 52999415481
+          github-token: ${{ github.token }}
       - name: On Windows
         if: runner.os == 'Windows'
         run: |
           gh release download test-run-52741342651 -p '*setup.zip' -D old
-          unzip -q old/*.zip -d old
+          python -m zipfile -e old/*.zip old
           python .github/update-from-2.0.py old/*.exe new/*.nupkg
       - name: On Ubuntu
         if: runner.os == 'Linux'

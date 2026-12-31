@@ -30,8 +30,8 @@ PICTURE = (
 )
 
 
-def say(*words):
-    print(time.strftime("%H:%M:%S"), *words, flush=True)
+def say(*words, sep=" "):
+    print(time.strftime("%H:%M:%S"), *words, sep=sep, flush=True)
 
 
 def until(what, check, seconds=240):

@@ -43,15 +43,15 @@ from aidetector.server.settings.model import (
     written,
 )
 from aidetector.server.settings.presets import (
-    DETECTION,
+    GIVEN,
     IdentityPreset,
     PresetDetector,
     classes_of,
-    detection_of,
-    detection_version,
     identity_version,
     in_mode,
     name_of,
+    preset_settings,
+    preset_version,
 )
 
 logger = logging.getLogger(__name__)
@@ -156,7 +156,7 @@ def from_preset(
             "preset": {
                 "id": choice.id,
                 **({"mode": choice.mode} if choice.mode else {}),
-                "version": detection_version(preset),
+                "version": preset_version(preset),
                 "auto_update": choice.auto_update,
             },
         }
@@ -200,12 +200,12 @@ def _moved_on(detector: DetectorConfig, presets: DetectorPresets) -> DetectorCon
     preset = presets.get(_file(followed) or "")
     if not followed or not preset or not followed.auto_update:
         return detector
-    given, newer = _given(detector), detection_of(preset)
+    given, newer = _given(detector), preset_settings(preset)
     gone = tuple(name for name in _named(given) if name not in _named(newer))
-    settings = with_changes(newer, given, detection_of(detector))
+    settings = with_changes(newer, given, preset_settings(detector))
     settings = without_names(settings, gone)
     try:
-        moved = _detecting(detector, settings)
+        moved = _having(detector, settings)
     except ValidationError as error:
         # Such as a class that the preset now follows and a person left out.
         logger.warning("%s keeps its settings: %s", called(detector), faults(error))
@@ -225,7 +225,6 @@ def _moved_on(detector: DetectorConfig, presets: DetectorPresets) -> DetectorCon
     moved = changed(
         moved,
         kind=preset.kind,
-        facts=preset.facts,
         classes_off=off,
         vlm=(*detector.vlm, *brought) if preset.vlm else (),
         preset=_noting(followed, newer, settings),
@@ -238,9 +237,9 @@ def _moved_on(detector: DetectorConfig, presets: DetectorPresets) -> DetectorCon
 
 
 def _given(detector: DetectorConfig) -> Json:
-    """The detection settings as its preset gave them, as far as was noted."""
+    """The settings as its preset gave them, as far as was noted."""
     original = detector.preset.original if detector.preset else {}
-    return as_given(detection_of(detector), original)
+    return as_given(preset_settings(detector), original)
 
 
 def _noting(
@@ -257,7 +256,7 @@ def changes_of(detector: DetectorConfig) -> list[str]:
         return []
     alerts = [written(alert) for alert in detector.exporters.telegram]
     return [
-        *changed_names(detection_of(detector), followed.original),
+        *changed_names(preset_settings(detector), followed.original),
         *(
             name
             for name, given in followed.telegram.items()
@@ -275,15 +274,15 @@ def without_changes(detector: DetectorConfig) -> DetectorConfig:
         for alert in detector.exporters.telegram
     )
     return changed(
-        _detecting(detector, _given(detector)),
+        _having(detector, _given(detector)),
         exporters=changed(detector.exporters, telegram=alerts),
         preset=changed(followed, original={}),
     )
 
 
-def _detecting(detector: DetectorConfig, settings: Json) -> DetectorConfig:
-    """The detector with other detection settings."""
-    others = {k: v for k, v in written(detector).items() if k not in DETECTION}
+def _having(detector: DetectorConfig, settings: Json) -> DetectorConfig:
+    """The detector with others of the settings that a preset gives."""
+    others = {k: v for k, v in written(detector).items() if k not in GIVEN}
     return DetectorConfig.model_validate(others | settings)
 
 
@@ -292,7 +291,7 @@ def _noted(detector: DetectorConfig, before: DetectorConfig | None) -> DetectorC
     That is in the detector itself, or in what it was `before`."""
     if not (followed := detector.preset):
         return detector
-    own = detection_of(detector)
+    own = preset_settings(detector)
     known = (_given(each) for each in (detector, before) if each)
     given = next((g for g in known if version(g) == followed.version), None)
     if given is None or _model(given) != _model(own):
@@ -394,7 +393,7 @@ def as_followed(
     detector = None
     if brought:
         detector = PresetDetector.model_validate(
-            {"kind": preset.kind, **detection_of(settings.detectors[brought])}
+            {"kind": preset.kind, **preset_settings(settings.detectors[brought])}
         )
     given = {k: v for k, v in written(present).items() if k != "preset"}
     return IdentityPreset(

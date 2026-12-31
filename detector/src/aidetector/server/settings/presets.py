@@ -115,24 +115,24 @@ class PresetDetector(ConfigModel):
         ]
 
 
-DETECTION = ("detection", "yolo", "dino")
-"""What a preset sets of how a detector detects."""
+GIVEN = ("facts", "detection", "yolo", "dino")
+"""What a detector has from the preset that it follows, and can be changed."""
 
 
-def detection_of(detector: DetectorConfig | PresetDetector) -> Json:
+def preset_settings(detector: DetectorConfig | PresetDetector) -> Json:
     """What a preset gives a detector: not its name, cameras, question and
     delivery."""
     given = written(detector)
     return {
         "detection": {},
-        **{key: given[key] for key in DETECTION if key in given},
+        **{key: given[key] for key in GIVEN if key in given},
     }
 
 
-def detection_version(detector: DetectorConfig | PresetDetector) -> str:
+def preset_version(detector: DetectorConfig | PresetDetector) -> str:
     """Names those settings. A detector keeps the version it was given, which
     tells later whether it still has them and whether the preset moved on."""
-    return version(detection_of(detector))
+    return version(preset_settings(detector))
 
 
 def classes_of(detector: DetectorConfig | PresetDetector) -> tuple[str, ...]:
@@ -184,7 +184,7 @@ def identity_version(
     """Names the settings an identity preset gives, with its detector's."""
     given = {k: v for k, v in written(individuals).items() if k != "preset"}
     if detector:
-        given["detector"] = detection_of(detector)
+        given["detector"] = preset_settings(detector)
     return version(given)
 
 

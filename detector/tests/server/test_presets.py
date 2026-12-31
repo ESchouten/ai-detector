@@ -26,9 +26,9 @@ from aidetector.server.settings.presets import (
     PresetDetector,
     Presets,
     bundled_directory,
-    detection_of,
-    detection_version,
     detector_models,
+    preset_settings,
+    preset_version,
     with_modes,
 )
 
@@ -83,7 +83,7 @@ def test_the_bundled_detector_presets_are_read_as_they_are_and_get_their_kind(pr
     assert found["cow-catcher"].facts == ("fertility", "inseminated", "production")
     assert found["general"].facts == ()
     assert (
-        detection_of(found["cow-catcher"])["yolo"]
+        preset_settings(found["cow-catcher"])["yolo"]
         == raw("detector", "cow-catcher")["yolo"]
     )
 
@@ -425,26 +425,28 @@ def test_a_detector_with_automatic_updates_off_keeps_its_model_until_they_are_on
 
 
 @pytest.mark.parametrize(
-    "detector",
+    ("more", "saved"),
     [
-        {
-            "yolo": {"model": "yolo11n.pt", "confidence": 0.5},
-            "detection": {"interval": 1},
-        },
-        {
-            "vlm": [{"prompt": "Is it there?", "strategy": "VIDEO"}],
-            "yolo": {"confidence": 0.50, "model": "yolo11n.pt"},
-            "detection": {"interval": 1.0},
-        },
+        ({}, "708de73ca71ea031e1d8231926fd04f8ee4e690b8ff75f85f944227793b982bd"),
+        (
+            {"vlm": [{"prompt": "Is it there?", "strategy": "VIDEO"}]},
+            "708de73ca71ea031e1d8231926fd04f8ee4e690b8ff75f85f944227793b982bd",
+        ),
+        (
+            {"kind": "cow", "facts": ["inseminated"]},
+            "70eb43a2fbbbd5489652d6c8bcae5d4dd45d8e899c017539af90ad927d9ea2c6",
+        ),
     ],
 )
-def test_the_version_of_a_preset_stays_that_of_earlier_releases(detector):
+def test_the_version_of_a_preset_stays_that_of_earlier_releases(more, saved):
     # Settings hold it: computed otherwise, every detector would stop following
     # its preset at the next update.
-    assert (
-        detection_version(PresetDetector.model_validate(detector))
-        == "708de73ca71ea031e1d8231926fd04f8ee4e690b8ff75f85f944227793b982bd"
-    )
+    detector = {
+        **more,
+        "yolo": {"confidence": 0.50, "model": "yolo11n.pt"},
+        "detection": {"interval": 1.0},
+    }
+    assert preset_version(PresetDetector.model_validate(detector)) == saved
 
 
 def test_numbers_are_named_as_a_browser_writes_them():
@@ -502,7 +504,7 @@ def test_a_setting_that_was_changed_stays_and_all_others_follow_the_preset(
     del expected["time_max"]
     assert written(detector.yolo) == expected
     assert detector.detection.interval == 0.5
-    assert detector.preset.version == detection_version(released["cow-catcher"])
+    assert detector.preset.version == preset_version(released["cow-catcher"])
     assert detector.preset.original["yolo"]["confidence"] == 0.6
     assert newer(settings, released, {}) == ({}, {})
     assert note_changes(settings) == settings

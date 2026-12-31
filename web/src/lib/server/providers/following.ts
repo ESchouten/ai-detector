@@ -1,5 +1,5 @@
 import timers from 'node:timers/promises';
-import type { Contract } from '../../generated/contract.ts';
+import type { Contract, KnownIndividual } from '../../generated/contract.ts';
 import type { Config } from '../../schema.ts';
 import { currentLanguage, installationLanguage, runInLanguage } from '../request-language.ts';
 import { connected } from './index.ts';
@@ -12,14 +12,15 @@ const KNOWN_FOR = 10 * 60_000;
 
 /**
  * Follow the systems that are connected while a detector runs, until the signal: tell it what
- * happens at their places and whom they know. `log` hears when one stops answering and when it
- * answers.
+ * happens at their places and whom they know, after `meet` took those in. `log` hears when one stops
+ * answering and when it answers.
  */
 export function followProviders(
 	config: Pick<Config, 'providers'>,
 	tell: (command: Contract['happened' | 'known']) => void,
 	log: (message: string) => void,
-	signal: AbortSignal
+	signal: AbortSignal,
+	meet: (kind: string, individuals: KnownIndividual[]) => Promise<void> = async () => {}
 ): void {
 	for (const [id, provider] of connected(config)) {
 		const { name, kind } = provider;
@@ -35,6 +36,10 @@ export function followProviders(
 			// Whoever started monitoring may read another language than the messages are in.
 			const language = installationLanguage() ?? currentLanguage();
 			const individuals = await runInLanguage({ language }, () => provider.individuals(signal));
+			// Their names go on without it, such as when the disk is full.
+			await meet(kind, individuals).catch(() =>
+				log(/* @wc-ignore */ `Cannot keep who has another number in ${name}`)
+			);
 			tell({ type: 'known', ...from, individuals });
 			return KNOWN_FOR;
 		});

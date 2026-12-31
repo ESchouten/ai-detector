@@ -214,6 +214,102 @@ test('name() rejects a sighting deleted after its summary was cached without ove
 	assert.deepEqual(await folder.nameList(), []);
 });
 
+/** Someone an outside system knows, with the number she carries for life. */
+const cow = (name: string, life: string) => ({
+	name,
+	numbers: [],
+	long_numbers: [life],
+	facts: {}
+});
+
+test('an individual that gets another number keeps her pictures, apart from those of who had it', async (t) => {
+	const { directory, folder } = await individualsFolder(t);
+	const [hers, own, former, moved, late] = ['1', '2', '3', '4', '5'].map(id);
+	await sighting(directory, hers, '2026-10-01T12:00:00');
+	await sighting(directory, own, '2026-10-02T12:00:00');
+	await sighting(directory, former, '2026-10-02T13:00:00');
+	await sighting(directory, moved, '2026-10-02T14:00:00');
+	await provided(directory, {
+		[hers]: { name: '3055', by: 'ear-tag' },
+		[former]: { name: '6', by: 'agrigate' },
+		[moved]: { name: '9', by: 'agrigate' }
+	});
+	await folder.name([own], '3055');
+	const names = async () =>
+		Object.fromEntries((await folder.overview()).named.map(({ name, ids }) => [name, ids]));
+	const files = () =>
+		Promise.all(
+			['names.json', 'provided.json'].map((file) => readFile(path.join(directory, file), 'utf8'))
+		);
+	const given = await files();
+
+	const herd = [cow('3055', 'NL88493055'), cow('6', 'NL64002489'), cow('9', 'NL93662349')];
+	await folder.renumber(herd);
+	assert.deepEqual(await names(), { 6: [former], 9: [moved], 3055: [own, hers] });
+
+	// Cow 6 left, and the heifer got her collar; 9 and 12 changed too.
+	await folder.renumber([cow('6', 'NL88493055'), cow('12', 'NL93662349')]);
+	const today = JSON.parse(
+		await readFile(path.join(directory, 'numbers.json'), 'utf8')
+	).checked.slice(0, 10);
+	const after = { 6: [own, hers], 12: [moved], [`6 (${today})`]: [former] };
+	assert.deepEqual(await names(), after);
+	// Nothing that was given is written over, and looking again changes nothing.
+	assert.deepEqual(await files(), given);
+	await folder.renumber([cow('6', 'NL88493055'), cow('12', 'NL93662349')]);
+	// Nor does a system that does not know anyone yet.
+	await folder.renumber([]);
+	assert.deepEqual(await names(), after);
+
+	// What was still kept under the number of before follows, and she can change once more.
+	await sighting(directory, late, '2026-10-03T12:00:00');
+	await provided(directory, {
+		...JSON.parse(given[1]).names,
+		[late]: { name: '3055', by: 'ear-tag' }
+	});
+	await folder.renumber([cow('21', 'NL88493055'), cow('12', 'NL93662349')]);
+	assert.deepEqual(await names(), {
+		12: [moved],
+		21: [late, own, hers],
+		[`6 (${today})`]: [former]
+	});
+	// Back to the first is as it was given.
+	await folder.renumber([cow('3055', 'NL88493055'), cow('12', 'NL93662349')]);
+	assert.deepEqual((await names())['3055'], [late, own, hers]);
+});
+
+test('two that swap numbers swap their pictures, and a name that is given since stays', async (t) => {
+	const { directory, folder } = await individualsFolder(t);
+	await sighting(directory, id('1'), '2026-10-01T12:00:00');
+	await sighting(directory, id('2'), '2026-10-01T13:00:00');
+	await provided(directory, {
+		[id('1')]: { name: '6', by: 'agrigate' },
+		[id('2')]: { name: '9', by: 'agrigate' }
+	});
+	await folder.renumber([cow('6', 'NL1'), cow('9', 'NL2')]);
+	await folder.renumber([cow('9', 'NL1'), cow('6', 'NL2')]);
+	const lookup = async () => (await folder.nameLookup())(id('1'));
+	assert.equal(await lookup(), '9');
+	await folder.name([id('1')], '6');
+	assert.equal(await lookup(), '6');
+	assert.equal(await (await folder.nameLookup())(id('2')), '6');
+});
+
+test('who had another number before this was kept is known by the tag she wears', async (t) => {
+	const { directory, folder } = await individualsFolder(t);
+	for (const each of ['1', '2', '3', '4'])
+		await sighting(directory, id(each), '2026-10-01T12:00:00');
+	await provided(directory, {
+		[id('1')]: { name: '3055', by: 'ear-tag' },
+		// Carried by two, by nobody, and too short to tell.
+		[id('2')]: { name: '4000', by: 'ear-tag' },
+		[id('3')]: { name: '2467', by: 'agrigate' },
+		[id('4')]: { name: '55', by: 'agrigate' }
+	});
+	await folder.renumber([cow('6', 'NL88493055'), cow('7', 'NL114000'), cow('8', 'NL224000')]);
+	assert.deepEqual(await folder.nameList(), ['6', '55', '2467', '4000']);
+});
+
 test('naming writes the whole names file the detector reads, and a name can be taken off again', async (t) => {
 	const { directory, folder } = await individualsFolder(t);
 	await sighting(directory, id('1'), '2026-10-01T12:00:00');

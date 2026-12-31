@@ -243,13 +243,20 @@ test('a detector is told whom a connected system knows and what happens there, u
 	});
 	const told: Contract['happened' | 'known'][] = [];
 	const log: string[] = [];
+	const met: unknown[] = [];
 	const stopped = new AbortController();
 	t.after(() => stopped.abort());
 	followProviders(
 		{ providers: { agrigate: { url, token } } },
 		told.push.bind(told),
 		log.push.bind(log),
-		stopped.signal
+		stopped.signal,
+		async (kind, individuals) => {
+			// Before the detector hears of them.
+			assert.equal(told.filter(({ type }) => type === 'known').length, 1);
+			met.push([kind, individuals]);
+			throw new Error('disk full');
+		}
 	);
 	// Before the first answer nobody is known, so what is read is nobody's name.
 	assert.deepEqual(told, [{ type: 'known', provider: 'agrigate', kind: 'cow', individuals: [] }]);
@@ -265,9 +272,11 @@ test('a detector is told whom a connected system knows and what happens there, u
 		individuals: herd
 	});
 	assert.equal(happened?.type === 'happened' && happened.events.length, 3);
+	assert.deepEqual(met, [['cow', herd]]);
 	assert.deepEqual(log.toSorted(), [
 		'Agrigate says who is at which place',
-		'Agrigate says who there are'
+		'Agrigate says who there are',
+		'Cannot keep who has another number in Agrigate'
 	]);
 	await t.waitFor(() => assert.ok(asked.includes('/api/events?after=9&wait=30')));
 	stopped.abort();
@@ -275,7 +284,7 @@ test('a detector is told whom a connected system knows and what happens there, u
 	waiting.resolve(farm['/api/events']());
 	await new Promise((resolve) => setTimeout(resolve, 20));
 	assert.equal(told.length, 3);
-	assert.equal(log.length, 2);
+	assert.equal(log.length, 3);
 
 	followProviders(
 		{},

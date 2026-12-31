@@ -7,6 +7,7 @@ export interface Contract {
 	recording: EventMetadata;
 	review: ManualReview1;
 	names: NamesFile;
+	numbers: NumbersFile;
 	provided: ProvidedFile;
 	places: PlacesFile;
 	seen: SeenFile;
@@ -196,6 +197,40 @@ export interface NamesFile {
 	 * Those without a name that a person threw away; the detector removes them.
 	 */
 	discarded: string[];
+}
+/**
+ * numbers.json: what the individuals that an outside system knows were
+ * called, which only the web application writes. A number goes from one
+ * animal to another, such as with the collar of one that left; a life number
+ * does not. The names in the other files stay as they were given.
+ */
+export interface NumbersFile {
+	version: 1;
+	/**
+	 * When that was last looked at, in the local time of the computer.
+	 */
+	checked: string | null;
+	/**
+	 * By the long number each carries for life: its names, the last one its
+	 * name now.
+	 */
+	known: {
+		[k: string]: string[];
+	};
+	renumbered: {
+		[k: string]: Renumbered;
+	};
+}
+/**
+ * What a sighting is called since its individual got another number.
+ */
+export interface Renumbered {
+	/**
+	 * The name that names.json or provided.json has for it. With another one
+	 * there, given since, this says nothing.
+	 */
+	was: string;
+	now: string;
 }
 /**
  * provided.json: the names tracks had when the detector kept their

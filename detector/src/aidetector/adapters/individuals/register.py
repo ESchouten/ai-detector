@@ -22,6 +22,7 @@ from aidetector.application.ports import IdentificationUnavailable
 from aidetector.contract.individuals import (
     Given,
     NamesFile,
+    NumbersFile,
     ProvidedFile,
     SightingFile,
 )
@@ -76,6 +77,8 @@ class Register:
         # names tracks had when their pictures were kept, oldest first.
         self._said: tuple[tuple[int, int] | None, NamesFile] = None, NamesFile()
         self._provided: dict[str, Given] | None = None
+        # Which sightings are of one that got another number, as read last.
+        self._numbers: tuple[tuple[int, int] | None, NumbersFile] = None, NumbersFile()
         # Until when each sighting without a name is kept.
         self._held: dict[str, float] = {}
         self._tidy_from = monotonic() + GRACE
@@ -105,11 +108,11 @@ class Register:
             if self._provided is None:
                 self._provided = self.folder.read(ProvidedFile, "provided.json").names
                 self._merge()
-            try:
-                status = (self.folder.path / "names.json").stat()
-                said = (status.st_mtime_ns, status.st_size)
-            except FileNotFoundError:
-                said = None
+            numbers = self._changed("numbers.json")
+            if numbers != self._numbers[0]:
+                self._numbers = numbers, self.folder.noted(NumbersFile, "numbers.json")
+                self._merge()
+            said = self._changed("names.json")
             if said != self._said[0]:
                 self._said = said, self.folder.read(NamesFile, "names.json")
                 before = self._names.discarded
@@ -123,8 +126,16 @@ class Register:
         except ValidationError as error:
             raise IdentificationUnavailable("Named sightings are invalid") from error
 
+    def _changed(self, name: str) -> tuple[int, int] | None:
+        """When a file was changed, and its size; None while there is none."""
+        try:
+            status = (self.folder.path / name).stat()
+        except FileNotFoundError:
+            return None
+        return status.st_mtime_ns, status.st_size
+
     def _merge(self) -> None:
-        names = Names.of(*self._said, self._provided or {})
+        names = Names.of(*self._said, self._provided or {}, self._numbers[1].renumbered)
         if names != self._names:
             self._names = names
 

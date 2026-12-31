@@ -11,6 +11,7 @@ from aidetector.contract.individuals import (
     ExitsFile,
     MapsFile,
     NamesFile,
+    NumbersFile,
     PlacesFile,
     ProvidedFile,
     ReadsFile,
@@ -38,6 +39,7 @@ class Contract(Shape):
     recording: EventMetadata
     review: ManualReview
     names: NamesFile
+    numbers: NumbersFile
     provided: ProvidedFile
     places: PlacesFile
     seen: SeenFile

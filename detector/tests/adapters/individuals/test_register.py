@@ -1,5 +1,6 @@
 """What the individuals of a kind are called, and which sightings are kept."""
 
+import json
 from time import sleep
 
 import pytest
@@ -32,6 +33,38 @@ def test_a_persons_name_comes_before_a_providers(tmp_path):
     register.flush()
     assert register.names(latest=True) is names
     assert nameless not in names.called
+
+
+def test_who_got_another_number_goes_by_that_and_the_given_names_stay(tmp_path):
+    register = register_of(tmp_path)
+    hers, own, since = (keep(register, "3055", "412") for _ in range(3))
+    before = keep(register, "6", "87")
+    say(register, {own: "3055"})
+    file = register.folder.path / "numbers.json"
+    moved = {"was": "3055", "now": "6"}
+    file.write_text(
+        json.dumps(
+            {
+                "renumbered": {
+                    hers: moved,
+                    own: moved,
+                    before: {"was": "6", "now": "6 (2026-12-31)"},
+                    # Given another name since.
+                    since: {"was": "12", "now": "13"},
+                }
+            }
+        )
+    )
+    called = {hers: "6", own: "6", before: "6 (2026-12-31)", since: "3055"}
+    assert register.names().called == called
+    # What is written since leaves the names as they were given.
+    late = keep(register, "6", "412")
+    assert register.names().called == called | {late: "6"}
+    assert provided(register)[hers] == "3055"
+    # Also for a next run, and one that does not understand the file.
+    assert register_of(tmp_path).names().called == called | {late: "6"}
+    file.write_text("{")
+    assert register.names().called[hers] == "3055"
 
 
 def test_names_that_cannot_be_read_leave_those_of_before(tmp_path, caplog):

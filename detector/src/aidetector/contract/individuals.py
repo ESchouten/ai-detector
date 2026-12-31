@@ -4,6 +4,7 @@ means, and what an individual looks like, belongs to its kind.
 ```text
 individuals/<kind>/
 ├── names.json                 written by people: sighting ID -> name, which were a Yes, and which to remove
+├── numbers.json               written by the web application: who got another number, and which sightings are hers
 ├── provided.json              written by the detector: sighting ID -> the name its track had, and who gave it
 ├── places.json                written by the detector: per camera and place, how many left it and got a name
 ├── seen.json                  written by the detector: who is on each camera now, and where each was last seen
@@ -115,6 +116,30 @@ class ProvidedFile(Shape):
 
     version: Literal[1] = 1
     names: dict[SightingId, Given] = {}
+
+
+class Renumbered(Shape):
+    """What a sighting is called since its individual got another number."""
+
+    was: Name
+    """The name that names.json or provided.json has for it. With another one
+    there, given since, this says nothing."""
+    now: Name
+
+
+class NumbersFile(Shape):
+    """numbers.json: what the individuals that an outside system knows were
+    called, which only the web application writes. A number goes from one
+    animal to another, such as with the collar of one that left; a life number
+    does not. The names in the other files stay as they were given."""
+
+    version: Literal[1] = 1
+    checked: str | None = None
+    """When that was last looked at, in the local time of the computer."""
+    known: dict[str, list[Name]] = {}
+    """By the long number each carries for life: its names, the last one its
+    name now."""
+    renumbered: dict[SightingId, Renumbered] = {}
 
 
 class Tally(Shape):

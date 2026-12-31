@@ -5,7 +5,9 @@ import type {
 	ExitsFile,
 	FloorMap,
 	Given,
+	KnownIndividual,
 	NamesFile,
+	NumbersFile,
 	PlacesFile,
 	SeenFile,
 	SightingFile
@@ -20,6 +22,7 @@ import { UserError } from '../user-error.ts';
 import { checked, ContractError, readShared } from './contract.ts';
 import type { IndividualNameLookup } from './archive.ts';
 import { entriesOf, isMissingFile, writeJson } from './json-file.ts';
+import { renumber, renumbering } from './renumbering.ts';
 import { serialQueue } from './serial.ts';
 
 /** How many pictures each named individual lists at first, and how many doubted names are asked about. */
@@ -40,6 +43,8 @@ interface Names {
 	confirmed: Set<string>;
 	unnamed: Set<string>;
 	discarded: Set<string>;
+	/** Who got another number: the names above are those since. */
+	numbers: NumbersFile;
 }
 
 export interface NamedSighting extends SightingFile {
@@ -52,14 +57,17 @@ export interface NamedSighting extends SightingFile {
 }
 
 const compareNames = (a: string, b: string) => a.localeCompare(b, undefined, { numeric: true });
+/** The local time of this computer, as a sighting has it. */
+const localTime = (at = new Date()) =>
+	new Date(at.getTime() - at.getTimezoneOffset() * 60_000).toISOString().slice(0, 19);
 const days = (sightings: { seen: string }[]) =>
 	new Set(sightings.map(({ seen }) => seen.slice(0, 10))).size;
 
 /**
  * What is kept of one kind of individual (see the detector's architecture). The detector writes
  * sightings and provided.json, and removes discarded or expired unnamed sightings; this service
- * writes only names.json, whole, one change at a time, and exits.json when an exit is to be found
- * again.
+ * writes only names.json and numbers.json, whole, one change at a time, and exits.json when an exit
+ * is to be found again.
  */
 export class IndividualsFolder {
 	readonly kind: string;
@@ -79,10 +87,9 @@ export class IndividualsFolder {
 
 	/** A file that the detector writes. One it would not understand itself says nothing: it leaves
 	 * that sighting out, or writes the file again. */
-	async #written<Kind extends 'places' | 'exits' | 'maps' | 'seen' | 'sighting' | 'reads'>(
-		kind: Kind,
-		...names: string[]
-	): Promise<Contract[Kind] | null> {
+	async #written<
+		Kind extends 'places' | 'exits' | 'maps' | 'seen' | 'sighting' | 'reads' | 'numbers'
+	>(kind: Kind, ...names: string[]): Promise<Contract[Kind] | null> {
 		try {
 			return await readShared(kind, this.#file(...names));
 		} catch (error) {
@@ -179,18 +186,29 @@ export class IndividualsFolder {
 	}
 
 	async #names(): Promise<Names> {
-		const [file, kept] = await Promise.all([
+		const [file, kept, changed] = await Promise.all([
 			readShared('names', this.#file('names.json')),
-			readShared('provided', this.#file('provided.json'))
+			readShared('provided', this.#file('provided.json')),
+			this.#written('numbers', 'numbers.json')
 		]);
 		const own = file?.names ?? {};
 		const provided = kept?.names ?? {};
+		const numbers = changed ?? checked('numbers', {});
+		renumber(numbers, own, provided);
 		const confirmed = new Set(file?.confirmed);
 		const unnamed = new Set(file?.unnamed);
 		const given = new Map(Object.entries(provided).filter(([id]) => !unnamed.has(id)));
 		for (const [id, name] of Object.entries(own))
 			given.set(id, { name, by: 'person', confirmed: confirmed.has(id) });
-		return { own, provided, given, confirmed, unnamed, discarded: new Set(file?.discarded) };
+		return {
+			own,
+			provided,
+			given,
+			confirmed,
+			unnamed,
+			discarded: new Set(file?.discarded),
+			numbers
+		};
 	}
 
 	/** The name of a sighting: `null` when it is gone, and `undefined` for one without a name. */
@@ -290,7 +308,13 @@ export class IndividualsFolder {
 		return this.#enqueue(async () => {
 			const [names, ids] = await Promise.all([this.#names(), this.#sightingIds()]);
 			const result = update(names, ids);
-			const { own, provided, confirmed, unnamed, discarded } = names;
+			const { own, provided, confirmed, unnamed, discarded, numbers } = names;
+			// The name that a person gives now is not one of before a change of numbers.
+			const again = Object.entries(numbers.renumbered).filter(([id, { was }]) => own[id] === was);
+			if (again.length) {
+				for (const [id] of again) delete numbers.renumbered[id];
+				await writeJson(this.#file('numbers.json'), numbers);
+			}
 			// Only a sighting that came with a name can have that taken off, and only one without a
 			// name is thrown away, which is listed until the detector removed it.
 			const off = [...unnamed].filter((id) => id in provided && !(id in own));
@@ -323,6 +347,43 @@ export class IndividualsFolder {
 				else names.confirmed.delete(id);
 			}
 			return chosen;
+		});
+	}
+
+	/**
+	 * Takes in whom an outside system knows now. An individual that got another number since, such as
+	 * a heifer with her first collar, keeps the pictures under the one she had. Those under her new
+	 * number are of whoever had it before her, and get the last day that was so behind it.
+	 *
+	 * Who had another number before this was first looked at is only known by what she wears: a name
+	 * that nobody has now, and that one individual carries, was read from her.
+	 */
+	renumber(individuals: KnownIndividual[]): Promise<void> {
+		return this.#enqueue(async () => {
+			const [{ given, numbers }, ids] = await Promise.all([this.#names(), this.#sightingIds()]);
+			const changes = renumbering(numbers, individuals);
+			if (!changes) return;
+			const last = numbers.checked ?? '';
+			const renumbered = Object.fromEntries(
+				Object.entries(numbers.renumbered).filter(([id]) => ids.has(id))
+			);
+			for (const [id, { name }] of given) {
+				if (!ids.has(id)) continue;
+				let since = changes.moved(name);
+				const before = changes.takenOver(name);
+				// What was seen since the last look may be of either.
+				if (before && ((await this.#summary(id))?.shown.seen ?? last) < last) since = before;
+				if (since === undefined || since === name) continue;
+				const was = renumbered[id]?.now === name ? renumbered[id].was : name;
+				if (was === since) delete renumbered[id];
+				else renumbered[id] = { was, now: since };
+			}
+			await writeJson(this.#file('numbers.json'), {
+				version: 1,
+				checked: localTime(),
+				known: changes.known,
+				renumbered
+			} satisfies NumbersFile);
 		});
 	}
 

@@ -10,6 +10,7 @@ import urllib.error
 import urllib.parse
 import urllib.request
 import xml.etree.ElementTree as ET
+from functools import partial
 from pathlib import Path
 
 SPARKLE = "http://www.andymatuschak.org/xml-namespaces/sparkle"
@@ -17,6 +18,9 @@ SPARKLE = "http://www.andymatuschak.org/xml-namespaces/sparkle"
 # unpack and compare, which dominates packaging time. Previews are built several times
 # a day and installed one after another, so the previous build is enough for them.
 DELTA_BASES = {"stable": 2, "preview": 1}
+# A delta only saves download time. When most of the app changed, as after a new PyTorch,
+# comparing takes longer than a build may last, and the release goes without deltas.
+DELTA_SECONDS = 25 * 60
 
 
 def numeric_version(value: str) -> tuple[int, ...]:
@@ -154,27 +158,31 @@ def generate_macos_feed(
         if feed.exists()
         else {}
     )
-    subprocess.run(
-        [
-            str(sparkle / "bin/generate_appcast"),
-            "--ed-key-file",
-            "-",
-            "--versions",
-            version,
-            "--maximum-versions",
-            str(bases + 1),
-            "--maximum-deltas",
-            str(bases),
-            "--delta-compression",
-            "lzfse",
-            "--download-url-prefix",
-            release_url.rstrip("/") + "/",
-            str(folder),
-        ],
-        input=os.environ["SPARKLE_PRIVATE_KEY"],
-        text=True,
-        check=True,
+    command = [
+        str(sparkle / "bin/generate_appcast"),
+        "--ed-key-file",
+        "-",
+        "--versions",
+        version,
+        "--maximum-versions",
+        str(bases + 1),
+        "--delta-compression",
+        "lzfse",
+        "--download-url-prefix",
+        release_url.rstrip("/") + "/",
+        str(folder),
+        "--maximum-deltas",
+    ]
+    run = partial(
+        subprocess.run, input=os.environ["SPARKLE_PRIVATE_KEY"], text=True, check=True
     )
+    try:
+        run([*command, str(bases)], timeout=DELTA_SECONDS)
+    except subprocess.TimeoutExpired:
+        print("Comparing with earlier releases takes too long; publishing no deltas")
+        for delta in folder.glob("*.delta"):
+            delta.unlink()
+        run([*command, "0"])
     items = mac_items(feed.read_bytes())
     if (
         not items

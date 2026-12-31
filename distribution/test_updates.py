@@ -3,12 +3,15 @@
 import hashlib
 import http.server
 import json
+import os
+import subprocess
 import tempfile
 import threading
 import unittest
 import urllib.error
 from functools import partial
 from pathlib import Path
+from unittest.mock import patch
 
 from fixtures.keys import PRIVATE_KEY, PUBLIC_KEY
 from release_config import release_config
@@ -16,6 +19,7 @@ from release_signatures import sign_feed, verify_feed
 from updates import (
     SPARKLE,
     download,
+    generate_macos_feed,
     mac_items,
     newer_than,
     numeric_version,
@@ -64,6 +68,28 @@ class UpdateFeedTest(unittest.TestCase):
         )
         (host / "appcast.xml").write_text(feed)
         return feed
+
+    def test_a_mac_release_goes_without_deltas_that_take_too_long(self):
+        def sparkle(command, timeout=None, **_):
+            if command[-1] == "2":
+                (self.root / "AI Detector2-1.delta").touch()
+                raise subprocess.TimeoutExpired(command, timeout)
+            if command[-1] == "0":
+                (self.root / "appcast.xml").write_text(
+                    f'<rss xmlns:s="{SPARKLE}"><channel><item><s:version>2.0.0</s:version>'
+                    '<enclosure s:edSignature="signed"/></item></channel></rss>'
+                )
+
+        with (
+            patch.dict(os.environ, SPARKLE_PRIVATE_KEY=PRIVATE_KEY),
+            patch("updates.subprocess.run", side_effect=sparkle),
+        ):
+            generate_macos_feed(self.root, "2.0.0", "https://example.test", self.root)
+
+        self.assertEqual(
+            mac_items((self.root / "appcast.xml").read_bytes())[0][0], "2.0.0"
+        )
+        self.assertEqual(list(self.root.glob("*.delta")), [])
 
     def test_numeric_versions_cannot_downgrade_or_promote_prereleases(self):
         newer_than("1.10.0", ["1.9.0"])

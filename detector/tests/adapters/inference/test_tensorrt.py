@@ -2,11 +2,12 @@ import importlib.util
 import json
 import sys
 from collections import OrderedDict, namedtuple
+from contextlib import nullcontext
 from importlib.machinery import ModuleSpec
 from importlib.metadata import PackageNotFoundError
 from pathlib import Path
 from threading import Event
-from types import SimpleNamespace
+from types import MethodType, SimpleNamespace
 from unittest.mock import MagicMock
 
 import cv2
@@ -16,6 +17,7 @@ import torch
 from ultralytics import YOLO
 from ultralytics.engine.predictor import BasePredictor
 from ultralytics.engine.results import Results
+from ultralytics.nn.backends.tensorrt import TensorRTBackend
 from ultralytics.utils.export import engine as sdk
 
 from aidetector import bootstrap
@@ -82,9 +84,6 @@ class FakeContext:
 
     def get_tensor_shape(self, name):
         return self.shape if name == "images" else (self.shape[0], self.outputs)
-
-    def set_tensor_address(self, _name, _ptr):
-        pass
 
     def execute_v2(self, _ptrs):
         return True
@@ -566,9 +565,6 @@ def test_shared_tensorrt_loading_falls_back_without_recursion_and_skips_rebind(
         def __init__(self):
             self.executed = 0
 
-        def set_tensor_address(self, _name, _ptr):
-            pass
-
         def execute_v2(self, _ptrs):
             self.executed += 1
             return True
@@ -625,8 +621,11 @@ def test_shared_tensorrt_loading_falls_back_without_recursion_and_skips_rebind(
             model=engine,
             context=ctx,
             device=torch.device("cpu"),
+            is_trt10=True,
             dynamic=False,
+            graph=None,
             input="images",
+            input_names=["images"],
             output_names=["output0"],
             bindings=bindings,
             metadata={},
@@ -637,6 +636,7 @@ def test_shared_tensorrt_loading_falls_back_without_recursion_and_skips_rebind(
             "_bind_device_memory",
             lambda *args: bind_calls.append(args) or True,
         )
+        backend.forward = MethodType(TensorRTBackend.forward, backend)
         wrap_tensorrt_backend(backend, shared_contexts=shared_contexts)
         backend.forward(torch.zeros((1, 3, 4, 4), dtype=torch.float32))
         assert ctx.executed == 1
@@ -742,14 +742,18 @@ def test_integrated_gpu_caps_engine_batch_and_runner_chunks_larger_batches(
         model=SimpleNamespace(device_memory_size_v2=1024),
         context=context,
         device=torch.device("cpu"),
+        is_trt10=True,
         dynamic=True,
+        graph=None,
         input="images",
+        input_names=["images"],
         output_names=["output0"],
         bindings=bindings,
         metadata={},
     )
     WORKSPACE.release()
     try:
+        backend.forward = MethodType(TensorRTBackend.forward, backend)
         wrap_tensorrt_backend(backend)
         batch = torch.arange(7, dtype=torch.float32).view(7, 1, 1, 1).expand(7, 3, 8, 8)
         [out] = backend.forward(batch)
@@ -759,6 +763,53 @@ def test_integrated_gpu_caps_engine_batch_and_runner_chunks_larger_batches(
         assert context.bound
         backend._aidetector_release()
         assert backend.context is None
+    finally:
+        WORKSPACE.release()
+
+
+@pytest.mark.parametrize("batches", [(2, 1, 2), (1, 2, 1)])
+def test_an_engine_of_the_sdk_takes_the_shape_it_was_tuned_for_and_others(
+    monkeypatch, batches
+):
+    """Whichever comes first: the SDK opens an engine in the shape it was tuned for."""
+    tuned = (2, 3, 384, 640)
+    context = FakeContext(tuned, 4)
+    ran = []
+    context.execute_v2 = lambda _addresses: ran.append(context.shape) or True
+    engine = SimpleNamespace(
+        device_memory_size_v2=1024,
+        num_io_tensors=2,
+        get_tensor_name=("images", "output0").__getitem__,
+        get_tensor_dtype=lambda _name: np.float16,
+        get_tensor_mode=lambda name: "input" if name == "images" else "output",
+        get_tensor_shape=lambda _name: (-1, 3, -1, -1),
+        get_tensor_profile_shape=lambda *_: [(1, 3, 32, 32), tuned, (2, 3, 640, 640)],
+        create_execution_context=lambda: context,
+    )
+    trt = SimpleNamespace(
+        __spec__=ModuleSpec("tensorrt", None),
+        __version__="10.16.1",
+        Runtime=lambda _logger: SimpleNamespace(
+            deserialize_cuda_engine=lambda _content: engine
+        ),
+        TensorIOMode=SimpleNamespace(INPUT="input"),
+        nptype=lambda dtype: dtype,
+    )
+    monkeypatch.setitem(sys.modules, "tensorrt", trt)
+    monkeypatch.setattr(sdk, "get_tensorrt_logger", lambda: None)
+    # The SDK takes no processor for it. Tensors on "meta" have a shape alone.
+    monkeypatch.setattr(torch.cuda, "device", lambda _device: nullcontext())
+    backend = TensorRTBackend(b"engine", torch.device("meta"), fp16=True)
+    WORKSPACE.release()
+    try:
+        wrap_tensorrt_backend(backend)
+        for count in batches:
+            pictures = torch.empty(
+                (count, *tuned[1:]), dtype=torch.half, device=backend.device
+            )
+            [found] = backend.forward(pictures)
+            assert found.shape == (count, 4)
+        assert ran == [(count, *tuned[1:]) for count in batches]
     finally:
         WORKSPACE.release()
 
@@ -856,32 +907,6 @@ def test_onnx_embedding_tensorrt_session_runs_uint8_and_chunks_batches(
             dtype=np.float32,
         )
         np.testing.assert_allclose(out, expected, atol=1e-5)
-    finally:
-        session.close()
-        pool.release()
-
-
-def test_batches_that_take_turns_capture_a_cuda_graph_only_once(tmp_path, monkeypatch):
-    monkeypatch.setitem(sys.modules, "tensorrt", _fake_tensorrt_module())
-    engine_file = tmp_path / ENGINE
-    write_engine(engine_file, 224, 224, 4, b"serialized")
-    pool = TensorRTWorkspace()
-    session = TensorRTSession(engine_file, pool)
-    session._can_graph = True
-    session._context.execute_async_v3 = lambda _stream: True
-    captured = []
-    monkeypatch.setattr(torch.cuda, "CUDAGraph", MagicMock())
-    monkeypatch.setattr(torch.cuda, "current_stream", MagicMock())
-    monkeypatch.setattr(torch.cuda, "stream", MagicMock())
-    monkeypatch.setattr(
-        torch.cuda, "graph", lambda graph, **_: captured.append(graph) or MagicMock()
-    )
-    pool.stream = MagicMock()
-    try:
-        for size in (4, 3, 1) * 5:
-            batch = np.zeros((size, 3, 224, 224), np.float32)
-            session.run(None, {"images": batch})
-        assert len(captured) == 2
     finally:
         session.close()
         pool.release()

@@ -53,9 +53,11 @@ jobs:
           SPARKLE_PUBLIC_KEY: ${{ vars.SPARKLE_PUBLIC_KEY != '' }}
           APT_SIGNING_KEY: ${{ secrets.APT_SIGNING_KEY != '' }}
           ANDROID_KEYSTORE: ${{ secrets.ANDROID_KEYSTORE != '' && secrets.ANDROID_KEYSTORE_PASSWORD != '' }}
+          CHANNEL: ${{ steps.release.outputs.channel }}
         run: |
           missing=0
-          [ "$ANDROID_KEYSTORE" = true ] || { echo '::error::Missing repository secret: ANDROID_KEYSTORE or ANDROID_KEYSTORE_PASSWORD'; missing=1; }
+          # Previews go without the app for Android until there is a key for it.
+          [ "$ANDROID_KEYSTORE" = true ] || [ "$CHANNEL" = preview ] || { echo '::error::Missing repository secret: ANDROID_KEYSTORE or ANDROID_KEYSTORE_PASSWORD'; missing=1; }
           [ "$APT_SIGNING_KEY" = true ] || { echo '::error::Missing repository secret: APT_SIGNING_KEY'; missing=1; }
           [ "$SPARKLE_PRIVATE_KEY" = true ] || { echo '::error::Missing repository secret: SPARKLE_PRIVATE_KEY'; missing=1; }
           [ "$SPARKLE_PUBLIC_KEY" = true ] || { echo '::error::Missing repository variable: SPARKLE_PUBLIC_KEY'; missing=1; }
@@ -260,6 +262,7 @@ jobs:
       - uses: actions/checkout@v7
       - uses: ./.github/actions/setup-app
       - name: Build and sign the app
+        if: needs.configuration.outputs.channel == 'stable'
         working-directory: app
         env:
           AIDETECTOR_VERSION: ${{ needs.configuration.outputs.name }}
@@ -272,6 +275,7 @@ jobs:
           ./gradlew --no-daemon --console=plain :androidApp:assembleRelease
           mv androidApp/build/outputs/apk/release/androidApp-release.apk "AI-Detector-$AIDETECTOR_VERSION-android.apk"
       - uses: actions/upload-artifact@v7
+        if: needs.configuration.outputs.channel == 'stable'
         with:
           name: AI-Detector-android
           path: app/AI-Detector-*-android.apk
@@ -363,7 +367,7 @@ jobs:
 
             Updates are authenticated using AI Detector’s own signing key. These downloads have no Windows publisher certificate or Apple notarization; OS warnings or execution restrictions can apply. Packaging targets: Windows 10 22H2+ / Windows 11 x64, macOS 14+ Apple Silicon, Ubuntu 22.04/24.04/26.04 amd64. Windows downloads CUDA dependencies on first use when a supported NVIDIA GPU is present. GPU and camera qualification remains specific to the tested hardware.
 
-            Choose one download: `*-windows-x64-setup.zip`, `*-macos-arm64.dmg`, or `*-linux-amd64.deb`. `*-android.apk` is the app for an Android phone, which the phone also offers when it opens AI Detector in its browser. The `.nupkg` assets are used by automatic updates; you do not need to download them yourself.
+            Choose one download: `*-windows-x64-setup.zip`, `*-macos-arm64.dmg`, or `*-linux-amd64.deb`. The `.nupkg` assets are used by automatic updates; you do not need to download them yourself.
       - name: Publish the release, and then offer it to installed apps
         env:
           GH_TOKEN: ${{ secrets.RELEASE_TOKEN || github.token }}

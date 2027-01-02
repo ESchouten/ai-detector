@@ -135,7 +135,7 @@ These entries under **Settings → Secrets and variables → Actions** are requi
 - variable `SPARKLE_PUBLIC_KEY`: the base64 public Ed25519 key built into every installed app;
 - secret `SPARKLE_PRIVATE_KEY`: the 32-byte seed, base64-encoded, as exported by Sparkle's `generate_keys -x`;
 - secret `APT_SIGNING_KEY`: the armored private GPG key that signs the package list Ubuntu updates from, whose public half is in `linux/etc/apt/sources.list.d/ai-detector.sources`. When it is lost, replace both; Ubuntu installations then need one new package installed by hand;
-- secrets `ANDROID_KEYSTORE`, base64-encoded, and `ANDROID_KEYSTORE_PASSWORD`: the key that signs the app for Android. A phone takes a new version only when the same key signed it, so when it is lost, everybody has to remove the app and install it again. Make it once and keep a copy:
+- secrets `ANDROID_KEYSTORE`, base64-encoded, and `ANDROID_KEYSTORE_PASSWORD`: the key that signs the app for Android. A phone takes a new version only when the same key signed it, so when it is lost, everybody has to remove the app and install it again. Previews go without the app for Android until this key is there. Make it once and keep a copy:
 
   ```sh
   keytool -genkeypair -keystore ai-detector.keystore -alias ai-detector -keyalg RSA -keysize 4096 -validity 20000 -dname "CN=AI Detector"

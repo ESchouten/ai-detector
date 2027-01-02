@@ -393,15 +393,17 @@ class AppTest {
   fun anAndroidPhoneIsToldInItsBrowserOfTheAppThatGoesWithARelease() {
     server.watches()
     device.homeScreen = HomeScreen.Android
-    server.answer("GET access") { Access(Access.Device.Unpaired, "0.0.163", preview = true) }
+    server.answer("GET access") { Access(Access.Device.Unpaired, "2.1.0", preview = false) }
     shown(wide = false) {
       see("There is an app for this phone")
       press("Download")
-      assertEquals("https://github.com/ESchouten/ai-detector/releases/download/test-0.0.163/AI-Detector-0.0.163-android.apk", device.opened.single())
+      assertEquals("https://github.com/ESchouten/ai-detector/releases/download/v2.1.0/AI-Detector-2.1.0-android.apk", device.opened.single())
     }
-    // A build of one's own has none.
-    server.answer("GET access") { Access(Access.Device.Unpaired, "main", preview = true) }
-    shown(wide = false) { see("Open the menu of the browser (⋮) and tap Add to home screen.") }
+    // A preview and a build of one's own have none.
+    for (version in listOf("0.0.163", "main")) {
+      server.answer("GET access") { Access(Access.Device.Unpaired, version, preview = true) }
+      shown(wide = false) { see("Open the menu of the browser (⋮) and tap Add to home screen.") }
+    }
   }
 
   @Test

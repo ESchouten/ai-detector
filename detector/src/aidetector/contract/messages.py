@@ -195,6 +195,9 @@ class Words(Shape):
     individuals: dict[Id, str] = {}
     """What an individual of a kind is called in full, with its name or number
     in the place of `{name}`."""
+    nobody: dict[Id, str] = {}
+    """What an alert of a detector adds when nobody in it is known: whom it can
+    be about."""
 
 
 Command = Stop | Watch | Happened | Known | Words

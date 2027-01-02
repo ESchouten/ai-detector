@@ -3440,6 +3440,13 @@
             "type": "array",
             "title": "Earlier"
           },
+          "coming": {
+            "items": {
+              "$ref": "#/components/schemas/Coming"
+            },
+            "type": "array",
+            "title": "Coming"
+          },
           "held_back": {
             "type": "integer",
             "title": "Held Back"
@@ -3449,6 +3456,7 @@
         "required": [
           "now",
           "earlier",
+          "coming",
           "held_back"
         ],
         "title": "Attention"
@@ -3999,6 +4007,33 @@
           "source"
         ],
         "title": "CheckRequest"
+      },
+      "Coming": {
+        "properties": {
+          "called": {
+            "type": "string",
+            "title": "Called"
+          },
+          "kind": {
+            "type": "string",
+            "title": "Kind"
+          },
+          "who": {
+            "items": {
+              "$ref": "#/components/schemas/Who"
+            },
+            "type": "array",
+            "title": "Who"
+          }
+        },
+        "type": "object",
+        "required": [
+          "called",
+          "kind",
+          "who"
+        ],
+        "title": "Coming",
+        "description": "Something that is to come, by what the connected system knows."
       },
       "Connection": {
         "properties": {
@@ -5356,6 +5391,13 @@
             "type": "array",
             "title": "Unnamed"
           },
+          "can_be": {
+            "items": {
+              "$ref": "#/components/schemas/Who"
+            },
+            "type": "array",
+            "title": "Can Be"
+          },
           "state": {
             "type": "string",
             "enum": [
@@ -5446,6 +5488,7 @@
           "kind",
           "who",
           "unnamed",
+          "can_be",
           "state",
           "goes_on",
           "go",

@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import asyncio
+from collections.abc import Iterable
 from datetime import UTC, datetime, timedelta
 from typing import Annotated, Literal
 
@@ -15,9 +16,10 @@ from aidetector.server import matters
 from aidetector.server.api.common import Device, Server
 from aidetector.server.api.snapshot import Edit
 from aidetector.server.installation import Installation
-from aidetector.server.matters import ASKS, State, meant
+from aidetector.server.matters import ASKS, Asked, State, meant
 from aidetector.server.problems import gone
 from aidetector.server.recordings import Event, Recording
+from aidetector.server.settings.kinds import Awaited
 
 router = APIRouter()
 
@@ -66,6 +68,9 @@ class Matter(BaseModel):
     who: list[Who]
     """The one it is about, or when that is not known, those it can be about."""
     unnamed: list[Unnamed]
+    can_be: list[Who]
+    """When nobody in it is known: those of whom the connected system says that
+    this is to come, with when."""
     state: State
     """`past` when nobody said anything about it in time."""
     goes_on: bool
@@ -84,9 +89,19 @@ class Matter(BaseModel):
     again: datetime | None
 
 
+class Coming(BaseModel):
+    """Something that is to come, by what the connected system knows."""
+
+    called: str
+    kind: str
+    who: list[Who]
+    """The one that can wait least first, each with when."""
+
+
 class Attention(BaseModel):
     now: list[Matter]
     earlier: list[Matter]
+    coming: list[Coming]
     held_back: int
     """How many events the AI rejected in the last day, so that they called
     nobody."""
@@ -94,6 +109,10 @@ class Attention(BaseModel):
 
 def _local(at: datetime) -> str:
     return at.astimezone().replace(tzinfo=None).isoformat(timespec="seconds")
+
+
+def _awaited(who: Iterable[Awaited]) -> list[Who]:
+    return [Who(name=awaited.name, facts=[awaited.told]) for awaited in who]
 
 
 class _Shown:
@@ -105,6 +124,7 @@ class _Shown:
         self.devices = {d.id: d.name for d in server.access.devices()}
         self.name_of = server.individuals.name_of()
         self.asking = server.individuals.unnamed()
+        self.language = language
         self.facts_of = server.facts(language)
         self.now = datetime.now().astimezone()
 
@@ -126,6 +146,7 @@ class _Shown:
                 for name in found.names
             ],
             unnamed=self._unnamed(found.events),
+            can_be=self._can_be(asks) if not found.names else [],
             state=found.state,
             goes_on=found.goes_on(self.now),
             go=asks.go,
@@ -138,6 +159,10 @@ class _Shown:
             at=handling.at if handling else None,
             again=handling.again if handling else None,
         )
+
+    def _can_be(self, asks: Asked) -> list[Who]:
+        coming = self.server.can_be(asks.kind, asks.task, self.language)
+        return _awaited(coming.who) if coming else []
 
     def _unnamed(self, events: tuple[Event, ...]) -> list[Unnamed]:
         found = {
@@ -174,7 +199,12 @@ def _attention(server: Installation, device: str | None, language: str) -> Atten
         for event in server.archive.events(datetime.now(UTC) - timedelta(days=1))
         if event.stage == "rejected" and not event.reviewed
     ]
-    return Attention(now=now, earlier=earlier, held_back=len(held))
+    coming = [
+        Coming(called=each.called, kind=kind, who=_awaited(each.who))
+        for kind, all in server.coming(language).items()
+        for each in all
+    ]
+    return Attention(now=now, earlier=earlier, coming=coming, held_back=len(held))
 
 
 @router.get("/attention")

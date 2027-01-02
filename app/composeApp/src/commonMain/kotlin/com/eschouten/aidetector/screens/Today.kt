@@ -5,6 +5,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
@@ -32,6 +33,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
@@ -40,6 +42,7 @@ import com.eschouten.aidetector.LocalPages
 import com.eschouten.aidetector.Route
 import com.eschouten.aidetector.View
 import com.eschouten.aidetector.api.Attention
+import com.eschouten.aidetector.api.Coming
 import com.eschouten.aidetector.api.Doing
 import com.eschouten.aidetector.api.Filter
 import com.eschouten.aidetector.api.Matter
@@ -61,6 +64,8 @@ import com.eschouten.aidetector.texts.wholeDay
 import com.eschouten.aidetector.ui.Card
 import com.eschouten.aidetector.ui.Failed
 import com.eschouten.aidetector.ui.Fixed
+import com.eschouten.aidetector.ui.Glyph
+import com.eschouten.aidetector.ui.Group
 import com.eschouten.aidetector.ui.IconAction
 import com.eschouten.aidetector.ui.Icons
 import com.eschouten.aidetector.ui.Inside
@@ -107,7 +112,10 @@ fun TodayPart(onMonitoring: () -> Unit) {
     // Whoever has nothing to do sees how it is. Elsewhere the cameras stand beside this.
     if (attention.value != null && now.isEmpty() && room.phone) session.snapshot.cameras.firstOrNull()?.let { CameraTile(it) }
     Questions(now)
-    attention.value?.let { Earlier(it) { said -> attention.value = said } }
+    attention.value?.let {
+      ComingUp(it.coming)
+      Earlier(it) { said -> attention.value = said }
+    }
   }
 }
 
@@ -287,6 +295,35 @@ private fun Asked(question: Asking, onUnknown: () -> Unit) {
     }
   }
   if (other) NamingSheet(question.kind, Shown(question.sighting, question.given)) { other = false }
+}
+
+// ---- what is to come --------------------------------------------------------------------
+
+/** The first for whom it is, and everyone for who asks. */
+@Composable
+private fun ComingUp(coming: List<Coming>) {
+  if (coming.isEmpty()) return
+  var open by remember { mutableStateOf<String?>(null) }
+  Group(t("Coming up")) {
+    coming.forEach { each ->
+      BoxWithConstraints(Modifier.background(MaterialTheme.colorScheme.background)) {
+        val (all, first) = (open == each.called) to across(maxWidth)
+        val more = each.who.size > first
+        Column(Modifier.padding(bottom = Space.m)) {
+          Row(
+            Modifier.clickable(more) { open = if (all) null else each.called }.heightIn(min = 48.dp),
+            Arrangement.spacedBy(Space.s),
+            Alignment.CenterVertically,
+          ) {
+            Text(each.called, Modifier.weight(1f), style = MaterialTheme.typography.labelLarge)
+            Quiet("${each.who.size}")
+            if (more) Glyph(Icons.Expand, modifier = Modifier.rotate(if (all) 180f else 0f))
+          }
+          Everyone(each.kind, if (all) each.who else each.who.take(first))
+        }
+      }
+    }
+  }
 }
 
 // ---- what is done -----------------------------------------------------------------------

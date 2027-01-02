@@ -53,6 +53,7 @@ class Wording:
             if len(one.names) > 1
             for name in one.names
         )
+        nobody = None if shown else self.words.nobody.get(result.detector or "")
         lines = [
             f"{result.event.best.score:.0%}{status}",
             f"{round(result.event.duration)} s",
@@ -62,6 +63,7 @@ class Wording:
                 for kind, name in possible
                 if (told := self.told(kind, name, facts))
             ),
+            *([nobody] if nobody else []),
         ]
         return "\n".join(lines)[:CAPTION_MAX]
 

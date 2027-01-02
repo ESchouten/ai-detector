@@ -22,7 +22,9 @@ Open **AI Detector**. Setup opens in its window, in English, Dutch, German, Fren
 2. **What should it look for?** Tick it under each camera, such as heat or calving.
 3. **Who gets the alerts?** Connect Telegram, or an alarm that rings a phone loudly. An Android phone with [the app](app/README.md#on-a-phone) gets them too. **Start watching** opens the app once the cameras are really being watched.
 
-Recognising cows is experimental and off until you switch it on under **Settings → Experimental**. [Agrigate](https://github.com/ESchouten/agrigate), which knows who comes out of a milking robot or a gate, can then give them their numbers; one on your network is found automatically.
+[Agrigate](https://github.com/ESchouten/agrigate) reads what milking robots and management systems know of your cows. Connect it under **Settings**, where one on your network is found automatically, and the start page shows what is coming up: who is due to calve, who can come into heat and who needs a pregnancy check. An alert then says which cows it can be.
+
+Recognising cows is experimental and off until you switch it on under **Settings → Experimental**. Agrigate, which also knows who comes out of a milking robot or a gate, can then give them their numbers.
 
 Watching goes on when you close the window: AI Detector stays beside the clock. While it watches, the computer does not go to sleep by itself. Closing a laptop's lid still puts it to sleep, and so can a Windows laptop on its battery. The [app guide](app/README.md) describes everything after setup.
 

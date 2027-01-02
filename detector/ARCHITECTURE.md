@@ -459,12 +459,13 @@ The detector records one event at a time. To the people of a farm, all the times
 - Events for the same detector preset that follow each other within 24 hours belong together when the same individual is in them. In a mounting there are two, and one recording does not tell which of them it is about, so a matter is about the one who is in more of them than anybody else. As long as there is no such one, it is about each of them.
 - Where nobody is recognised, those on one camera within an hour belong together.
 - What it is called, whether it can wait and when something is best done about it come from the [kind](../config/README.md#kinds). An event without that is called as its detector, and one of nothing but a hint, such as a raised tail, as that hint; it can wait, and is another matter than the calving that may follow, since a person judges each.
+- When nobody in it is known, it tells whom it can be about: those for whom the connected system says that this is to come, such as the cows that are expected to calve, the nearest day first. An alert says so too, on Telegram by way of `words`.
 - 24 hours after its last event it no longer asks for anybody.
 - Once a person reviewed one of its recordings, here or on Telegram, or said that they saw it, it asks for nobody either. What is [so for a while](../config/README.md#kinds), such as being in heat, goes on: what is seen of the same individual after that still belongs to it. Of an unknown one, or of anything else, that is a new matter.
 
 What a person does about it is written into `metadata.json` of each of its recordings, as `handling`: when phones ring again, or that somebody saw it. Right and wrong are the review of the recordings, as from the buttons on Telegram, so whatever learns from reviews learns from this. For `later`, the server has the phone alarm ring again.
 
-Nothing is kept about individuals that belongs in a farm's own system, such as an insemination.
+`GET /attention` also has what is [to come](../config/README.md#what-there-is-to-tell-of-one) by what that system knows: it is worked out each time, for the day that it is. Nothing is kept about individuals that belongs in a farm's own system, such as an insemination.
 
 ### Alerts on phones
 
@@ -487,7 +488,7 @@ The [server](#the-server) starts the detector with `--managed`. From then on the
 | `alert`, `alert_clip` | An event for the [phones that have the app](#alerts-on-phones), and its clip once that is made. |
 | `watch` | To the detector: what someone looks at now. |
 | `happened`, `known` | To the detector: what an outside system says happened at its [places](#names-given), and which individuals it knows, with what messages can tell of each. |
-| `words` | To the detector: how its messages on Telegram say something in the language of the app, such as `Cow {name}` for an individual of a kind. A detector run alone has English of its own. |
+| `words` | To the detector: how its messages on Telegram say something in the language of the app, such as `Cow {name}` for an individual of a kind, and whom an alert can be about when nobody in it is known. A detector run alone has English of its own. |
 | `stop` | To the detector: finish what was seen, deliver it and stop. The end of the input means the same, so a detector never outlives its server. |
 
 Whoever has something to tell leaves it at the [`Pipe`](src/aidetector/adapters/pipe.py), whose own thread writes it, so a server that reads slowly holds up neither a camera nor an event. Status records arrive in order, the frequent ones at most once a second per camera and detector. Of pictures and boxes only the newest waits, and it is made when its turn comes. Whatever else is printed, also by a library, goes to the error output with the log.

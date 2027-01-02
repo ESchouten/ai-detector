@@ -4,7 +4,7 @@ import asyncio
 import base64
 import json
 import os
-from datetime import datetime
+from datetime import date, datetime
 from io import BytesIO
 
 import http_ece
@@ -227,6 +227,20 @@ def test_each_phone_is_told_in_its_language_whom_it_can_be_about(
     until(lambda: kim.told("alert") and sam.told("alert"))
     assert kim.told("alert")[0]["title"] == "Koe 412 / 87? · Tochtig"
     assert sam.told("alert")[0]["title"] == "Kuh 412 / 87? · Brünstig"
+
+
+def test_a_phone_is_told_whom_an_unknown_one_can_be(farm, connected, outside):
+    today = date.today()
+    farm.installation._fields["cow"] = {
+        "45": {"reproduction": "open", "daysSinceHeat": 22},
+        "87": {"reproduction": "pregnant", "expectedCalving": today.isoformat()},
+    }
+    phone = Phone(outside)
+    ok(connected(phone, "nl").put("/phone", json=phone.subscription))
+    happens(farm)
+    until(lambda: phone.told("alert"))
+    [told] = phone.told("alert")
+    assert (told["title"], told["text"]) == ("Tochtig", "Barn · Kan tochtig worden: 45")
 
 
 def test_who_asked_to_be_called_again_is(farm, connected, outside, installation):

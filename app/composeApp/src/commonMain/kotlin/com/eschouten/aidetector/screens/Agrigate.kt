@@ -1,5 +1,5 @@
-// Agrigate, which knows who is at a place such as a milking robot. Whoever comes out there in the
-// picture of a camera gets that name.
+// Agrigate, which passes on what other systems know: what is to come for somebody, and who is at a
+// place such as a milking robot. Whoever comes out there in the picture of a camera gets that name.
 package com.eschouten.aidetector.screens
 
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -56,25 +56,29 @@ import kotlin.time.Duration.Companion.seconds
 
 private const val DOWNLOAD = "https://github.com/ESchouten/agrigate/releases/latest"
 
-/** The kind that Agrigate can name. */
-val Snapshot.agrigated: Kind? get() = kinds.find { it.agrigate && it.recognition != null }
+/** The kind that Agrigate knows, when something here is about them. */
+val Snapshot.agrigated: Kind? get() = kinds.find { kind -> kind.agrigate && (kind.recognition != null || detectors.any { it.kind == kind.id }) }
 
 @Composable
 fun AgrigatePage() {
   val kind = LocalSession.current.snapshot.agrigated ?: return
-  Page("Agrigate") { IdentityProviders(kind) }
+  Page("Agrigate") { Providers(kind) }
 }
 
-/** Who knows where individuals are, so that nobody has to name them by hand. Agrigate is the one
- *  there is, and is looked for on the network as long as none is connected. */
+/** What other systems know of individuals: what is to come for them, and where they are, so that nobody
+ *  has to name them by hand. Agrigate is the one there is, and is looked for on the network as long as
+ *  none is connected. */
 @Composable
-fun IdentityProviders(kind: Kind) {
+fun Providers(kind: Kind) {
   val agrigate = LocalSession.current.snapshot.agrigate
   var editing by remember { mutableStateOf(false) }
-  val about = t("Agrigate knows who is at a milking robot or a feeding station, so {many} get their name automatically.", "many" to kind.many)
+  val about = listOfNotNull(
+    t("Agrigate reads what milking robots and management systems know. The app then shows what is coming up, and in an alert who it can be."),
+    t("It also knows who is at a milking robot or a feeding station, so {many} get their name automatically.", "many" to kind.many).takeIf { kind.recognition != null },
+  ).joinToString(" ")
   when {
-    editing -> Group(t("Identity providers")) { Connection(kind, agrigate) { editing = false } }
-    agrigate == null -> Group(t("Identity providers"), about) { NotConnected { editing = true } }
+    editing -> Group { Connection(kind, agrigate) { editing = false } }
+    agrigate == null -> Group(about = about) { NotConnected { editing = true } }
     else -> Connected(kind, agrigate) { editing = true }
   }
 }
@@ -153,7 +157,7 @@ private fun Connection(kind: Kind, agrigate: AgrigateAt?, onDone: () -> Unit) {
       QuietButton(t("Cancel"), onDone, enabled = !work.busy)
       if (agrigate != null) AskedButton(
         t("Disconnect Agrigate"), t("Disconnect Agrigate?"),
-        t("{many} no longer get their name from it. The names they have are kept.", "many" to kind.many), t("Disconnect"), work,
+        t("The app no longer shows what it knows. The present names are kept."), t("Disconnect"), work,
       ) {
         session.take(session.api.removeAgrigate())
         onDone()
@@ -174,14 +178,14 @@ private fun Connected(kind: Kind, agrigate: AgrigateAt, onEdit: () -> Unit) {
     AgrigateTrouble.Token -> t("Agrigate refuses the token.")
     null -> null
   }
-  Group(t("Identity providers")) {
+  Group {
     Line("Agrigate", trouble ?: computerAt(agrigate.url), Icons.Agrigate, tone = trouble?.let { Tone.Bad }) { QuietButton(t("Change"), onEdit) }
     state?.upstreams.orEmpty().forEach { upstream ->
       val (tone, words) = health(upstream)
       Line(upstream.name, listOfNotNull(words, upstream.said).joinToString("\n"), Icons.Storage, tone.takeIf { it == Tone.Bad || it == Tone.Warning }) { Dot(tone) }
     }
   }
-  if (state != null && (state.places.isNotEmpty() || trouble == null)) {
+  if (kind.recognition != null && state != null && (state.places.isNotEmpty() || trouble == null)) {
     Group(t("Places"), t("Show on which cameras they can be seen leaving a place. They get their name there.")) { Places(kind, state) }
   }
 }

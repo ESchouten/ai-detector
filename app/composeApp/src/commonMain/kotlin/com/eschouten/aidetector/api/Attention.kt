@@ -12,9 +12,15 @@ data class Attention(
   val now: List<Matter>,
   /** What was done or let go in the last days, the latest first. */
   val earlier: List<Matter>,
+  /** What the connected system says is to come. */
+  val coming: List<Coming>,
   /** How often the AI held back an alert in the last day. */
   @SerialName("held_back") val heldBack: Int,
 )
+
+/** Something that is to come, and for whom: the one that can wait least first, each with when. */
+@Serializable
+data class Coming(val called: String, val kind: String, val who: List<Who>)
 
 /** Events that belong together, such as all the times in a day that one cow was mounted. */
 @Serializable
@@ -25,6 +31,8 @@ data class Matter(
   /** The one it is about, or while nobody can tell, those it can be about. */
   val who: List<Who>,
   val unnamed: List<Unnamed>,
+  /** When nobody in it is known: those for whom the connected system says that this is to come. */
+  @SerialName("can_be") val canBe: List<Who>,
   val state: State,
   /** It still is so, as far as anybody can tell, also after a person saw it. */
   @SerialName("goes_on") val goesOn: Boolean,

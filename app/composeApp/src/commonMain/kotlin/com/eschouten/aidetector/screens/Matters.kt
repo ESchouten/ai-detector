@@ -3,8 +3,10 @@ package com.eschouten.aidetector.screens
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.IntrinsicSize
@@ -34,6 +36,7 @@ import androidx.compose.ui.layout.layout
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.dp
 import com.eschouten.aidetector.LocalPages
@@ -42,6 +45,7 @@ import com.eschouten.aidetector.api.Attention
 import com.eschouten.aidetector.api.Best
 import com.eschouten.aidetector.api.Doing
 import com.eschouten.aidetector.api.Matter
+import com.eschouten.aidetector.api.Who
 import com.eschouten.aidetector.texts.clock
 import com.eschouten.aidetector.texts.here
 import com.eschouten.aidetector.texts.instant
@@ -86,12 +90,41 @@ fun Tagged(matter: Matter, size: TextUnit) {
 
 /** What the connected system knows that matters here, and of whom when that is a question. */
 @Composable
-fun MatterFacts(matter: Matter) = matter.who.filter { it.facts.isNotEmpty() }.forEach { who ->
-  FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp), itemVerticalAlignment = Alignment.CenterVertically) {
-    val style = MaterialTheme.typography.labelMedium
-    if (matter.who.size > 1) Text(who.name, style = style)
-    who.facts.forEach {
-      Text(it, Modifier.border(1.dp, MaterialTheme.colorScheme.outlineVariant, CircleShape).padding(horizontal = 11.dp, vertical = 5.dp), MaterialTheme.colorScheme.onSurfaceVariant, style = style)
+fun MatterFacts(matter: Matter) {
+  matter.who.filter { it.facts.isNotEmpty() }.forEach { who ->
+    FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp), itemVerticalAlignment = Alignment.CenterVertically) {
+      val style = MaterialTheme.typography.labelMedium
+      if (matter.who.size > 1) Text(who.name, style = style)
+      who.facts.forEach {
+        Text(it, Modifier.border(1.dp, MaterialTheme.colorScheme.outlineVariant, CircleShape).padding(horizontal = 11.dp, vertical = 5.dp), MaterialTheme.colorScheme.onSurfaceVariant, style = style)
+      }
+    }
+  }
+  if (matter.canBe.isNotEmpty()) Column(verticalArrangement = Arrangement.spacedBy(Space.s)) {
+    Text(t("It can be one of these"), style = MaterialTheme.typography.labelMedium)
+    Everyone(matter.kind.orEmpty(), matter.canBe, sure = false)
+  }
+}
+
+/** So many of them stand beside each other. */
+fun across(width: Dp) = (width / 104.dp).toInt().coerceAtLeast(1)
+
+/** Each on their tag, with what there is to say of them under it. */
+@Composable
+fun Everyone(kind: String, who: List<Who>, sure: Boolean? = null) = BoxWithConstraints {
+  val pages = LocalPages.current
+  val across = across(maxWidth)
+  Column(verticalArrangement = Arrangement.spacedBy(Space.m)) {
+    who.chunked(across).forEach { row ->
+      Row(horizontalArrangement = Arrangement.spacedBy(Space.s)) {
+        row.forEach { one ->
+          Column(Modifier.weight(1f).clickable { pages.go(Route.One(kind, one.name)) }, Arrangement.spacedBy(Space.xs)) {
+            NameTag(one.name, MaterialTheme.typography.titleLarge.fontSize * 0.85f, sure = sure)
+            one.facts.forEach { Text(it, color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodySmall) }
+          }
+        }
+        repeat(across - row.size) { Box(Modifier.weight(1f)) }
+      }
     }
   }
 }

@@ -15,6 +15,7 @@ from collections.abc import (
     Mapping,
 )
 from contextlib import asynccontextmanager
+from dataclasses import replace
 from datetime import date, datetime, timedelta
 from functools import cache, partial
 from pathlib import Path
@@ -75,7 +76,7 @@ from aidetector.server.settings.following import (
     newer,
     without_gone_modes,
 )
-from aidetector.server.settings.kinds import Fields, Teller
+from aidetector.server.settings.kinds import Coming, Fields, Teller
 from aidetector.server.settings.model import (
     Settings,
     called,
@@ -96,6 +97,8 @@ logger = logging.getLogger(__name__)
 SAMPLE_EVERY = 10.0
 CALL_EVERY = 10.0
 HOUR = 60 * 60.0
+CAN_BE = 6
+"""So many of those whom an alert can be about are named."""
 
 type FactsOf = Callable[[str | None, str, Iterable[str]], list[str]]
 """Of somebody, by kind and name."""
@@ -224,6 +227,9 @@ class Installation(Around):
         return await self._nvidia.prepare(settings, command, report)
 
     async def beside(self, settings: Settings, tell: Tell) -> None:
+        systems = outside.connected(self.client, settings).values()
+        known = {system.kind for system in systems}
+        self._fields = {k: v for k, v in self._fields.items() if k in known}
         self._tell_words(tell)
         with awake(), self.live.detector(tell):
             following = outside.follow(self.client, settings, self._introduce, tell)
@@ -247,6 +253,12 @@ class Installation(Around):
             question=text(self.settings.language, "question"),
             individuals={
                 kind: self._called(kind, "{name}") for kind in self.settings.individuals
+            },
+            nobody={
+                id: words
+                for id, detector in self.settings.detectors.items()
+                if detector.preset
+                and (words := self._can_be(detector.kind, detector.preset.id))
             },
         )
 
@@ -278,6 +290,8 @@ class Installation(Around):
         self, kind: str, everyone: list[Individual]
     ) -> list[KnownIndividual]:
         self._fields[kind] = {one.name: one.fields for one in everyone}
+        if self._told and self._words() != self._told:
+            self._tell_words(self.supervisor.tell)
         teller = self.teller(kind)
         return [
             KnownIndividual(
@@ -302,6 +316,34 @@ class Installation(Around):
             return [told[fact] for fact in asked if fact in told]
 
         return of
+
+    def coming(self, language: str | None = None) -> dict[str, list[Coming]]:
+        """What is to come for those whom the connected systems know, by kind."""
+        return {
+            kind: teller.coming(everyone)
+            for kind, everyone in self._fields.items()
+            if (teller := self.teller(kind, language))
+        }
+
+    def can_be(
+        self, kind: str | None, preset: str, language: str | None = None
+    ) -> Coming | None:
+        """Whom an event of this preset can be about when nobody in it is known:
+        those for whom it is to come, the nearest first."""
+        today = date.today()
+        for coming in self.coming(language).get(kind or "", []):
+            if preset in coming.presets:
+                who = sorted(coming.who, key=lambda awaited: abs(awaited.on - today))
+                return replace(coming, who=tuple(who[:CAN_BE]))
+        return None
+
+    def _can_be(
+        self, kind: str | None, preset: str, language: str | None = None
+    ) -> str | None:
+        """The same as messages have it: expected to calve: 412, 87."""
+        if not (coming := self.can_be(kind, preset, language)):
+            return None
+        return f"{coming.called}: {', '.join(awaited.name for awaited in coming.who)}"
 
     # ---- what asks for a person ----------------------------------------------------------
 
@@ -354,6 +396,10 @@ class Installation(Around):
         told = [called(camera)] if camera else []
         if len(matter.names) == 1:
             told += self.facts(language)(asks.kind, matter.names[0], asks.facts)
+        elif not matter.names and (
+            words := self._can_be(asks.kind, asks.task, language)
+        ):
+            told.append(words)
         if rings is None:
             lately = before and event.start - before[0].end <= OCCASION
             rings = matter.state == "open" and (asks.go or not lately)

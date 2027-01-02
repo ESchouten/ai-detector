@@ -529,6 +529,23 @@ def test_telegram_messages_tell_the_facts_of_each_that_an_individual_can_be(
     ]
 
 
+@pytest.mark.parametrize(
+    ("individuals", "told"),
+    [
+        ((), ["Expected to calve: 412, 87"]),
+        ((Individual(4, "cow", "cow", "d" * 32),), ["Expected to calve: 412, 87"]),
+        (NAMED.individuals, ["412"]),
+    ],
+)
+def test_telegram_messages_tell_whom_it_can_be_when_nobody_is_known(
+    result, requests_sent, individuals, told
+):
+    nobody = {"detector-1": "Expected to calve: 412, 87", "detector-2": "Else: 9"}
+    exporter = telegram(wording=Wording(Words(nobody=nobody)), include_video=False)
+    exporter.export(replace(result, identification=Identification(individuals)))
+    assert requests_sent[0][2]["data"]["text"].splitlines()[2:] == told
+
+
 def test_telegram_messages_are_in_the_words_the_application_gave_last(
     result, requests_sent, monkeypatch
 ):

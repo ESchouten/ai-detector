@@ -1,8 +1,9 @@
 """What asks for a person, and what they do about it."""
 
 import itertools
+import json
 import shutil
-from datetime import datetime, timedelta
+from datetime import date, datetime, timedelta
 
 import httpx
 import pytest
@@ -286,13 +287,20 @@ def test_what_was_removed_meanwhile_cannot_be_done(farm, local):
     problem(local.put("/attention", json=doing), 404, "recording_gone")
 
 
-def test_it_tells_what_the_farm_knows_of_her(farm, local, outside):
+@pytest.fixture
+def herd(local, outside):
+    """What the farm knows, which a test can change before it is asked."""
+    known = json.loads(json.dumps(FARM["/api/animals"]))
     outside.replies["farm"] = lambda request: (
-        httpx.Response(200, json=FARM[request.url.path])
+        httpx.Response(200, json=known)
         if request.url.path == "/api/animals"
         else httpx.Response(503)
     )
     ok(local.put("/agrigate", json={"url": "http://farm", "token": TOKEN}))
+    return known["animals"]
+
+
+def test_it_tells_what_the_farm_knows_of_her(farm, local, herd):
     farm.happens(2, "45")
     ok(local.post("/monitoring/start"))
     until(lambda: farm.now()[0]["who"][0]["facts"])
@@ -300,4 +308,34 @@ def test_it_tells_what_the_farm_knows_of_her(farm, local, outside):
     assert her == {
         "name": "45",
         "facts": ["Inseminated 21 days ago", "83 days in milk"],
+    }
+
+
+def test_it_tells_what_is_to_come_and_whom_an_unknown_one_can_be(farm, local, herd):
+    del herd[1:]
+    due = {"reproduction": "pregnant", "production": "dry"}
+    for days, number in enumerate(("87", "412", "36"), -1):
+        on = (date.today() + timedelta(days=days)).isoformat()
+        herd.append({"number": number, "expectedCalving": on, **due})
+    calving = add_detector(local, farm.camera, "calving-catcher")
+    farm.happens(3, "99", detector=calving)
+    farm.happens(2, detector=calving)
+    farm.happens(1)
+    ok(local.post("/monitoring/start"))
+    until(lambda: farm.attention()["coming"])
+    told = farm.attention()
+    coming = {each["called"]: each["who"] for each in told["coming"]}
+    assert [who["name"] for who in coming["Expected to calve"]] == ["87", "412", "36"]
+    assert coming["Can come into heat"] == [
+        {"name": "45", "facts": ["Inseminated 21 days ago"]}
+    ]
+    by = {(m["called"], bool(m["who"])): m["can_be"] for m in told["now"]}
+    assert [who["name"] for who in by["Calving", False]] == ["412", "87", "36"]
+    assert by["Calving", True] == []
+    assert [who["name"] for who in by["In heat", False]] == ["45"]
+    # The detector was told too, for its messages.
+    words = farm.installation._words().nobody
+    assert words == {
+        farm.detector: "Can come into heat: 45",
+        calving: "Expected to calve: 412, 87, 36",
     }

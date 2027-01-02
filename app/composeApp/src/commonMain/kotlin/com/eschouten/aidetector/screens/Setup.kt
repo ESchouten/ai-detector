@@ -236,7 +236,7 @@ private fun AlertsStep() {
         ) { Glyph(Icons.Add) }
       }
     }
-    snapshot.agrigated?.let { IdentityProviders(it) }
+    snapshot.agrigated?.takeIf { it.recognition != null }?.let { Providers(it) }
     ProblemNote(work.problem)
     if (status.on) session.health.let { Note(it.detail, it.tone, title = it.title) }
   }

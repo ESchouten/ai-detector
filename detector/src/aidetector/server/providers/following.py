@@ -97,9 +97,10 @@ async def watch(
     pause: Pause = asyncio.sleep,
 ) -> None:
     """Says what has been out of reach for a while, each time it looked. A
-    system of a kind that is not followed is not missed."""
+    system of a kind that nothing here is about is not missed."""
     systems = connected(client, settings).values()
-    missed = [system for system in systems if system.kind in settings.individuals]
+    kinds = {detector.kind for detector in settings.detectors.values()}
+    missed = [s for s in systems if s.kind in kinds | settings.individuals.keys()]
     looks: dict[str | None, int] = {}
     while True:
         gone: dict[str | None, bool] = {}

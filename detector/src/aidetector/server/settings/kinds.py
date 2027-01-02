@@ -97,6 +97,24 @@ class Saying(FileModel):
         return {"say": value} if isinstance(value, str) else value
 
 
+class Due(FileModel):
+    """Something that is to come for those of whom a system knows a day."""
+
+    of: dict[str, str] = Field(min_length=1)
+    """The fields with the day that it counts from, each with the text that tells
+    it. Of somebody with more of these days the last one counts."""
+    after: tuple[int, ...] = (0,)
+    """It is to come so many days after that day, or once more after so many."""
+    within: tuple[int, int]
+    """From and until how many days from now it is told; what should have come
+    already is below zero."""
+    when: dict[str, tuple[Value, ...]] = {}
+    """What their fields have to say besides, each one of these."""
+    presets: tuple[str, ...] = ()
+    """The detector presets that find it. When nobody can tell whom one of their
+    events is about, it can be one of these."""
+
+
 class Kind(FileModel):
     presets: dict[str, tuple[str, ...]]
     """The detector presets that are about them, each with the facts that its
@@ -114,6 +132,9 @@ class Kind(FileModel):
     of 160 by 150, such as an ear tag. The name goes in its lower two thirds."""
     facts: dict[str, tuple[Saying, ...]] = {}
     """What alerts can tell of one: the first of these that can be said."""
+    due: dict[str, Due] = {}
+    """What is to come, by the key of the text that it is called with, the one
+    that can wait least first."""
     page: dict[str, str] = {}
     """What the page of one shows, in this order: a text, and what it is of."""
     moments: dict[str, str] = {}
@@ -134,8 +155,9 @@ class Kind(FileModel):
     @model_validator(mode="after")
     def can_be_told(self) -> Self:
         said = [s.say for sayings in self.facts.values() for s in sayings if s.say]
+        said += [text for due in self.due.values() for text in due.of.values()]
         named = {*self.page, *self.moments, *([self.since] if self.since else [])}
-        named |= {key for key in said if not FIELD.search(key)}
+        named |= {*self.due, *(key for key in said if not FIELD.search(key))}
         if missing := named - self.words["en"].texts.keys():
             raise ValueError(f"no text in English for {', '.join(sorted(missing))}")
         texts = [text for words in self.words.values() for text in words.texts.values()]
@@ -160,6 +182,24 @@ class Fact(BaseModel):
 class Milestone(BaseModel):
     name: str
     on: date
+
+
+@dataclass(frozen=True)
+class Awaited:
+    """Somebody for whom something is to come."""
+
+    name: str
+    on: date
+    """The day that it is to come."""
+    told: str
+
+
+@dataclass(frozen=True)
+class Coming:
+    called: str
+    presets: tuple[str, ...]
+    who: tuple[Awaited, ...]
+    """By day, the first one first."""
 
 
 @dataclass(frozen=True)
@@ -192,6 +232,36 @@ class Teller:
             for name, field in self.kind.moments.items()
         ]
         return [Milestone(name=name, on=on) for name, on in told if name and on]
+
+    def coming(self, everyone: Mapping[str, Fields]) -> list[Coming]:
+        """What is to come for those that a system knows, by name."""
+        found = []
+        for key, due in self.kind.due.items():
+            who = [
+                a for n, fields in everyone.items() if (a := self._due(due, n, fields))
+            ]
+            if who and (called := self._text(key, {})):
+                who.sort(key=lambda awaited: awaited.on)
+                found.append(Coming(called, due.presets, tuple(who)))
+        return found
+
+    def _due(self, due: Due, name: str, fields: Fields) -> Awaited | None:
+        if any(fields.get(field) not in is_ for field, is_ in due.when.items()):
+            return None
+        days = [
+            (on, key) for f, key in due.of.items() if (on := self._on(fields.get(f)))
+        ]
+        if not days:
+            return None
+        # Of two on the same day the one that the file has last.
+        last, key = max(reversed(days), key=lambda each: each[0])
+        first, until = due.within
+        for after in due.after:
+            on = last + timedelta(days=after)
+            if first <= (on - self.today).days <= until:
+                told = self._text(key, fields)
+                return Awaited(name, on, told) if told else None
+        return None
 
     def since(self, fields: Fields) -> str | None:
         """What the time is called since the first of the moments."""

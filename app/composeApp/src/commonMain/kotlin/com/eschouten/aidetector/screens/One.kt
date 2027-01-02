@@ -112,11 +112,12 @@ fun OnePart(id: String, name: String) {
     overview.Show(Modifier.padding(horizontal = margin)) {
       val matters = loaded("attention/$id/$name", session.revisions?.recordings) { session.api.attention(id, name) }
       val matter = matters.value?.firstOrNull { matter -> matter.goesOn }
-      // Who is in a recording can have left no other picture.
+      val facts = if (session.snapshot.agrigate == null || kind?.agrigate != true) null else loaded("facts/$id/$name") { session.api.facts(id, name) }
+      val known = facts?.value
+      // Who is in a recording can have left no other picture, and who is only known to another system none at all.
       val one = it.individuals.find { one -> one.name == name } ?: Individual(name, emptyList(), emptyList(), 0, provided = false, last = null)
-      if (one.sightings.isEmpty() && one.last == null && matters.value?.isEmpty() == true) return@Show Empty(Icons.Names, t("This name no longer exists"), t("It was changed or removed."))
-      val known = if (session.snapshot.agrigate == null || kind?.agrigate != true) null
-      else loaded("facts/$id/$name") { session.api.facts(id, name) }.value
+      val unknown = facts == null || (!facts.busy && known?.facts.isNullOrEmpty())
+      if (one.sightings.isEmpty() && one.last == null && matters.value?.isEmpty() == true && unknown) return@Show Empty(Icons.Names, t("This name no longer exists"), t("It was changed or removed."))
       Column(Modifier.widthIn(max = PageWidth.media + margin * 2).fillMaxWidth(), Arrangement.spacedBy(Space.xl)) {
         val seen = seen(id, name)
         Top(id, one, matter, seen, overview)
@@ -182,8 +183,9 @@ private fun Top(kind: String, one: Individual, matter: Matter?, seen: Live.Sight
           val where = when {
             seen != null -> session.snapshot.cameraName(seen.camera)?.let { t("Now on {camera}.", "camera" to it) }
             else -> one.last?.let { last -> t("Last seen: {when}", "when" to listOfNotNull(ago(last.at), session.snapshot.cameraName(last.camera)).joinToString(", ")) }
-          } ?: t("Not seen recently")
-          Text(matter?.called ?: t("Nothing special"), Modifier.semantics { heading() }, style = MaterialTheme.typography.headlineMedium)
+          } ?: t("Not seen recently").takeIf { session.snapshot.kind(kind)?.recognition != null }
+          val coming = LocalAttention.current.value?.coming?.find { coming -> coming.kind == kind && coming.who.any { it.name == one.name } }
+          Text(matter?.called ?: coming?.called ?: t("Nothing special"), Modifier.semantics { heading() }, style = MaterialTheme.typography.headlineMedium)
           val since = matter?.let { t("Since {time}.", "time" to if (it.since.date == today()) clock(it.since.time) else moment(it.since)) }
           Quiet(listOfNotNull(since, where).joinToString(" "))
         }

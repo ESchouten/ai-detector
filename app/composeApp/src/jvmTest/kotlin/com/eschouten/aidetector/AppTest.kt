@@ -43,6 +43,7 @@ import com.eschouten.aidetector.api.Candidate
 import com.eschouten.aidetector.api.Category
 import com.eschouten.aidetector.api.Changed
 import com.eschouten.aidetector.api.Check
+import com.eschouten.aidetector.api.Coming
 import com.eschouten.aidetector.api.Detector
 import com.eschouten.aidetector.api.DetectorChange
 import com.eschouten.aidetector.api.DetectorPreset
@@ -443,7 +444,7 @@ class AppTest {
   // ---- what asks for a person -------------------------------------------------------------
 
   private val heatOf412 = Matter(
-    "In heat", "cow", listOf(Who("412", listOf("Inseminated 21 days ago"))), emptyList(), Matter.State.Open, goesOn = true, go = false,
+    "In heat", "cow", listOf(Who("412", listOf("Inseminated 21 days ago"))), emptyList(), canBe = emptyList(), Matter.State.Open, goesOn = true, go = false,
     best = null, LocalDateTime(2026, 12, 23, 14, 1), LocalDateTime(2026, 12, 23, 14, 2),
     listOf("mounts/unvalidated/2", "mounts/unvalidated/1"), recording(2), by = null, at = null, again = null,
   )
@@ -456,11 +457,11 @@ class AppTest {
   fun whatSomebodyMakesOfItIsSaidWithAButtonAndCanBeTakenBack() {
     server.watches()
     server.snapshot = server.snapshot.copy(kinds = listOf(cow))
-    val open = Attention(listOf(heatOf412), emptyList(), heldBack = 0)
+    val open = Attention(listOf(heatOf412), emptyList(), emptyList(), heldBack = 0)
     server.answer("GET attention") { open }
     server.answer("PUT attention") {
       if (json.decodeFromString<Doing>(it.body).state == null) open
-      else Attention(emptyList(), listOf(heatOf412.done(Matter.State.Wrong)), heldBack = 0)
+      else Attention(emptyList(), listOf(heatOf412.done(Matter.State.Wrong)), emptyList(), heldBack = 0)
     }
     shown(wide = false) {
       see("1 cow needs attention")
@@ -475,16 +476,38 @@ class AppTest {
   }
 
   @Test
+  fun whatIsToComeIsToldAndWhomAnUnknownOneCanBe() {
+    server.watches()
+    // Nobody is recognised here.
+    server.snapshot = server.snapshot.copy(agrigate = AgrigateAt("http://farm:8099"), kinds = listOf(cow.copy(recognition = null)))
+    val herd = (401..409).map { Who("$it", listOf("Thu 7 Jan")) }
+    val calving = heatOf412.copy(called = "Calving", who = emptyList(), canBe = herd.take(1))
+    server.answer("GET attention") { Attention(listOf(calving), emptyList(), listOf(Coming("Expected to calve", "cow", herd)), heldBack = 0) }
+    server.answer("GET individuals/cow") { Overview(emptyList(), emptyList(), emptyList(), onlySuggested = null) }
+    server.answer("GET attention/cow/409") { emptyList<Matter>() }
+    server.answer("GET individuals/cow/facts/409") { Facts(listOf(Fact("Lactation number", "3")), emptyList(), since = null) }
+    shown(wide = false) {
+      see("It can be one of these")
+      see("401?")
+      isGone("409")
+      press("Expected to calve")
+      press("409")
+      see("Lactation number")
+      see("Expected to calve")
+    }
+  }
+
+  @Test
   fun thoseThatNobodyKnowsAreLookedThroughByTheirPictures() {
     server.watches()
     server.snapshot = server.snapshot.copy(kinds = listOf(cow))
     fun nameless(id: Int) = recording(id).let { heatOf412.copy(who = emptyList(), since = it.start, recordings = listOf(it.id), latest = it) }
     var now = listOf(3, 2, 1).map(::nameless)
-    server.answer("GET attention") { Attention(now, emptyList(), heldBack = 0) }
+    server.answer("GET attention") { Attention(now, emptyList(), emptyList(), heldBack = 0) }
     server.answer("PUT attention") {
       val said = json.decodeFromString<Doing>(it.body).recordings
       now = now.filter { matter -> matter.recordings.first() !in said }
-      Attention(now, emptyList(), heldBack = 0)
+      Attention(now, emptyList(), emptyList(), heldBack = 0)
     }
     shown(wide = false) {
       see("3 alerts need attention")
@@ -517,8 +540,8 @@ class AppTest {
       val calving = heatOf412.copy(
         called = "Is calving", who = emptyList(), go = true, since = at, last = at, latest = recording(2, at = at),
       )
-      server.answer("GET attention") { Attention(listOf(calving), emptyList(), heldBack = 0) }
-      server.answer("PUT attention") { Attention(listOf(calving.copy(state = Matter.State.Later, again = now + 15.minutes)), emptyList(), heldBack = 0) }
+      server.answer("GET attention") { Attention(listOf(calving), emptyList(), emptyList(), heldBack = 0) }
+      server.answer("PUT attention") { Attention(listOf(calving.copy(state = Matter.State.Later, again = now + 15.minutes)), emptyList(), emptyList(), heldBack = 0) }
       shown(wide = false) {
         press("Seen")
         isGone("Again in 15 min")
@@ -807,8 +830,11 @@ class AppTest {
       isGone("Cows")
       press("Settings")
       see("Still being tried out")
-      isGone("Agrigate")
-      find(switch).assertIsOff().performClick()
+      // It is of use without that too, but then it names nobody.
+      press("Agrigate")
+      see("The app then shows what is coming up")
+      assertEquals(0, onAllNodes(hasText("so cows get their name", substring = true)).fetchSemanticsNodes().size)
+      find(switch).assertIsOff().performScrollTo().performClick()
       press("Start recognising")
       assertEquals(RecognitionChange(PresetChoice("cow"), mapOf("barn" to Watched())), sent("PUT recognition"))
       see("Stop recognising")
@@ -827,7 +853,7 @@ class AppTest {
       find(switch).assertIsOn().performScrollTo().performClick()
       see("Stop recognising cows?")
       press("Stop")
-      isGone("Agrigate")
+      isGone("Robot 1")
       find(switch).assertIsOff()
     }
   }

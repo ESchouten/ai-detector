@@ -478,7 +478,18 @@ async def test_who_was_out_of_reach_for_five_minutes_is_told_until_it_is_back():
     # Agrigate itself does not answer either.
     assert said[14:] == [[]] * 5 + [[(None, False)]] * 3
 
-    # Without cows to follow nobody misses it.
+    # A detector for cows uses what is known of them, also when they are not followed.
+    detector = {"kind": "cow", "cameras": {"pen": {}}, "yolo": {"model": "a.pt"}}
+    watches = {"cameras": {"pen": {"source": "rtsp://pen.local"}}}
+    watches["detectors"] = {"heat": detector}
+    for_cows = read({**written(settings), **watches})
+    told.clear()
+    waits.clear()
+    with pytest.raises(asyncio.CancelledError):
+        await watch(farm({}), for_cows, told.append, pause)
+    assert told[-1] != []
+
+    # Without anything about cows nobody misses it.
     told.clear()
     waits.clear()
     with pytest.raises(asyncio.CancelledError):

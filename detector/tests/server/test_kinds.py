@@ -7,7 +7,7 @@ from datetime import date
 import pytest
 from pydantic import ValidationError
 
-from aidetector.server.settings.kinds import Fact, Kind, Milestone, Teller
+from aidetector.server.settings.kinds import Awaited, Fact, Kind, Milestone, Teller
 from aidetector.server.settings.presets import (
     Presets,
     bundled_directory,
@@ -30,6 +30,15 @@ TRUCK = {
     },
     "page": {"driver": "{driver}", "service": "{serviced:ago}", "due": "{due:days}"},
     "moments": {"service": "serviced", "seen_with": "daysSinceWash"},
+    "due": {
+        "service_due": {
+            "of": {"serviced": "{serviced:ago}", "daysSinceWash": "seen_with"},
+            "after": [30, 60],
+            "within": [-2, 5],
+            "when": {"state": ["home", "away"]},
+            "presets": ["arrival"],
+        }
+    },
     "since": "driver",
     "words": {
         "en": {
@@ -41,6 +50,7 @@ TRUCK = {
                 "service": "Last service",
                 "due": "Next service in",
                 "seen_with": "Washed for {driver}",
+                "service_due": "Needs a service",
             },
             "values": {"cargo": {"gravel": "gravel"}},
         },
@@ -75,6 +85,10 @@ def test_a_kind_that_comes_with_the_app_has_all_its_words_in_every_language(
     assert set(file["words"]) == set(LANGUAGES)
     for language, words in file["words"].items():
         assert shape(words) == shape(file["words"]["en"]), language
+    due = {
+        preset for each in file["due"].values() for preset in each.get("presets", [])
+    }
+    assert due <= set(file["presets"])
     told = {fact for facts in file["presets"].values() for fact in facts}
     assert told <= set(file["facts"])
     # A person chooses which of these a detector looks for.
@@ -191,6 +205,92 @@ def test_any_kind_tells_what_a_system_knows_in_texts_of_its_own():
     assert english.since(fields) is None
 
 
+def test_it_tells_for_whom_something_is_to_come_and_when():
+    truck, _ = of_truck("en")
+    trucks = {
+        "late": {"serviced": "2026-11-23", "state": "home"},
+        "soon": {"serviced": "2026-10-26", "state": "away"},
+        # The last of the two days counts.
+        "washed": {"serviced": "2026-11-24", "daysSinceWash": 29, "driver": "Kim"},
+        "fresh": {"serviced": "2026-12-20", "state": "home"},
+        "sold": {"serviced": "2026-11-24", "state": "sold"},
+        "new": {"state": "home"},
+    }
+    trucks["washed"]["state"] = "home"
+    [service] = truck.coming(trucks)
+    assert (service.called, service.presets) == ("Needs a service", ("arrival",))
+    assert service.who == (
+        Awaited("late", date(2026, 12, 23), "31 days ago"),
+        Awaited("soon", date(2026, 12, 25), "59 days ago"),
+        Awaited("washed", date(2026, 12, 25), "Washed for Kim"),
+    )
+    assert truck.coming({"new": {}}) == []
+
+
+@pytest.mark.parametrize(
+    ("cow", "coming"),
+    [
+        (
+            {
+                "production": "dry",
+                "reproduction": "pregnant",
+                "daysSinceInsemination": 276,
+                "expectedCalving": "2026-12-29",
+            },
+            {"Expected to calve": "Tue 29 Dec"},
+        ),
+        (
+            {
+                "production": "milking",
+                "reproduction": "pregnant",
+                "daysSinceInsemination": 229,
+                "expectedCalving": "2027-02-14",
+            },
+            {"Dry off": "Expected to calve: 14 Feb 2027"},
+        ),
+        (
+            {
+                "production": "milking",
+                "daysInMilk": 95,
+                "reproduction": "inseminated",
+                "daysSinceInsemination": 42,
+                "daysSinceHeat": 42,
+                "inseminationsThisLactation": 1,
+            },
+            {
+                "Can come into heat": "Inseminated 42 days ago",
+                "Pregnancy check": "Inseminated 42 days ago",
+            },
+        ),
+        # She came into heat once more after she was inseminated.
+        (
+            {
+                "production": "milking",
+                "reproduction": "open",
+                "daysSinceInsemination": 41,
+                "daysSinceHeat": 20,
+                "inseminationsThisLactation": 1,
+            },
+            {"Can come into heat": "In heat 20 days ago"},
+        ),
+        (
+            {
+                "production": "milking",
+                "daysInMilk": 95,
+                "reproduction": "open",
+                "inseminationsThisLactation": 0,
+            },
+            {"Not inseminated": "95 days in milk"},
+        ),
+        ({"reproduction": "doNotBreed", "daysSinceHeat": 21}, {}),
+        ({"reproduction": "pregnant", "daysSinceInsemination": 21}, {}),
+    ],
+)
+def test_it_tells_what_is_to_come_for_a_cow(cow, coming):
+    told = teller(COW).coming({"412": cow})
+    assert {each.called: each.who[0].told for each in told} == coming
+
+
 @pytest.mark.parametrize(
     "fields",
     [
@@ -212,6 +312,7 @@ def test_a_text_with_something_in_it_that_is_not_known_is_left_out(fields):
         ({"page": {"weight": "{tonnes}"}}, "no text in English for weight"),
         ({"since": "bought"}, "no text in English for bought"),
         ({"facts": {"load": ["wieght"]}}, "no text in English for wieght"),
+        ({"due": {"wash": {"of": {"due": "due"}, "within": [0, 1]}}}, "for wash"),
         ({"page": {"driver": "{due:weeks}"}}, "due cannot be told as weeks"),
         ({"words": {"nl": TRUCK["words"]["nl"]}}, "it needs words in English"),
         ({"tag": "<script>"}, "tag"),

@@ -31,7 +31,9 @@ What asks for you now, and nothing else. All that was recorded of one cow in a d
 
 - **Correct** and **Not right** say what you make of it, as the buttons under an alert do. A detector that learns from reviews learns from both. What was reviewed on Telegram asks for nobody here any more.
 
-Often nobody knows yet which cow it was. Those are together: one picture large, with its camera and time, and the others small below it to choose from. **All seen** is for whoever looked at them without judging each. A calving stays by itself, with its camera.
+Often nobody knows yet which cow it was. Those are together: one picture large, with its camera and time, and the others small below it to choose from. **All seen** is for whoever looked at them without judging each. A calving stays by itself, with its camera. With Agrigate, such an alert also says which cows it can be: those who are expected to calve, or can come into heat.
+
+**Coming up** shows what Agrigate says is ahead: who is expected to calve, can come into heat, needs a pregnancy check, can be dried off or is not inseminated yet, the one that can wait least first. Tap one for all of them, or a cow for what is known of her. No cow has to be recognised for this.
 
 The app records nothing in the farm's own system, such as an insemination or a calving.
 
@@ -66,7 +68,7 @@ Type a number or name to find one. Her page has a picture that follows her while
 What a camera looks for is set at that camera. The rest is behind the gear on **Today**:
 
 - **Who gets the alerts** has the phones with [the app](#on-a-phone), and connects phones, groups and channels on Telegram, with quiet hours in which messages come without sound. Under an alert are buttons to review it. Of a cow whose name is known, the raised tail, the calving and the calf each give one alert a day; all of it is still recorded. The **phone alarm** rings loudly, also at night, with the free ntfy app. Whoever knows the name of the alarm can hear it, so keep it to yourself.
-- **Agrigate**, there once cows are recognised, knows who is somewhere, so they get their name as they leave a milking robot or a feeding station. The exit is found automatically, or tap it in the picture. The page also shows whether the systems that Agrigate reads still answer, such as T4C. Once one is gone for five minutes, for example because its password was changed, **Today** says so.
+- **Agrigate** reads what milking robots and management systems know of the cows, for what is coming up and for whom an alert can be about. Once cows are recognised, it also gives them their name as they leave a milking robot or a feeding station. The exit is found automatically, or tap it in the picture. The page also shows whether the systems that Agrigate reads still answer, such as T4C. Once one is gone for five minutes, for example because its password was changed, **Today** says so.
 - **Phones and computers** connects them.
 - **Check by an AI** connects a service that looks at a recording before anybody gets an alert. That is for heat: calvings it does not recognise reliably enough yet, so those are told without it. A connection to Google asks its free models in turn, each with a daily limit of its own, and takes newer ones with an update unless you chose others.
 - **Language and appearance** sets the language for every device and the alerts, and light or dark for this one.

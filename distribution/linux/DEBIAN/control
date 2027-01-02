@@ -1,0 +1,12 @@
+Package: ai-detector
+Version: 0.0.0
+Architecture: amd64
+Maintainer: AI Detector contributors
+Section: video
+Priority: optional
+Depends: libc6 (>= 2.35), libstdc++6, libgomp1, libgl1, libglib2.0-0, libx11-6, libxext6, libxi6, libxrender1, libxtst6, libfontconfig1, libfreetype6, gstreamer1.0-plugins-base, gstreamer1.0-plugins-good, gstreamer1.0-libav, psmisc
+Homepage: https://github.com/ESchouten/ai-detector
+Description: Watches cameras and tells what happens
+ The app opens beside the clock when somebody signs in, which can be turned off in its
+ settings. New versions come with the updates of the system. Settings and recordings
+ stay in the folder of whoever used it, also when it is removed.

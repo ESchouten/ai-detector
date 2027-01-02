@@ -211,6 +211,7 @@ class ExportersConfig(ConfigModel):
     alarm: bool = Field(
         default=False, description="Ring the phones that listen to the `alarm`."
     )
+    app: bool = Field(default=False, description="Alert the phones that have the app.")
     webhook: Annotated[tuple[WebhookConfig, ...], or_one(WebhookConfig)] = ()
 
 
@@ -240,13 +241,13 @@ class DetectorPresetConfig(PresetConfig):
     original: dict[str, JsonValue] = Field(
         default_factory=dict,
         description="What the preset gave for each detection setting that was "
-        "changed since, or null where it gave nothing. The web application notes "
-        "it and leaves those settings as they are when the preset changes.",
+        "changed since, or null where it gave nothing. The server notes it and "
+        "leaves those settings as they are when the preset changes.",
     )
     telegram: dict[str, JsonValue] = Field(
         default_factory=dict,
-        description="What the preset gave for Telegram alerts. The web "
-        "application notes it to tell what was changed in an alert since.",
+        description="What the preset gave for Telegram alerts. The server notes "
+        "it to tell what was changed in an alert since.",
     )
 
 

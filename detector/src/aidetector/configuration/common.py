@@ -27,7 +27,7 @@ PositiveInt = Annotated[int, Field(gt=0)]
 NonEmptyString = Annotated[str, Field(min_length=1, pattern=r"\S")]
 ClockTime = Annotated[str, Field(pattern=r"^([01]\d|2[0-3]):[0-5]\d$")]
 # Names a camera, a detector or a service wherever something is kept or told
-# about it, also in file names. The web application makes them up; by hand any
+# about it, also in file names. The server makes them up; by hand any
 # word will do.
 Id = Annotated[str, Field(pattern=r"^[a-z0-9][a-z0-9-]{0,31}$")]
 # In the schema a pattern alone lets other names pass unread.
@@ -134,8 +134,8 @@ class ConfigModel(BaseModel):
 
 
 class PresetConfig(ConfigModel):
-    """The preset that settings come from. The web application gives them its
-    newer settings."""
+    """The preset that settings come from. The server gives them its newer
+    settings."""
 
     id: NonEmptyString
     mode: NonEmptyString | None = Field(

@@ -15,4 +15,4 @@ runs:
       working-directory: detector
       run: |
         uv python install
-        uv sync --locked --extra default
+        uv sync --locked --extra default --extra server

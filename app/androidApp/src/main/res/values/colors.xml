@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+  <!-- The edge of icon_maskable. -->
+  <color name="icon_background">#2F6B4D</color>
+</resources>

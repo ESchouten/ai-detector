@@ -1,5 +1,58 @@
 {
   "$defs": {
+    "Alert": {
+      "additionalProperties": false,
+      "description": "From the detector: an event for the phones that have the app.",
+      "properties": {
+        "type": {
+          "const": "alert",
+          "default": "alert",
+          "title": "Type",
+          "type": "string"
+        },
+        "event": {
+          "$ref": "#/$defs/EventMetadata"
+        },
+        "jpeg": {
+          "description": "What was found in its best picture, as a JPEG file in Base64.",
+          "title": "Jpeg",
+          "type": "string"
+        }
+      },
+      "required": [
+        "event",
+        "jpeg"
+      ],
+      "title": "Alert",
+      "type": "object"
+    },
+    "AlertClip": {
+      "additionalProperties": false,
+      "description": "From the detector: the clip of such an event, once it is made.",
+      "properties": {
+        "type": {
+          "const": "alert_clip",
+          "default": "alert_clip",
+          "title": "Type",
+          "type": "string"
+        },
+        "event_id": {
+          "title": "Event Id",
+          "type": "string"
+        },
+        "mp4": {
+          "description": "An MP4 file in Base64.",
+          "title": "Mp4",
+          "type": "string"
+        }
+      },
+      "required": [
+        "event_id",
+        "mp4"
+      ],
+      "title": "AlertClip",
+      "type": "object"
+    },
     "CameraSeen": {
       "additionalProperties": false,
       "description": "Who is on one camera now: those with a name, and how many have none.",
@@ -354,6 +407,7 @@
       "description": "An event as the detector tells it: metadata.json of its recording, and\nwhat a webhook is sent.",
       "properties": {
         "timestamp": {
+          "format": "date-time-local",
           "title": "Timestamp",
           "type": "string"
         },
@@ -442,10 +496,12 @@
           "type": "integer"
         },
         "start": {
+          "format": "date-time-local",
           "title": "Start",
           "type": "string"
         },
         "end": {
+          "format": "date-time-local",
           "title": "End",
           "type": "string"
         },
@@ -527,6 +583,17 @@
           ],
           "default": null,
           "description": "Leaves `validated` as the validator's own result."
+        },
+        "handling": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Handling"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
         }
       },
       "required": [
@@ -544,7 +611,7 @@
     },
     "ExitsFile": {
       "additionalProperties": false,
-      "description": "exits.json: per camera and place, how far finding its exit is.\nThe web application takes one out to have it found again.",
+      "description": "exits.json: per camera and place, how far finding its exit is.\nThe server takes one out to have it found again.",
       "properties": {
         "version": {
           "const": 1,
@@ -743,6 +810,59 @@
         }
       },
       "title": "GraySeen",
+      "type": "object"
+    },
+    "Handling": {
+      "additionalProperties": false,
+      "description": "What a person does about the event, which the server adds to its\nmetadata.json.",
+      "properties": {
+        "state": {
+          "description": "Somebody wants to be called again, or has seen it.",
+          "enum": [
+            "later",
+            "done"
+          ],
+          "title": "State",
+          "type": "string"
+        },
+        "by": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "The device that said so, by its ID; None when it is not known.",
+          "title": "By"
+        },
+        "at": {
+          "format": "date-time",
+          "title": "At",
+          "type": "string"
+        },
+        "again": {
+          "anyOf": [
+            {
+              "format": "date-time",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "When phones ring again for `later`.",
+          "title": "Again"
+        }
+      },
+      "required": [
+        "state",
+        "by",
+        "at"
+      ],
+      "title": "Handling",
       "type": "object"
     },
     "Happened": {
@@ -1265,7 +1385,7 @@
     },
     "ManualReview": {
       "additionalProperties": false,
-      "description": "A person's verdict on the event, which the web application adds to its\nmetadata.json.",
+      "description": "A person's verdict on the event, which the server adds to its\nmetadata.json.",
       "properties": {
         "validated": {
           "title": "Validated",
@@ -1833,7 +1953,7 @@
         "destination": {
           "anyOf": [
             {
-              "pattern": "^(?:alarm|(?:disk|telegram|webhook)-[1-9]\\d*)$",
+              "pattern": "^(?:alarm|app|(?:disk|telegram|webhook)-[1-9]\\d*)$",
               "type": "string"
             },
             {
@@ -1979,7 +2099,7 @@
     }
   },
   "additionalProperties": false,
-  "description": "What the detector and the web application tell each other.",
+  "description": "What the detector and the server tell each other.",
   "properties": {
     "recording": {
       "$ref": "#/$defs/EventMetadata"
@@ -2023,6 +2143,12 @@
     "frame": {
       "$ref": "#/$defs/LiveFrame"
     },
+    "alert": {
+      "$ref": "#/$defs/Alert"
+    },
+    "alert_clip": {
+      "$ref": "#/$defs/AlertClip"
+    },
     "stop": {
       "$ref": "#/$defs/Stop"
     },
@@ -2054,6 +2180,8 @@
     "cameras",
     "picture",
     "frame",
+    "alert",
+    "alert_clip",
     "stop",
     "watch",
     "happened",

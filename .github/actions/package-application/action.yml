@@ -1,70 +1,65 @@
 name: Package tested application
-description: Assemble tested native binaries, check the payload, and build installers and update feeds.
+description: Build the download around the tested detector, install it and try it, and add it to the signed lists of updates.
 inputs:
   signing-key:
-    description: Desktop update signing key (macOS and Windows only)
+    description: The release key that signs the lists of updates (macOS and Windows only)
     default: ''
 runs:
   using: composite
   steps:
     - uses: ./.github/actions/setup-distribution
-      with:
-        web: 'false'
+    - uses: ./.github/actions/setup-app
     - name: Install packaging tools
       shell: bash
       run: uv pip install --requirement distribution/requirements.txt
-    - name: Install Linux desktop tools
-      if: runner.os == 'Linux'
-      shell: bash
-      run: sudo apt-get update && sudo apt-get install -y --no-install-recommends libglib2.0-bin desktop-file-utils
-    - name: Download tested binaries
+    - name: Download the tested detector
       uses: actions/download-artifact@v8
       with:
         name: native-build-${{ env.PLATFORM }}
-    - name: Restore tested binaries
+    - name: Build the download
       shell: bash
       run: |
-        mkdir native-build
+        mkdir -p native-build .reports
         tar -xf native-build.tar -C native-build
-    - name: Assemble application
+        updates=()
+        if [ "$PLATFORM" != linux-x64 ]; then
+          updates=(--update-feed "$UPDATE_FEED" --build-version "$APP_BUILD_VERSION" --public-key "$SPARKLE_PUBLIC_KEY")
+        fi
+        python distribution/build.py all --detector "native-build/$DETECTOR" --version "$APP_VERSION" --channel "$UPDATE_CHANNEL" "${updates[@]}" 2>&1 | tee .reports/build.log
+    - name: Install the download and try it
       shell: bash
       run: |
-        mkdir -p .reports
-        launcher=()
-        if [ '${{ runner.os }}' = macOS ]; then launcher=(--mac-launcher "native-build/mac-launcher" --sparkle "native-build/sparkle"); fi
-        if [ '${{ runner.os }}' = Windows ]; then launcher=(--windows-launcher "native-build/windows-launcher"); fi
-        if [ '${{ runner.os }}' != Linux ]; then
-          launcher+=(--update-feed "$CHANNELS_URL" --update-channel "$UPDATE_CHANNEL" --build-version "$APP_BUILD_VERSION")
-          launcher+=(--sparkle-public-key "$SPARKLE_PUBLIC_KEY")
-        fi
-        python distribution/package.py --detector 'native-build/detector/dist/${{ env.DETECTOR_FOLDER }}' --web "native-build/web/dist/ai-detector-web${{ env.EXE_SUFFIX }}" --output application-dist --platform '${{ env.PLATFORM }}' --version "$APP_VERSION" "${launcher[@]}" 2>&1 | tee .reports/assemble.log
-    - name: Ad-hoc sign macOS application
+        case "$PLATFORM" in
+          linux-x64)
+            sudo apt-get update
+            sudo apt-get install -y xvfb ./application-dist/*.deb
+            screen=(xvfb-run --auto-servernum)
+            app='/opt/ai-detector/bin/AI Detector' ;;
+          macos-arm64)
+            hdiutil attach -nobrowse -mountpoint "$RUNNER_TEMP/download" application-dist/*.dmg
+            ditto "$RUNNER_TEMP/download/AI Detector.app" '/Applications/AI Detector.app'
+            # Sparkle's tools open it too.
+            hdiutil detach -force "$RUNNER_TEMP/download"
+            codesign --verify --deep --strict '/Applications/AI Detector.app'
+            screen=()
+            app='/Applications/AI Detector.app/Contents/MacOS/AI Detector' ;;
+          windows-x64)
+            application-dist/*-setup.exe --silent
+            screen=()
+            app="$LOCALAPPDATA/AIDetector/current/AI Detector.exe" ;;
+        esac
+        "${screen[@]}" python distribution/smoke.py "$app" --background 2>&1 | tee .reports/smoke.log
+    - name: Download Sparkle's tools, for Macs that run 1.0
       if: runner.os == 'macOS'
       shell: bash
-      run: python distribution/sign_macos.py 'application-dist/AI-Detector-macos-arm64/AI Detector.app'
-    - name: Smoke test complete download
-      shell: bash
-      run: python distribution/smoke.py 'application-dist/AI-Detector-${{ env.PLATFORM }}' 2>&1 | tee .reports/application-smoke.log
-    - name: Read release history and retrieve macOS delta bases
-      if: runner.os != 'Linux'
-      shell: bash
-      run: python distribution/updates.py prepare --platform '${{ env.PLATFORM }}' --version "$APP_VERSION" --build-version "$APP_BUILD_VERSION" --channel "$UPDATE_CHANNEL" --feed-url "$UPDATE_FEED"
-    - name: Build native installer
-      shell: bash
-      run: python distribution/installers.py 'application-dist/AI-Detector-${{ env.PLATFORM }}' --platform '${{ env.PLATFORM }}' --version "$APP_VERSION" 2>&1 | tee .reports/installer.log
-    - name: Generate the signed update feed, with macOS deltas
+      run: distribution/macos/sparkle.sh "$RUNNER_TEMP/sparkle"
+    - name: Add this release to the signed lists of updates
       if: runner.os != 'Linux'
       env:
         SPARKLE_PRIVATE_KEY: ${{ inputs.signing-key }}
       shell: bash
-      run: python distribution/updates.py publish --platform '${{ env.PLATFORM }}' --version "$APP_VERSION" --build-version "$APP_BUILD_VERSION" --channel "$UPDATE_CHANNEL" --sparkle "native-build/sparkle" --release-url "$RELEASE_URL"
-    - name: Publish both update choices in one signed feed
-      if: runner.os != 'Linux'
-      env:
-        SPARKLE_PRIVATE_KEY: ${{ inputs.signing-key }}
-      shell: bash
-      run: python distribution/update_channels.py --platform '${{ env.PLATFORM }}' --channel "$UPDATE_CHANNEL" --feed-url "$UPDATE_FEED" --build-version "$APP_BUILD_VERSION" --sdk "native-build/sparkle"
-    - name: Upload installer download
+      run: python distribution/updates.py --platform "$PLATFORM" --build-version "$APP_BUILD_VERSION" --channel "$UPDATE_CHANNEL" --release-url "$RELEASE_URL" --feed-url "$UPDATE_FEED" --sparkle "$RUNNER_TEMP/sparkle"
+    - name: Upload the download, and the package that installed apps update with
       uses: actions/upload-artifact@v7
       with:
         name: AI-Detector-${{ env.PLATFORM }}
@@ -72,24 +67,18 @@ runs:
           application-dist/*-setup.exe
           application-dist/*.dmg
           application-dist/*.deb
+          application-dist/*.nupkg
         if-no-files-found: error
         compression-level: 0
         retention-days: 14
-    - name: Upload updater files
+    - name: Upload the lists of updates
       if: runner.os != 'Linux'
       uses: actions/upload-artifact@v7
       with:
-        name: update-files-${{ env.PLATFORM }}
-        path: |
-          application-dist/*.nupkg
-          application-dist/*.delta
-          application-dist/appcast.xml
-          application-dist/releases.win.json
-          application-dist/channel-updates/*
+        name: update-feeds-${{ env.PLATFORM }}
+        path: application-dist/feeds/*
         if-no-files-found: error
-        compression-level: 0
         retention-days: 14
-
     - name: Upload packaging diagnostics
       if: failure()
       uses: actions/upload-artifact@v7

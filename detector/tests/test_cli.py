@@ -332,7 +332,7 @@ def test_tracked_detections_become_sightings_and_their_names_reach_the_archive(
         return metadata["individuals"], process.stderr
 
     [unnamed], logs = run()
-    assert "Without the web application no other system names individuals" in logs
+    assert "Without the server no other system names individuals" in logs
     assert (unnamed["track"], unnamed["name"], unnamed["candidates"]) == (1, None, [])
     assert unnamed["kind"] == "cow"
     sighting = tmp_path / "individuals" / "cow" / "sightings" / unnamed["sighting"]
@@ -539,7 +539,7 @@ from threading import Thread
 
 from aidetector.cli import main
 
-main(["--ffmpeg"])
+main(["--init-config"])
 import cv2
 
 silent = socket.create_server(("127.0.0.1", 0))

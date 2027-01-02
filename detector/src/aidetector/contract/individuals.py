@@ -168,7 +168,7 @@ class Finding(Shape):
 
 class ExitsFile(Shape):
     """exits.json: per camera and place, how far finding its exit is.
-    The web application takes one out to have it found again."""
+    The server takes one out to have it found again."""
 
     version: Literal[1] = 1
     exits: dict[Id, dict[str, Finding]] = {}

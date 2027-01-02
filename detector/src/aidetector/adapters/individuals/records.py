@@ -1,5 +1,5 @@
 """What the detector keeps in the folder of a kind of individuals for itself,
-beside the files it shares with the web application (`contract/individuals.py`).
+beside the files it shares with the server (`contract/individuals.py`).
 
 ```text
 individuals/<kind>/

@@ -2,29 +2,17 @@ ARG TARGETARCH
 # Update these digests deliberately after qualifying the upstream runtime.
 ARG ULTRALYTICS_TAG_AMD64=8.4.263@sha256:d06a0fc460638dc35a010b4d4a69f9259eaa2f0bd567c4508cc1b8e2f21b7c40
 
-# Multi-platform Node 26 base; update deliberately alongside container smoke checks.
-FROM node:26-trixie-slim@sha256:a74d637856659a6f5bb7e8e815a0c9c0be1901711ae0d0279c1e8a53e8d0c27e AS node
+# The app for the browser, which the server serves. It is the same on every platform, so it is
+# built once, on the building machine's own.
+FROM --platform=$BUILDPLATFORM eclipse-temurin:21-jdk-noble@sha256:94b1944cddd1829ecf6adec6f7b0dd9eb8727320d91309cf053ee9429baf5630 AS app
 
-FROM node AS web
-
-WORKDIR /app/web
-
-COPY web/package.json web/pnpm-lock.yaml web/pnpm-workspace.yaml ./
-RUN npm install --global "$(node -p 'require("./package.json").packageManager')" \
-    && pnpm install --frozen-lockfile
-
-COPY web .
-COPY config /app/config
-
-# As the desktop build does: name the version, and keep the bundled presets unless this is a release.
-ARG REF_NAME=main
-RUN case "$REF_NAME" in v[0-9]*) preview=false version="${REF_NAME#v}" ;; *) preview=true version="$REF_NAME" ;; esac \
-    && printf "export const version = '%s';\nexport const preview = %s;\n" "$version" "$preview" > src/lib/version.ts
-
-# The build needs more memory than Node allows itself on a host with 8 GB.
-RUN pnpm exec svelte-kit sync \
-    && NODE_OPTIONS=--max-old-space-size=4096 pnpm build \
-    && pnpm prune --prod --ignore-scripts
+# The Node that Kotlin builds the browser app with needs libatomic, which this image lacks.
+RUN apt-get update \
+    && apt-get install --yes --no-install-recommends libatomic1 \
+    && rm -rf /var/lib/apt/lists/*
+WORKDIR /app/app
+COPY app .
+RUN ./gradlew --no-daemon --console=plain :composeApp:wasmJsBrowserDistribution
 
 FROM --platform=linux/amd64 ultralytics/ultralytics:${ULTRALYTICS_TAG_AMD64} AS runtime-amd64
 
@@ -58,15 +46,18 @@ ARG TARGETARCH
 # Replace the base image's uv, which takes precedence over /bin on PATH.
 COPY --from=ghcr.io/astral-sh/uv:0.14.0 /uv /uvx /usr/local/bin/
 
-# The web application runs on Node, which may listen on port 80 without being root, also when
-# the container shares the host's network. It needs libatomic, which the ARM64 base lacks, and
-# OpenCV needs libGL and GLib, which the AMD64 base lacks. Before the sources, so that an
-# update of the application does not download these again.
-COPY --from=node /usr/local/bin/node /usr/local/bin/node
+# The server runs on a copy of Python that may listen on port 80 without being root, also when
+# the container shares the host's network. The detector does not: Linux hides settings such as
+# LD_LIBRARY_PATH from a program with a right like that. OpenCV needs libGL and GLib, which the
+# AMD64 base lacks. Before the sources, so that an update of the application does not download
+# these again.
 RUN apt-get update \
-    && apt-get install --yes --no-install-recommends libatomic1 libcap2-bin libgl1 libglib2.0-0 \
+    && apt-get install --yes --no-install-recommends libcap2-bin libgl1 libglib2.0-0 \
     && rm -rf /var/lib/apt/lists/* \
-    && setcap cap_net_bind_service=+ep /usr/local/bin/node
+    && python="$(readlink -f "$(command -v python3)")" \
+    && cp "$python" "$python-server" \
+    && setcap cap_net_bind_service=+ep "$python-server" \
+    && ln -s "$python-server" /usr/local/bin/python3-server
 
 WORKDIR /app/detector
 
@@ -81,9 +72,9 @@ RUN pip list --format=freeze | grep -E "^(torch|torchvision|torchaudio)==" > con
 COPY detector/pyproject.toml ./
 RUN --mount=type=cache,target=/root/.cache/uv \
     if [ "$TARGETARCH" = "amd64" ]; then \
-        uv pip install --system --break-system-packages --constraint constraints.txt -r pyproject.toml --extra nvidia; \
+        uv pip install --system --break-system-packages --constraint constraints.txt -r pyproject.toml --extra nvidia --extra server; \
     else \
-        uv pip install --system --break-system-packages --constraint constraints.txt -r pyproject.toml; \
+        uv pip install --system --break-system-packages --constraint constraints.txt -r pyproject.toml --extra server; \
     fi
 
 # Setup a non-root user
@@ -96,26 +87,29 @@ RUN mkdir -p /ultralytics/weights && chown -R nonroot:nonroot /ultralytics
 # Source edits and release tags do not invalidate the dependency layer.
 COPY --chown=nonroot:nonroot detector ./
 ARG REF_NAME=main
-RUN printf 'TYPE = "cuda"\nREF_NAME = "%s"\n' "$REF_NAME" > src/aidetector/version.py \
+# A preview keeps the presets it was built with.
+ARG CHANNEL=stable
+RUN preview=False && if [ "$CHANNEL" = preview ]; then preview=True; fi \
+    && printf 'TYPE = "cuda"\nREF_NAME = "%s"\nPREVIEW = %s\n' "$REF_NAME" "$preview" > src/aidetector/version.py \
     && uv pip install --system --break-system-packages --no-deps . \
     # On a Jetson the detector also builds TensorRT engines, before monitoring starts.
     && if [ "$TARGETARCH" = "arm64" ]; then options='--prefer-tensorrt '; fi \
     # Its many threads otherwise each keep memory of their own that they no longer use. Set
-    # here, as the C library takes this from a program that may listen on port 80, like Node.
+    # here, as the C library takes this from a program that may listen on port 80, like the server.
     && printf '#!/bin/sh\nexec env MALLOC_ARENA_MAX=2 aidetector %s"$@"\n' "${options:-}" > /app/aidetector \
-    && chmod +x /app/aidetector
+    # The server, which serves the app and starts the detector and keeps it running.
+    && printf '#!/bin/sh\nexec python3-server -m aidetector --serve --port "$PORT" "$@"\n' > /app/server \
+    && chmod +x /app/aidetector /app/server
 
-# The web application, which starts the detector and keeps it running.
-COPY --from=web --chown=nonroot:nonroot /app/web/build /app/build
-COPY --from=web --chown=nonroot:nonroot /app/web/package.json /app/web/node-server.mjs /app/
-COPY --from=web --chown=nonroot:nonroot /app/web/node_modules /app/node_modules
+COPY --from=app --chown=nonroot:nonroot /app/app/composeApp/build/dist/wasmJs/productionExecutable /app/app-web
+COPY --chown=nonroot:nonroot config /app/config
 
 # Cap PyTorch allocator fragmentation on 8 GB Jetsons.
 ENV PYTORCH_CUDA_ALLOC_CONF=max_split_size_mb:64
-ENV NODE_ENV=production
-ENV HOST=0.0.0.0
+# PORT as the container has always read it; the Compose example sets 80.
 ENV PORT=3000
 ENV AIDETECTOR_EXECUTABLE=/app/aidetector
+ENV AIDETECTOR_APP=/app/app-web AIDETECTOR_BUNDLED_PRESETS=/app/config
 
 RUN mkdir -p /data && chown nonroot:nonroot /app /data
 
@@ -125,12 +119,13 @@ WORKDIR /data
 
 EXPOSE 3000
 
-# On an 8 GB Jetson the web application shares the memory with the models.
-CMD ["node", "--max-old-space-size=384", "/app/node-server.mjs"]
+CMD ["/app/server"]
 
 # Built by the container check only: it runs the image without exporting its gigabytes first.
 FROM runtime AS check
-RUN --mount=type=bind,source=web/tests/container-smoke.mjs,target=/smoke.mjs node /smoke.mjs
+RUN --mount=type=bind,source=distribution/smoke.py,target=/smoke.py \
+    "$(python3 -c "import imageio_ffmpeg; print(imageio_ffmpeg.get_ffmpeg_exe())")" -version \
+    && python3 /smoke.py python3-server -m aidetector --serve --attached
 
 # The image that is published.
 FROM runtime

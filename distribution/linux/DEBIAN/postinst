@@ -1,0 +1,13 @@
+#!/bin/sh
+set -eu
+# An upgrade closed the app. Whoever is signed in and had it watching gets it back, beside the
+# clock; anyone else has it open when they sign in.
+if [ "$1" = configure ] && [ -n "${2:-}" ]; then
+    loginctl list-users --no-legend | while read -r uid user _; do
+        home=$(getent passwd "$uid" | cut -d: -f6)
+        if grep -qs '"monitoring": true' "$home/.local/share/ai-detector/app.json"; then
+            systemd-run --quiet --collect --user --machine="$user@.host" \
+                '/opt/ai-detector/bin/AI Detector' --background < /dev/null || true
+        fi
+    done
+fi

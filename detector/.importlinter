@@ -9,7 +9,7 @@ containers = aidetector
 layers =
     __main__
     cli | schema
-    bootstrap
+    bootstrap | server
     following
     runtime | adapters
     individuals
@@ -33,6 +33,19 @@ name = Adapters receive build settings through explicit arguments
 type = forbidden
 source_modules = aidetector.adapters
 forbidden_modules = aidetector.version
+
+[importlinter:contract:server]
+name = The server loads no models: it starts and watches the detector
+type = forbidden
+source_modules = aidetector.server
+forbidden_modules =
+    aidetector.runtime
+    aidetector.following
+    aidetector.individuals
+    aidetector.adapters.sources
+    aidetector.adapters.inference
+    aidetector.adapters.individuals
+    aidetector.adapters.exporters
 
 [importlinter:contract:adapter-groups]
 name = Source, inference, individuals and exporter adapters are independent

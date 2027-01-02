@@ -1,0 +1,9 @@
+.gradle/
+build/
+.kotlin/
+local.properties
+*.iml
+.idea/
+# made by xcodegen (project.yml)
+iosApp/*.xcodeproj/
+iosApp/App/Info.plist

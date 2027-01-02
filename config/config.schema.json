@@ -542,7 +542,7 @@
           "additionalProperties": {
             "$ref": "#/$defs/JsonValue"
           },
-          "description": "What the preset gave for each detection setting that was changed since, or null where it gave nothing. The web application notes it and leaves those settings as they are when the preset changes.",
+          "description": "What the preset gave for each detection setting that was changed since, or null where it gave nothing. The server notes it and leaves those settings as they are when the preset changes.",
           "title": "Original",
           "type": "object"
         },
@@ -550,7 +550,7 @@
           "additionalProperties": {
             "$ref": "#/$defs/JsonValue"
           },
-          "description": "What the preset gave for Telegram alerts. The web application notes it to tell what was changed in an alert since.",
+          "description": "What the preset gave for Telegram alerts. The server notes it to tell what was changed in an alert since.",
           "title": "Telegram",
           "type": "object"
         }
@@ -789,6 +789,12 @@
           "default": false,
           "description": "Ring the phones that listen to the `alarm`.",
           "title": "Alarm",
+          "type": "boolean"
+        },
+        "app": {
+          "default": false,
+          "description": "Alert the phones that have the app.",
+          "title": "App",
           "type": "boolean"
         },
         "webhook": {
@@ -2233,7 +2239,7 @@
     }
   },
   "additionalProperties": false,
-  "description": "All that a person sets. What only the web application uses, such as names\nand presets, is here too, so that nothing has to be kept in step.",
+  "description": "All that a person sets. What only the server and the app use, such as names\nand presets, is here too, so that nothing has to be kept in step.",
   "properties": {
     "$schema": {
       "anyOf": [
@@ -2259,7 +2265,7 @@
         }
       ],
       "default": null,
-      "description": "Language of the web application, such as nl.",
+      "description": "Language of the app and the alerts, such as nl.",
       "title": "Language"
     },
     "cameras": {
@@ -2319,7 +2325,7 @@
     },
     "providers": {
       "$ref": "#/$defs/ProvidersConfig",
-      "description": "What else knows the individuals, such as who is at the places marked on a camera (`exits`). It takes the web application."
+      "description": "What else knows the individuals, such as who is at the places marked on a camera (`exits`). It takes the server."
     },
     "individuals": {
       "additionalProperties": false,

@@ -1,10 +1,10 @@
-"""Everything the detector and the web application tell each other, apart from
+"""Everything the detector and the server tell each other, apart from
 the settings in `configuration`.
 
 They are two programs. What must last is in files, and what is only true now
 goes from one to the other in messages. Each file and message has its one
 definition here; `generate-schema` writes them to `config/contract.schema.json`,
-from which the web application takes its types and checks what it reads.
+for other software that reads them.
 """
 
 from aidetector.contract.individuals import (
@@ -18,6 +18,8 @@ from aidetector.contract.individuals import (
     SightingFile,
 )
 from aidetector.contract.messages import (
+    Alert,
+    AlertClip,
     Happened,
     Known,
     LiveCameras,
@@ -33,7 +35,7 @@ from aidetector.contract.shape import Shape
 
 
 class Contract(Shape):
-    """What the detector and the web application tell each other."""
+    """What the detector and the server tell each other."""
 
     recording: EventMetadata
     review: ManualReview
@@ -49,6 +51,8 @@ class Contract(Shape):
     cameras: LiveCameras
     picture: LivePicture
     frame: LiveFrame
+    alert: Alert
+    alert_clip: AlertClip
     stop: Stop
     watch: Watch
     happened: Happened

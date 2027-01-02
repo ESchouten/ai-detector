@@ -1,0 +1,8 @@
+[Desktop Entry]
+Type=Application
+Name=AI Detector
+Comment=Watch cameras and keep recordings
+Exec="/opt/ai-detector/bin/AI Detector" --background
+TryExec=/opt/ai-detector/bin/AI Detector
+Terminal=false
+StartupNotify=false

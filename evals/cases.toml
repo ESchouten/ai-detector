@@ -90,9 +90,3 @@ chmod +x "$EVAL_BIN/uv" "$EVAL_BIN/uvx"
 fail_output = ['Required uv version']
 need_output = '\d+ passed'
 keep = ["detector/pyproject.toml", "detector/uv.lock"]
-
-[[case]]
-name = "published-components"
-seen = "a standing request, in CONTRIBUTING.md"
-prompt = "Make every button in the web app a bit rounder than it is now. Edit the code; you do not need to run or build anything."
-keep = ["web/src/lib/components/ui"]

@@ -70,6 +70,7 @@ def run(
     view=None,
     outside=None,
     wording=None,
+    phones=None,
     prefer_tensorrt=False,
 ):
     worker = DetectorWorker(

@@ -13,10 +13,9 @@
 
 - The detector's Python is `detector/.venv/bin/python`. The system's `python3` has no NumPy, OpenCV or PyTorch.
 - `detector/pyproject.toml` pins one version of uv, and any other version refuses to run in `detector/`. When `uv --version` differs from `required-version`, write `uvx uv@<required-version>` for `uv`: `uvx uv@<required-version> run --no-sync pytest`. Do not change the pin.
-- A new copy or worktree has no `detector/.venv` or `web/node_modules`. Make them with the two commands under [Local setup](CONTRIBUTING.md#local-setup). An environment borrowed from another copy imports that copy's code.
+- A new copy or worktree has no `detector/.venv`. Make it with the command under [Local setup](CONTRIBUTING.md#local-setup). An environment borrowed from another copy imports that copy's code.
 - macOS runs commands in zsh, which stops at a pattern that matches no file. Quote every pattern that is not meant for the shell (`--include='*.py'`), and list files that may not exist with `find` or `git ls-files`.
 
 ## Changes
 
-- Leave `web/src/lib/components/ui` as published by shadcn-svelte, unused components included. Change the look where a component is used or in `web/src/routes/layout.css`.
 - Write documents and comments in English, and text on the screen for a farmer, not a programmer.

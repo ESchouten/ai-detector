@@ -3,9 +3,6 @@
     "ms-python.python",
     "ms-python.debugpy",
     "charliermarsh.ruff",
-    "astral-sh.ty",
-    "svelte.svelte-vscode",
-    "dbaeumer.vscode-eslint",
-    "esbenp.prettier-vscode"
+    "astral-sh.ty"
   ]
 }

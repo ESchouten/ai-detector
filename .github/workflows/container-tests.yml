@@ -6,10 +6,9 @@ on:
     paths: &paths
       - 'Dockerfile'
       - '.dockerignore'
-      - 'web/package.json'
-      - 'web/pnpm-lock.yaml'
-      - 'web/pnpm-workspace.yaml'
-      - 'web/tests/container-smoke.mjs'
+      - 'app/**/*.gradle.kts'
+      - 'app/gradle/**'
+      - 'distribution/smoke.py'
       - 'detector/pyproject.toml'
       - '.github/workflows/container-tests.yml'
       - '.github/actions/setup-container/**'
@@ -53,10 +52,10 @@ jobs:
         uses: actions/cache@v6
         with:
           path: container-checked
-          key: container-checked-${{ matrix.arch }}-${{ hashFiles('Dockerfile', '.dockerignore', 'web/package.json', 'web/pnpm-lock.yaml', 'web/pnpm-workspace.yaml', 'web/tests/container-smoke.mjs', 'detector/pyproject.toml', '.github/workflows/container-tests.yml', '.github/actions/setup-container/**') }}
+          key: container-checked-${{ matrix.arch }}-${{ hashFiles('Dockerfile', '.dockerignore', 'app/**/*.gradle.kts', 'app/gradle/**', 'distribution/smoke.py', 'detector/pyproject.toml', '.github/workflows/container-tests.yml', '.github/actions/setup-container/**') }}
       - uses: ./.github/actions/setup-container
         if: steps.earlier.outputs.cache-hit != 'true'
-      - name: Check the container serves setup, has working FFmpeg and can run its detector
+      - name: Check the container has a working FFmpeg, serves the app, records an event and stops
         if: steps.earlier.outputs.cache-hit != 'true'
         uses: docker/build-push-action@v7
         with:

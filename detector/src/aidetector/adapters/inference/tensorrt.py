@@ -1,8 +1,10 @@
 """Build and run TensorRT engines of checkpoints and ONNX models for this GPU.
 
 Engines take minutes to build and are much faster than PyTorch or ONNX Runtime.
-All engines in one process compute in the same scratch memory, and replay a CUDA
-graph per input shape instead of launching every kernel again.
+All engines in one process compute in the same scratch memory.
+
+None replays a captured CUDA graph: that is only valid while its context stays as it
+was, and here the number of pictures changes from one batch to the next.
 """
 
 from __future__ import annotations
@@ -45,15 +47,11 @@ PACKAGE = "tensorrt-cu13" if sys.platform == "win32" else "tensorrt"
 # A Jetson's GPU shares the computer's memory, and an engine reserves memory for its
 # largest batch. More cameras than this are split into several batches.
 INTEGRATED_BATCH_MAX = 4
-# Input shapes whose CUDA graph an engine keeps, such as batches of 4 and 3 for seven
-# cameras on a Jetson. Any other shape runs without one: making room for it would
-# capture a graph at every run when more shapes take turns.
-GRAPH_SHAPES_MAX = 2
 
 
 class TensorRTWorkspace:
-    """One shared CUDA activation scratch buffer and stream for every TensorRT
-    engine in this process.
+    """One shared CUDA activation scratch buffer for every TensorRT engine in this
+    process.
 
     An engine only needs this memory during a forward pass, so one buffer as
     large as the largest needs serves them all. Who runs on it holds `lock`.
@@ -61,7 +59,6 @@ class TensorRTWorkspace:
 
     def __init__(self) -> None:
         self.lock = RLock()
-        self.stream: Any = None
         self.generation = 0
         self._buffer: torch.Tensor | None = None
         self._device: torch.device | None = None
@@ -82,8 +79,6 @@ class TensorRTWorkspace:
                 self._buffer = torch.empty(needed, dtype=torch.uint8, device=device)
                 self._device = device
                 self.generation += 1
-            if self.stream is None and device.type == "cuda":
-                self.stream = torch.cuda.Stream(device)
             return (
                 int(self._buffer.data_ptr()),
                 int(self._buffer.numel()),
@@ -94,7 +89,6 @@ class TensorRTWorkspace:
         with self.lock:
             self._buffer = None
             self._device = None
-            self.stream = None
             self.generation += 1
         if torch.cuda.is_available():
             torch.cuda.empty_cache()
@@ -223,19 +217,9 @@ def shared_tensorrt_loading() -> Generator[dict[int, tuple[int, int]]]:
             engine_cls.create_execution_context = original
 
 
-class _CapturedGraph:
-    __slots__ = ("graph", "generation", "ptrs")
-
-    def __init__(self, graph: Any, generation: int, ptrs: tuple[int, ...]):
-        self.graph = graph
-        self.generation = generation
-        self.ptrs = ptrs
-
-
 class _TensorRTRunner:
-    """Executes an Ultralytics `TensorRTBackend` using the shared activation
-    workspace, transparent chunking above max profile batch, and per-shape CUDA
-    graph replay."""
+    """Runs an Ultralytics `TensorRTBackend` in the shared activation workspace, and
+    more pictures than its engine takes in several batches."""
 
     def __init__(
         self,
@@ -246,142 +230,29 @@ class _TensorRTRunner:
         bound_generation: int = -1,
     ):
         self._backend = backend
+        self._run = backend.forward
         self._pool = pool
-        self._engine: Any = backend.model
-        self._context: Any = backend.context
-        self._device = backend.device
-        self._dynamic = bool(getattr(backend, "dynamic", False))
-        self._input_name = backend.input
-        self._output_names = list(backend.output_names)
-        self._sorted_outputs = sorted(self._output_names)
         self._needed_mem = (
-            _engine_device_memory_size(self._engine)
+            _engine_device_memory_size(backend.model)
             if needed_mem is None
             else needed_mem
         )
         self._bound_generation = bound_generation
-        # Fixed-capacity input buffer at the profile maximum so input data_ptr
-        # stays stable across CUDA graph replays.
-        max_input = backend.bindings[self._input_name]
-        self._max_batch = int(max_input.shape[0])
-        self._input_buf = max_input.data
-        self._graphs: dict[tuple[int, ...], _CapturedGraph | None] = {}
-        self._seen: dict[tuple[int, ...], int] = {}
-        self._aux_streams: list[Any] = []
-        if hasattr(backend, "graph"):
-            backend.graph = None
-        if (
-            self._device.type == "cuda"
-            and (aux_count := int(getattr(self._engine, "num_aux_streams", 0) or 0)) > 0
-            and hasattr(self._context, "set_aux_streams")
-        ):
-            self._aux_streams = [
-                torch.cuda.Stream(self._device) for _ in range(aux_count)
-            ]
-            self._context.set_aux_streams([s.cuda_stream for s in self._aux_streams])
-        self._can_graph = (
-            self._device.type == "cuda"
-            and hasattr(torch.cuda, "CUDAGraph")
-            and not backend.metadata.get("args", {}).get("nms", False)
-            and backend.metadata.get("dla") is None
-        )
-
-    def _ensure_memory(self) -> int:
-        if self._needed_mem <= 0:
-            return self._pool.generation
-        ptr, size, generation = self._pool.reserve(self._needed_mem, self._device)
-        if generation != self._bound_generation:
-            _bind_device_memory(self._context, ptr, size)
-            self._bound_generation = generation
-            self._graphs.clear()
-        return generation
-
-    def _prepare_shapes(self, shape: tuple[int, ...]) -> tuple[int, ...]:
-        bindings = self._backend.bindings
-        if self._dynamic and shape != bindings[self._input_name].shape:
-            if not self._context.set_input_shape(self._input_name, shape):
-                raise ValueError(
-                    f"input size {shape} is outside the TensorRT optimization profile"
-                )
-            self._input_buf.resize_(shape)
-            bindings[self._input_name] = bindings[self._input_name]._replace(
-                shape=shape, data=self._input_buf
-            )
-            for name in self._output_names:
-                bindings[name].data.resize_(tuple(self._context.get_tensor_shape(name)))
-        for name, binding in bindings.items():
-            self._context.set_tensor_address(name, int(binding.data.data_ptr()))
-        return tuple(int(binding.data.data_ptr()) for binding in bindings.values())
+        self._max_batch = int(backend.bindings[backend.input].shape[0])
+        # The SDK captures one for an engine of a fixed shape, with the scratch memory
+        # of that moment in it.
+        backend.graph = None
 
     def _run_one(self, im: torch.Tensor) -> list[torch.Tensor]:
-        shape = tuple(im.shape)
-        bindings = self._backend.bindings
         with self._pool.lock:
-            generation = self._ensure_memory()
-            ptrs = self._prepare_shapes(shape)
-            stream = self._pool.stream
-            captured = self._graphs.get(shape) if self._can_graph else None
-            if (
-                captured is not None
-                and captured.generation == generation
-                and captured.ptrs == ptrs
-                and stream is not None
-            ):
-                stream.wait_stream(torch.cuda.current_stream(self._device))
-                with torch.cuda.stream(stream):
-                    self._input_buf.copy_(im)
-                    captured.graph.replay()
-                stream.synchronize()
-                return [bindings[name].data for name in self._sorted_outputs]
-
-            if stream is not None:
-                count = self._seen.get(shape, 0) + 1
-                self._seen[shape] = count
-                stream.wait_stream(torch.cuda.current_stream(self._device))
-                with torch.cuda.stream(stream):
-                    self._input_buf.copy_(im)
-                    ok = self._context.execute_async_v3(stream.cuda_stream)
-                stream.synchronize()
-                if not ok:
-                    raise RuntimeError("TensorRT inference execution failed")
-                if (
-                    self._can_graph
-                    and count >= 2
-                    and shape not in self._graphs
-                    and len(self._graphs) < GRAPH_SHAPES_MAX
-                ):
-                    self._capture(shape, generation, ptrs, stream)
-            else:
-                self._input_buf.copy_(im)
-                if not self._context.execute_v2(list(ptrs)):
-                    raise RuntimeError("TensorRT inference execution failed")
-            return [bindings[name].data for name in self._sorted_outputs]
-
-    def _capture(
-        self,
-        shape: tuple[int, ...],
-        generation: int,
-        ptrs: tuple[int, ...],
-        stream: Any,
-    ) -> None:
-        try:
-            graph = torch.cuda.CUDAGraph()
-            with (
-                torch.cuda.stream(stream),
-                torch.cuda.graph(
-                    graph, stream=stream, capture_error_mode="thread_local"
-                ),
-            ):
-                ok = self._context.execute_async_v3(stream.cuda_stream)
-            if ok:
-                self._graphs[shape] = _CapturedGraph(graph, generation, ptrs)
-            else:
-                self._graphs[shape] = None
-        except RuntimeError:
-            logger.debug(
-                "Skipping CUDA graph capture for shape %s", shape, exc_info=True
-            )
-            self._graphs[shape] = None
+            if self._needed_mem > 0:
+                ptr, size, generation = self._pool.reserve(
+                    self._needed_mem, self._backend.device
+                )
+                if generation != self._bound_generation:
+                    _bind_device_memory(self._backend.context, ptr, size)
+                    self._bound_generation = generation
+            return self._run(im)
 
     def forward(self, im: torch.Tensor) -> list[torch.Tensor]:
         if im.shape[0] <= self._max_batch:
@@ -392,13 +263,9 @@ class _TensorRTRunner:
         return [torch.cat(tensors, dim=0) for tensors in zip(*chunks, strict=True)]
 
     def release(self) -> None:
-        self._graphs.clear()
-        self._aux_streams.clear()
         self._backend.bindings.clear()
         self._backend.context = None
         self._backend.model = None
-        self._context = None
-        self._engine = None
 
 
 def wrap_tensorrt_backend(
@@ -406,8 +273,8 @@ def wrap_tensorrt_backend(
     *,
     shared_contexts: dict[int, tuple[int, int]] | None = None,
 ) -> None:
-    """Attach the shared activation workspace, chunked batching and per-shape
-    CUDA graph replay to an opened Ultralytics `TensorRTBackend`."""
+    """Attach the shared activation workspace and chunked batching to an opened
+    Ultralytics `TensorRTBackend`."""
     if getattr(backend, "context", None) is None or not hasattr(backend, "bindings"):
         return
     needed_mem: int | None = None
@@ -829,7 +696,7 @@ def build_and_test_onnx_engine(
 
 class TensorRTSession:
     """ONNX Runtime-compatible TensorRT session for image embedding models,
-    sharing the process-wide activation workspace and capturing CUDA graphs."""
+    sharing the process-wide activation workspace."""
 
     def __init__(self, path: Path, pool: TensorRTWorkspace | None = None):
         trt: Any = import_module("tensorrt")
@@ -874,25 +741,6 @@ class TensorRTSession:
         self._input_dtype = self._bindings[self._input_name].dtype
         self._mean_gpu: torch.Tensor | None = None
         self._std_gpu: torch.Tensor | None = None
-        self._graphs: dict[int, _CapturedGraph | None] = {}
-        self._seen: dict[int, int] = {}
-        self._aux_streams: list[Any] = []
-        if (
-            self._is_trt10
-            and self._device.type == "cuda"
-            and (aux_count := int(getattr(self._engine, "num_aux_streams", 0) or 0)) > 0
-            and hasattr(self._context, "set_aux_streams")
-        ):
-            self._aux_streams = [
-                torch.cuda.Stream(self._device) for _ in range(aux_count)
-            ]
-            self._context.set_aux_streams([s.cuda_stream for s in self._aux_streams])
-        self._can_graph = (
-            self._is_trt10
-            and self._device.type == "cuda"
-            and hasattr(torch.cuda, "CUDAGraph")
-            and hasattr(self._context, "execute_async_v3")
-        )
 
     def _allocate_bindings(self, trt: Any) -> bool:
         """Pre-allocate fixed-address I/O tensors at max batch, resolving
@@ -961,17 +809,15 @@ class TensorRTSession:
     def get_modelmeta(self) -> _ModelMeta:
         return self._meta
 
-    def _ensure_memory(self) -> int:
+    def _ensure_memory(self) -> None:
         if self._needed_mem <= 0:
-            return self._pool.generation
+            return
         ptr, size, generation = self._pool.reserve(self._needed_mem, self._device)
         if generation != self._bound_generation:
             _bind_device_memory(self._context, ptr, size)
             self._bound_generation = generation
-            self._graphs.clear()
-        return generation
 
-    def _prepare_batch(self, batch: int) -> tuple[int, ...]:
+    def _prepare_batch(self, batch: int) -> None:
         shape = (batch, 3, self._height, self._width)
         if self._dynamic and tuple(self._bindings[self._input_name].shape) != shape:
             if self._is_trt10:
@@ -992,10 +838,6 @@ class TensorRTSession:
                     )
                 )
                 self._bindings[info.name].resize_(out_shape)
-        if self._is_trt10:
-            for name, tensor in self._bindings.items():
-                self._context.set_tensor_address(name, int(tensor.data_ptr()))
-        return tuple(int(tensor.data_ptr()) for tensor in self._bindings.values())
 
     def _execute_tensor(
         self, output_names: list[str] | None, tensor: torch.Tensor
@@ -1005,72 +847,17 @@ class TensorRTSession:
             if output_names is None
             else output_names
         )
-        batch = int(tensor.shape[0])
         with self._pool.lock:
-            generation = self._ensure_memory()
-            ptrs = self._prepare_batch(batch)
-            stream = self._pool.stream
-            inp_buf = self._bindings[self._input_name]
-            captured = self._graphs.get(batch) if self._can_graph else None
-            if (
-                captured is not None
-                and captured.generation == generation
-                and captured.ptrs == ptrs
-                and stream is not None
-            ):
-                stream.wait_stream(torch.cuda.current_stream(self._device))
-                with torch.cuda.stream(stream):
-                    inp_buf.copy_(tensor)
-                    captured.graph.replay()
-                stream.synchronize()
-            else:
-                if (
-                    self._is_trt10
-                    and stream is not None
-                    and hasattr(self._context, "execute_async_v3")
-                ):
-                    count = self._seen.get(batch, 0) + 1
-                    self._seen[batch] = count
-                    stream.wait_stream(torch.cuda.current_stream(self._device))
-                    with torch.cuda.stream(stream):
-                        inp_buf.copy_(tensor)
-                        ok = self._context.execute_async_v3(stream.cuda_stream)
-                    stream.synchronize()
-                    if not ok:
-                        raise RuntimeError("TensorRT embedding inference failed")
-                    if (
-                        self._can_graph
-                        and count >= 2
-                        and batch not in self._graphs
-                        and len(self._graphs) < GRAPH_SHAPES_MAX
-                    ):
-                        self._capture(batch, generation, ptrs, stream)
-                else:
-                    inp_buf.copy_(tensor)
-                    if not self._context.execute_v2(list(ptrs)):
-                        raise RuntimeError("TensorRT embedding inference failed")
+            self._ensure_memory()
+            self._prepare_batch(int(tensor.shape[0]))
+            self._bindings[self._input_name].copy_(tensor)
+            addresses = [int(one.data_ptr()) for one in self._bindings.values()]
+            if not self._context.execute_v2(addresses):
+                raise RuntimeError("TensorRT embedding inference failed")
             return [
                 self._bindings[name].detach().float().cpu().numpy().copy()
                 for name in wanted
             ]
-
-    def _capture(
-        self, batch: int, generation: int, ptrs: tuple[int, ...], stream: Any
-    ) -> None:
-        try:
-            graph = torch.cuda.CUDAGraph()
-            with (
-                torch.cuda.stream(stream),
-                torch.cuda.graph(
-                    graph, stream=stream, capture_error_mode="thread_local"
-                ),
-            ):
-                ok = self._context.execute_async_v3(stream.cuda_stream)
-            self._graphs[batch] = (
-                _CapturedGraph(graph, generation, ptrs) if ok else None
-            )
-        except RuntimeError:
-            self._graphs[batch] = None
 
     def run(
         self, output_names: list[str] | None, input_feed: dict[str, np.ndarray]
@@ -1129,8 +916,6 @@ class TensorRTSession:
         return [np.concatenate(parts, axis=0) for parts in zip(*results, strict=True)]
 
     def close(self) -> None:
-        self._graphs.clear()
-        self._aux_streams.clear()
         self._bindings.clear()
         self._mean_gpu = None
         self._std_gpu = None

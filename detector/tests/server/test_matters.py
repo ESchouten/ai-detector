@@ -308,7 +308,30 @@ def test_it_tells_what_the_farm_knows_of_her(farm, local, herd):
     assert her == {
         "name": "45",
         "facts": ["Inseminated 21 days ago", "83 days in milk"],
+        "last": None,
     }
+
+
+def test_it_tells_which_cows_to_fetch_and_where_they_are(farm, local, herd):
+    def ago(hours):
+        return (datetime.now().astimezone() - timedelta(hours=hours)).isoformat()
+
+    milked = [*[2] * 8, 14, 20]
+    herd[:] = [
+        {"number": str(n), "production": "milking", "lastMilked": ago(hours)}
+        for n, hours in enumerate(milked)
+    ]
+    last = {"9": {"camera": "barn", "seen": ago(1)}}
+    last["8"] = {"camera": "barn", "seen": ago(30)}
+    (farm.cows.directory / "seen.json").write_text(json.dumps({"last": last}))
+    ok(local.post("/monitoring/start"))
+    until(lambda: farm.attention()["coming"])
+    [fetch] = farm.attention()["coming"]
+    first, second = fetch["who"]
+    assert (first["name"], first["facts"]) == ("9", ["Milked 20 hours ago"])
+    assert (first["last"]["camera"], second["name"]) == ("barn", "8")
+    # She was there long ago, so she can be anywhere.
+    assert second["last"] is None
 
 
 def test_it_tells_what_is_to_come_and_whom_an_unknown_one_can_be(farm, local, herd):
@@ -327,7 +350,7 @@ def test_it_tells_what_is_to_come_and_whom_an_unknown_one_can_be(farm, local, he
     coming = {each["called"]: each["who"] for each in told["coming"]}
     assert [who["name"] for who in coming["Expected to calve"]] == ["87", "412", "36"]
     assert coming["Can come into heat"] == [
-        {"name": "45", "facts": ["Inseminated 21 days ago"]}
+        {"name": "45", "facts": ["Inseminated 21 days ago"], "last": None}
     ]
     by = {(m["called"], bool(m["who"])): m["can_be"] for m in told["now"]}
     assert [who["name"] for who in by["Calving", False]] == ["412", "87", "36"]

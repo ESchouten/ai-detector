@@ -2,12 +2,19 @@
 
 import json
 import re
-from datetime import date
+from datetime import UTC, date, datetime, timedelta
 
 import pytest
 from pydantic import ValidationError
 
-from aidetector.server.settings.kinds import Awaited, Fact, Kind, Milestone, Teller
+from aidetector.server.settings.kinds import (
+    Awaited,
+    Fact,
+    Fields,
+    Kind,
+    Milestone,
+    Teller,
+)
 from aidetector.server.settings.presets import (
     Presets,
     bundled_directory,
@@ -16,7 +23,7 @@ from aidetector.server.settings.presets import (
 )
 from aidetector.server.texts import LANGUAGES
 
-TODAY = date(2026, 12, 24)
+NOW = datetime(2026, 12, 24, 20, 30, tzinfo=UTC)
 FILES = {
     path.stem: json.loads(path.read_text("utf-8"))
     for path in (bundled_directory() / "kind").glob("*.json")
@@ -64,7 +71,7 @@ TRUCK = {
 
 
 def teller(kind, language="en"):
-    return Teller(kind, language, TODAY)
+    return Teller(kind, language, NOW)
 
 
 def of_truck(language, **fields):
@@ -220,11 +227,34 @@ def test_it_tells_for_whom_something_is_to_come_and_when():
     [service] = truck.coming(trucks)
     assert (service.called, service.presets) == ("Needs a service", ("arrival",))
     assert service.who == (
-        Awaited("late", date(2026, 12, 23), "31 days ago"),
-        Awaited("soon", date(2026, 12, 25), "59 days ago"),
-        Awaited("washed", date(2026, 12, 25), "Washed for Kim"),
+        Awaited("late", -1, "31 days ago"),
+        Awaited("soon", 1, "59 days ago"),
+        Awaited("washed", 1, "Washed for Kim"),
     )
     assert truck.coming({"new": {}}) == []
+
+
+def test_what_is_late_by_hours_is_told_unless_it_is_so_for_too_many():
+    def milked(*hours_ago: float) -> dict[str, Fields]:
+        return {
+            str(hours): {
+                "lastMilked": (NOW - timedelta(hours=hours)).isoformat(),
+                "production": "milking",
+            }
+            for hours in hours_ago
+        }
+
+    cows = teller(COW)
+    herd = milked(0.2, 2, 5, 7, 9, 11.9, 12.1, 18, 80)
+    unknown = {"new": {"production": "milking", "lastMilked": "yesterday"}}
+    dry = {"dry": {**milked(20)["20"], "production": "dry"}}
+    [fetch] = cows.coming({**herd, **unknown, **dry})
+    assert (fetch.called, [(who.name, who.told) for who in fetch.who]) == (
+        "Cows to fetch",
+        [("18", "Milked 18 hours ago"), ("12.1", "Milked 12 hours ago")],
+    )
+    # The robot has not been heard since yesterday.
+    assert cows.coming(milked(11, 13, 14, 15)) == []
 
 
 @pytest.mark.parametrize(

@@ -26,6 +26,14 @@
         "lactation": ["lactation"]
     },
     "due": {
+        "to_fetch": {
+            "of": { "lastMilked": "milked_ago" },
+            "after": [12],
+            "within": [-60, 0],
+            "hours": true,
+            "most": 0.25,
+            "when": { "production": ["milking"] }
+        },
         "expected_to_calve": {
             "of": { "expectedCalving": "{expectedCalving:day}" },
             "within": [-21, 10],
@@ -63,6 +71,7 @@
         "lactation_number": "{lactation}",
         "last_calving": "{calvingDate:day}",
         "since_calving": "{daysInMilk:days}",
+        "last_milked": "{lastMilked:hours}",
         "fertility": "{reproduction}",
         "since_heat": "{daysSinceHeat:days}",
         "since_insemination": "{daysSinceInsemination:days}",
@@ -90,7 +99,8 @@
                 "fertility": "Fertility", "since_heat": "Since last heat", "inseminated": "Inseminated",
                 "since_insemination": "Since last insemination", "inseminations": "Inseminations this lactation",
                 "expected_to_calve": "Expected to calve", "dry_off": "Dry off",
-                "heat_due": "Can come into heat", "pregnancy_check": "Pregnancy check", "heat_ago": "In heat {daysSinceHeat:ago}"
+                "heat_due": "Can come into heat", "pregnancy_check": "Pregnancy check", "heat_ago": "In heat {daysSinceHeat:ago}",
+                "to_fetch": "Cows to fetch", "milked_ago": "Milked {lastMilked:hours}", "last_milked": "Last milked"
             },
             "values": {
                 "production": { "dry": "Dry", "young": "Young stock" },
@@ -113,7 +123,8 @@
                 "fertility": "Vruchtbaarheid", "since_heat": "Sinds laatste tochtigheid", "inseminated": "Geïnsemineerd",
                 "since_insemination": "Sinds laatste inseminatie", "inseminations": "Inseminaties deze lactatie",
                 "expected_to_calve": "Verwacht te kalven", "dry_off": "Droogzetten",
-                "heat_due": "Kan tochtig worden", "pregnancy_check": "Drachtcontrole", "heat_ago": "Tochtig {daysSinceHeat:ago}"
+                "heat_due": "Kan tochtig worden", "pregnancy_check": "Drachtcontrole", "heat_ago": "Tochtig {daysSinceHeat:ago}",
+                "to_fetch": "Ophaalkoeien", "milked_ago": "{lastMilked:hours} gemolken", "last_milked": "Laatst gemolken"
             },
             "values": {
                 "production": { "dry": "Droog", "young": "Jongvee" },
@@ -136,7 +147,8 @@
                 "fertility": "Fruchtbarkeit", "since_heat": "Seit der letzten Brunst", "inseminated": "Besamt",
                 "since_insemination": "Seit der letzten Besamung", "inseminations": "Besamungen in dieser Laktation",
                 "expected_to_calve": "Erwartete Kalbung", "dry_off": "Trockenstellen",
-                "heat_due": "Kann brünstig werden", "pregnancy_check": "Trächtigkeitsuntersuchung", "heat_ago": "Brünstig {daysSinceHeat:ago}"
+                "heat_due": "Kann brünstig werden", "pregnancy_check": "Trächtigkeitsuntersuchung", "heat_ago": "Brünstig {daysSinceHeat:ago}",
+                "to_fetch": "Kühe zum Nachtreiben", "milked_ago": "{lastMilked:hours} gemolken", "last_milked": "Zuletzt gemolken"
             },
             "values": {
                 "production": { "dry": "Trockenstehend", "young": "Jungvieh" },
@@ -159,7 +171,8 @@
                 "fertility": "Reproduction", "since_heat": "Depuis les dernières chaleurs", "inseminated": "Inséminée",
                 "since_insemination": "Depuis la dernière insémination", "inseminations": "Inséminations pendant cette lactation",
                 "expected_to_calve": "Vêlage prévu", "dry_off": "Tarissement",
-                "heat_due": "Peut venir en chaleur", "pregnancy_check": "Diagnostic de gestation", "heat_ago": "En chaleur {daysSinceHeat:ago}"
+                "heat_due": "Peut venir en chaleur", "pregnancy_check": "Diagnostic de gestation", "heat_ago": "En chaleur {daysSinceHeat:ago}",
+                "to_fetch": "Vaches en retard de traite", "milked_ago": "Traite {lastMilked:hours}", "last_milked": "Dernière traite"
             },
             "values": {
                 "production": { "dry": "Tarie", "young": "Génisse" },
@@ -182,7 +195,8 @@
                 "fertility": "Reproducción", "since_heat": "Desde el último celo", "inseminated": "Inseminada",
                 "since_insemination": "Desde la última inseminación", "inseminations": "Inseminaciones en esta lactancia",
                 "expected_to_calve": "Parto previsto", "dry_off": "Secado",
-                "heat_due": "Puede entrar en celo", "pregnancy_check": "Diagnóstico de gestación", "heat_ago": "En celo {daysSinceHeat:ago}"
+                "heat_due": "Puede entrar en celo", "pregnancy_check": "Diagnóstico de gestación", "heat_ago": "En celo {daysSinceHeat:ago}",
+                "to_fetch": "Vacas con retraso de ordeño", "milked_ago": "Ordeñada {lastMilked:hours}", "last_milked": "Último ordeño"
             },
             "values": {
                 "production": { "dry": "Seca", "young": "Recría" },
@@ -205,7 +219,8 @@
                 "fertility": "Riproduzione", "since_heat": "Dall’ultimo calore", "inseminated": "Inseminata",
                 "since_insemination": "Dall’ultima inseminazione", "inseminations": "Inseminazioni in questa lattazione",
                 "expected_to_calve": "Parto previsto", "dry_off": "Messa in asciutta",
-                "heat_due": "Può andare in calore", "pregnancy_check": "Diagnosi di gravidanza", "heat_ago": "In calore {daysSinceHeat:ago}"
+                "heat_due": "Può andare in calore", "pregnancy_check": "Diagnosi di gravidanza", "heat_ago": "In calore {daysSinceHeat:ago}",
+                "to_fetch": "Vacche in ritardo di mungitura", "milked_ago": "Munta {lastMilked:hours}", "last_milked": "Ultima mungitura"
             },
             "values": {
                 "production": { "dry": "In asciutta", "young": "Rimonta" },
@@ -228,7 +243,8 @@
                 "fertility": "Reprodução", "since_heat": "Desde o último cio", "inseminated": "Inseminada",
                 "since_insemination": "Desde a última inseminação", "inseminations": "Inseminações nesta lactação",
                 "expected_to_calve": "Parto previsto", "dry_off": "Secagem",
-                "heat_due": "Pode entrar no cio", "pregnancy_check": "Diagnóstico de gestação", "heat_ago": "No cio {daysSinceHeat:ago}"
+                "heat_due": "Pode entrar no cio", "pregnancy_check": "Diagnóstico de gestação", "heat_ago": "No cio {daysSinceHeat:ago}",
+                "to_fetch": "Vacas atrasadas para a ordenha", "milked_ago": "Ordenhada {lastMilked:hours}", "last_milked": "Última ordenha"
             },
             "values": {
                 "production": { "dry": "Seca", "young": "Recria" },
@@ -251,7 +267,8 @@
                 "fertility": "Rozród", "since_heat": "Od ostatniej rui", "inseminated": "Inseminowana",
                 "since_insemination": "Od ostatniej inseminacji", "inseminations": "Inseminacje w tej laktacji",
                 "expected_to_calve": "Przewidywane wycielenie", "dry_off": "Zasuszenie",
-                "heat_due": "Może wejść w ruję", "pregnancy_check": "Badanie cielności", "heat_ago": "Ruja: {daysSinceHeat:ago}"
+                "heat_due": "Może wejść w ruję", "pregnancy_check": "Badanie cielności", "heat_ago": "Ruja: {daysSinceHeat:ago}",
+                "to_fetch": "Krowy do przyprowadzenia na dój", "milked_ago": "Dojona {lastMilked:hours}", "last_milked": "Ostatni dój"
             },
             "values": {
                 "production": { "dry": "Zasuszona", "young": "Jałówka" },
@@ -274,7 +291,8 @@
                 "fertility": "Воспроизводство", "since_heat": "С последней охоты", "inseminated": "Осеменена",
                 "since_insemination": "С последнего осеменения", "inseminations": "Осеменений за эту лактацию",
                 "expected_to_calve": "Ожидаемый отёл", "dry_off": "Запуск",
-                "heat_due": "Может прийти в охоту", "pregnancy_check": "Проверка стельности", "heat_ago": "Охота: {daysSinceHeat:ago}"
+                "heat_due": "Может прийти в охоту", "pregnancy_check": "Проверка стельности", "heat_ago": "Охота: {daysSinceHeat:ago}",
+                "to_fetch": "Привести на доение", "milked_ago": "Доили {lastMilked:hours}", "last_milked": "Последнее доение"
             },
             "values": {
                 "production": { "dry": "Сухостойная", "young": "Молодняк" },
@@ -297,7 +315,8 @@
                 "fertility": "Відтворення", "since_heat": "Від останньої охоти", "inseminated": "Осіменена",
                 "since_insemination": "Від останнього осіменіння", "inseminations": "Осіменінь за цю лактацію",
                 "expected_to_calve": "Очікуваний отел", "dry_off": "Запуск",
-                "heat_due": "Може прийти в охоту", "pregnancy_check": "Перевірка тільності", "heat_ago": "Охота: {daysSinceHeat:ago}"
+                "heat_due": "Може прийти в охоту", "pregnancy_check": "Перевірка тільності", "heat_ago": "Охота: {daysSinceHeat:ago}",
+                "to_fetch": "Привести на доїння", "milked_ago": "Доїли {lastMilked:hours}", "last_milked": "Останнє доїння"
             },
             "values": {
                 "production": { "dry": "Сухостійна", "young": "Молодняк" },
@@ -320,7 +339,8 @@
                 "fertility": "Üreme", "since_heat": "Son kızgınlıktan beri", "inseminated": "Tohumlandı",
                 "since_insemination": "Son tohumlamadan beri", "inseminations": "Bu laktasyondaki tohumlamalar",
                 "expected_to_calve": "Beklenen buzağılama", "dry_off": "Kuruya çıkarma",
-                "heat_due": "Kızgınlığa girebilir", "pregnancy_check": "Gebelik kontrolü", "heat_ago": "Kızgınlık: {daysSinceHeat:ago}"
+                "heat_due": "Kızgınlığa girebilir", "pregnancy_check": "Gebelik kontrolü", "heat_ago": "Kızgınlık: {daysSinceHeat:ago}",
+                "to_fetch": "Sağıma getirilecek inekler", "milked_ago": "{lastMilked:hours} sağıldı", "last_milked": "Son sağım"
             },
             "values": {
                 "production": { "dry": "Kuruda", "young": "Genç hayvan" },
@@ -343,7 +363,8 @@
                 "fertility": "繁殖", "since_heat": "上次发情至今", "inseminated": "已配种",
                 "since_insemination": "上次配种至今", "inseminations": "本胎配种次数",
                 "expected_to_calve": "预产期", "dry_off": "干奶",
-                "heat_due": "可能发情", "pregnancy_check": "孕检", "heat_ago": "{daysSinceHeat:ago}发情"
+                "heat_due": "可能发情", "pregnancy_check": "孕检", "heat_ago": "{daysSinceHeat:ago}发情",
+                "to_fetch": "需赶去挤奶的牛", "milked_ago": "{lastMilked:hours}挤奶", "last_milked": "上次挤奶"
             },
             "values": {
                 "production": { "dry": "干奶期", "young": "后备牛" },

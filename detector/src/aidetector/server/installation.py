@@ -16,7 +16,7 @@ from collections.abc import (
 )
 from contextlib import asynccontextmanager
 from dataclasses import replace
-from datetime import date, datetime, timedelta
+from datetime import datetime, timedelta
 from functools import cache, partial
 from pathlib import Path
 
@@ -281,7 +281,8 @@ class Installation(Around):
         an app; None for what everyone gets."""
         if not (known := self.presets.kinds.valid().get(kind)):
             return None
-        return Teller(known, language or self.settings.language, date.today())
+        now = datetime.now().astimezone()
+        return Teller(known, language or self.settings.language, now)
 
     def _miss(self, gone: list[OutOfReach]) -> None:
         self._out_of_reach = gone
@@ -330,10 +331,9 @@ class Installation(Around):
     ) -> Coming | None:
         """Whom an event of this preset can be about when nobody in it is known:
         those for whom it is to come, the nearest first."""
-        today = date.today()
         for coming in self.coming(language).get(kind or "", []):
             if preset in coming.presets:
-                who = sorted(coming.who, key=lambda awaited: abs(awaited.on - today))
+                who = sorted(coming.who, key=lambda awaited: abs(awaited.away))
                 return replace(coming, who=tuple(who[:CAN_BE]))
         return None
 

@@ -7626,12 +7626,23 @@
             },
             "type": "array",
             "title": "Facts"
+          },
+          "last": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Last"
+              },
+              {
+                "type": "null"
+              }
+            ]
           }
         },
         "type": "object",
         "required": [
           "name",
-          "facts"
+          "facts",
+          "last"
         ],
         "title": "Who",
         "description": "Someone it is about, with what the connected system tells."

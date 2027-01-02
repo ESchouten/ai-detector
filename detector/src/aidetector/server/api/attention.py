@@ -15,6 +15,7 @@ from aidetector.contract.shape import SightingId
 from aidetector.server import matters
 from aidetector.server.api.common import Device, Server
 from aidetector.server.api.snapshot import Edit
+from aidetector.server.individuals import Last, last_of
 from aidetector.server.installation import Installation
 from aidetector.server.matters import ASKS, Asked, State, meant
 from aidetector.server.problems import gone
@@ -24,6 +25,8 @@ from aidetector.server.settings.kinds import Awaited
 router = APIRouter()
 
 RECENT = timedelta(days=3)
+NEAR = timedelta(hours=12)
+"""Whoever was seen longer ago is as likely anywhere else."""
 EARLIER = 12
 CYCLE = timedelta(days=500)
 """Longer than from one calving to the next."""
@@ -35,6 +38,9 @@ class Who(BaseModel):
 
     name: str
     facts: list[str]
+    last: Last | None
+    """Of somebody to look for: where it was seen last, if that was not long
+    ago."""
 
 
 class Unnamed(BaseModel):
@@ -111,10 +117,6 @@ def _local(at: datetime) -> str:
     return at.astimezone().replace(tzinfo=None).isoformat(timespec="seconds")
 
 
-def _awaited(who: Iterable[Awaited]) -> list[Who]:
-    return [Who(name=awaited.name, facts=[awaited.told]) for awaited in who]
-
-
 class _Shown:
     """Turns what is found into what the app shows, for the one that asks."""
 
@@ -142,7 +144,11 @@ class _Shown:
             called=asks.called,
             kind=asks.kind,
             who=[
-                Who(name=name, facts=self.facts_of(asks.kind, name, asks.facts))
+                Who(
+                    name=name,
+                    facts=self.facts_of(asks.kind, name, asks.facts),
+                    last=None,
+                )
                 for name in found.names
             ],
             unnamed=self._unnamed(found.events),
@@ -162,7 +168,16 @@ class _Shown:
 
     def _can_be(self, asks: Asked) -> list[Who]:
         coming = self.server.can_be(asks.kind, asks.task, self.language)
-        return _awaited(coming.who) if coming else []
+        return self.awaited(asks.kind, coming.who) if asks.kind and coming else []
+
+    def awaited(self, kind: str, who: Iterable[Awaited]) -> list[Who]:
+        seen, since = self.server.individuals.of(kind).seen(), self.now - NEAR
+        found = []
+        for one in who:
+            last = last_of(seen, one.name)
+            near = last if last and last.at > since else None
+            found.append(Who(name=one.name, facts=[one.told], last=near))
+        return found
 
     def _unnamed(self, events: tuple[Event, ...]) -> list[Unnamed]:
         found = {
@@ -200,7 +215,7 @@ def _attention(server: Installation, device: str | None, language: str) -> Atten
         if event.stage == "rejected" and not event.reviewed
     ]
     coming = [
-        Coming(called=each.called, kind=kind, who=_awaited(each.who))
+        Coming(called=each.called, kind=kind, who=shown.awaited(kind, each.who))
         for kind, all in server.coming(language).items()
         for each in all
     ]

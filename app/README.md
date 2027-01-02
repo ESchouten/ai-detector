@@ -33,7 +33,9 @@ What asks for you now, and nothing else. All that was recorded of one cow in a d
 
 Often nobody knows yet which cow it was. Those are together: one picture large, with its camera and time, and the others small below it to choose from. **All seen** is for whoever looked at them without judging each. A calving stays by itself, with its camera. With Agrigate, such an alert also says which cows it can be: those who are expected to calve, or can come into heat.
 
-**Coming up** shows what Agrigate says is ahead: who is expected to calve, can come into heat, needs a pregnancy check, can be dried off or is not inseminated yet, the one that can wait least first. Tap one for all of them, or a cow for what is known of her. No cow has to be recognised for this.
+**Coming up** shows what Agrigate says is ahead: which cows have to be fetched for milking, who is expected to calve, can come into heat, needs a pregnancy check, can be dried off or is not inseminated yet, the one that can wait least first. Tap one for all of them, or a cow for what is known of her. No cow has to be recognised for this. Once they are, it also says on which camera each was seen last.
+
+A cow has to be fetched when her last milking was more than 12 hours ago. The milking robot or its program tells that, as far as [Agrigate can read it](https://github.com/ESchouten/agrigate/blob/main/docs/api.md). When it is so for more than a quarter of the herd, as just before milking in a parlour, nobody is listed.
 
 The app records nothing in the farm's own system, such as an insemination or a calving.
 

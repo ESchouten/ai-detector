@@ -11,7 +11,7 @@ from __future__ import annotations
 import re
 from collections.abc import Mapping
 from dataclasses import dataclass
-from datetime import date, timedelta
+from datetime import date, datetime, timedelta
 from typing import Any, Self
 
 from pydantic import (
@@ -27,6 +27,7 @@ from aidetector.server.texts import (
     day,
     days,
     days_ago,
+    hours_ago,
     number,
     short_day,
 )
@@ -36,9 +37,10 @@ type Fields = Mapping[str, Value]
 """What a system knows of one, as it calls that itself."""
 
 FIELD = re.compile(r"\{(\w+)(?::(\w+))?\}")
-FORMATS = ("", "days", "ago", "date", "day")
+FORMATS = ("", "days", "ago", "date", "day", "hours")
 """As it is, and for a day or a number of days: 62 days, 21 days ago or in 9
-days, 3 October 2026, and Sat 3 Oct."""
+days, 3 October 2026, and Sat 3 Oct. For a moment also 14 hours ago."""
+HOUR = timedelta(hours=1)
 
 
 class FileModel(BaseModel):
@@ -98,7 +100,8 @@ class Saying(FileModel):
 
 
 class Due(FileModel):
-    """Something that is to come for those of whom a system knows a day."""
+    """Something that is to come for those of whom a system knows a day, or
+    when it counts in hours, a moment."""
 
     of: dict[str, str] = Field(min_length=1)
     """The fields with the day that it counts from, each with the text that tells
@@ -108,6 +111,12 @@ class Due(FileModel):
     within: tuple[int, int]
     """From and until how many days from now it is told; what should have come
     already is below zero."""
+    hours: bool = False
+    """These are hours instead of days."""
+    most: float = Field(1, gt=0, le=1)
+    """It is told when it is so for at most this part of those for whom it can
+    be. For more of them it tells something of the system, such as that it has
+    not been heard for a while, and nothing of any of them."""
     when: dict[str, tuple[Value, ...]] = {}
     """What their fields have to say besides, each one of these."""
     presets: tuple[str, ...] = ()
@@ -189,8 +198,9 @@ class Awaited:
     """Somebody for whom something is to come."""
 
     name: str
-    on: date
-    """The day that it is to come."""
+    away: float
+    """In how many days it is to come, or hours; below zero when it should have
+    come already."""
     told: str
 
 
@@ -199,7 +209,7 @@ class Coming:
     called: str
     presets: tuple[str, ...]
     who: tuple[Awaited, ...]
-    """By day, the first one first."""
+    """The first one first."""
 
 
 @dataclass(frozen=True)
@@ -208,7 +218,11 @@ class Teller:
 
     kind: Kind
     language: str | None
-    today: date
+    now: datetime
+
+    @property
+    def today(self) -> date:
+        return self.now.date()
 
     def facts(self, fields: Fields) -> dict[str, str]:
         """What alerts can tell of one, by fact."""
@@ -237,31 +251,38 @@ class Teller:
         """What is to come for those that a system knows, by name."""
         found = []
         for key, due in self.kind.due.items():
+            last = {n: on for n, f in everyone.items() if (on := self._last(due, f))}
             who = [
-                a for n, fields in everyone.items() if (a := self._due(due, n, fields))
+                awaited
+                for name, on in last.items()
+                if (awaited := self._due(due, name, everyone[name], *on))
             ]
-            if who and (called := self._text(key, {})):
-                who.sort(key=lambda awaited: awaited.on)
+            if not who or len(who) > due.most * len(last):
+                continue
+            if called := self._text(key, {}):
+                who.sort(key=lambda awaited: awaited.away)
                 found.append(Coming(called, due.presets, tuple(who)))
         return found
 
-    def _due(self, due: Due, name: str, fields: Fields) -> Awaited | None:
+    def _last(self, due: Due, fields: Fields) -> tuple[float, str] | None:
+        """How long from now the last of its days is, and the text that tells it;
+        None for somebody for whom it cannot be, or without such a day."""
         if any(fields.get(field) not in is_ for field, is_ in due.when.items()):
             return None
-        days = [
-            (on, key) for f, key in due.of.items() if (on := self._on(fields.get(f)))
-        ]
-        if not days:
-            return None
+        away = self._hours if due.hours else self._days
+        known = [(away(fields.get(field)), text) for field, text in due.of.items()]
+        days = [(on, text) for on, text in known if on is not None]
         # Of two on the same day the one that the file has last.
-        last, key = max(reversed(days), key=lambda each: each[0])
+        return max(reversed(days), key=lambda each: each[0], default=None)
+
+    def _due(
+        self, due: Due, name: str, fields: Fields, last: float, text: str
+    ) -> Awaited | None:
         first, until = due.within
-        for after in due.after:
-            on = last + timedelta(days=after)
-            if first <= (on - self.today).days <= until:
-                told = self._text(key, fields)
-                return Awaited(name, on, told) if told else None
-        return None
+        away = next((a for n in due.after if first <= (a := last + n) <= until), None)
+        if away is None or not (told := self._text(text, fields)):
+            return None
+        return Awaited(name, away, told)
 
     def since(self, fields: Fields) -> str | None:
         """What the time is called since the first of the moments."""
@@ -303,6 +324,10 @@ class Teller:
             return words.get(str(value))
         if not format:
             return number(value, language) if isinstance(value, float | int) else value
+        if format == "hours":
+            hours = self._hours(value)
+            # Of less than half an hour it would say in 0 hours.
+            return None if hours is None else hours_ago(round(-hours) or 1, language)
         if not (on := self._on(value)):
             return None
         match format:
@@ -314,6 +339,18 @@ class Teller:
                 return days(abs(self.today - on).days, language)
             case _:
                 return days_ago((self.today - on).days, language)
+
+    def _days(self, value: Value | None) -> int | None:
+        on = self._on(value)
+        return (on - self.today).days if on else None
+
+    def _hours(self, value: Value | None) -> float | None:
+        """How many hours from now a moment is, below zero when it has been."""
+        try:
+            at = datetime.fromisoformat(value) if isinstance(value, str) else None
+        except ValueError:
+            return None
+        return (at - self.now) / HOUR if at and at.tzinfo else None
 
     def _on(self, value: Value | None) -> date | None:
         """The day a field has, or that was so many days ago."""

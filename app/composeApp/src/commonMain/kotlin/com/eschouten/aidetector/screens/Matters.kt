@@ -46,6 +46,7 @@ import com.eschouten.aidetector.api.Best
 import com.eschouten.aidetector.api.Doing
 import com.eschouten.aidetector.api.Matter
 import com.eschouten.aidetector.api.Who
+import com.eschouten.aidetector.texts.ago
 import com.eschouten.aidetector.texts.clock
 import com.eschouten.aidetector.texts.here
 import com.eschouten.aidetector.texts.instant
@@ -109,10 +110,11 @@ fun MatterFacts(matter: Matter) {
 /** So many of them stand beside each other. */
 fun across(width: Dp) = (width / 104.dp).toInt().coerceAtLeast(1)
 
-/** Each on their tag, with what there is to say of them under it. */
+/** Each on their tag, with what there is to say of them under it, and where to find them. */
 @Composable
 fun Everyone(kind: String, who: List<Who>, sure: Boolean? = null) = BoxWithConstraints {
   val pages = LocalPages.current
+  val snapshot = LocalSession.current.snapshot
   val across = across(maxWidth)
   Column(verticalArrangement = Arrangement.spacedBy(Space.m)) {
     who.chunked(across).forEach { row ->
@@ -121,6 +123,7 @@ fun Everyone(kind: String, who: List<Who>, sure: Boolean? = null) = BoxWithConst
           Column(Modifier.weight(1f).clickable { pages.go(Route.One(kind, one.name)) }, Arrangement.spacedBy(Space.xs)) {
             NameTag(one.name, MaterialTheme.typography.titleLarge.fontSize * 0.85f, sure = sure)
             one.facts.forEach { Text(it, color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodySmall) }
+            one.last?.let { Text(listOfNotNull(snapshot.cameraName(it.camera), ago(it.at)).joinToString(", "), style = MaterialTheme.typography.bodySmall) }
           }
         }
         repeat(across - row.size) { Box(Modifier.weight(1f)) }

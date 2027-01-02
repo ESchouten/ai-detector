@@ -69,7 +69,12 @@ data class Matter(
 }
 
 @Serializable
-data class Who(val name: String, val facts: List<String>)
+data class Who(
+  val name: String,
+  val facts: List<String>,
+  /** Of somebody to look for: where it was seen last, if that was not long ago. */
+  val last: Last? = null,
+)
 
 /** Somebody in it who has no name yet. */
 @Serializable

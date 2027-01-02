@@ -330,7 +330,7 @@ class KindFolder:
             shown=[s for _, id in its[:PICTURES_SHOWN] if (s := self._shown(id))],
             days=len({brief.seen[:10] for brief, _ in its}),
             provided=any(given and given.by != PERSON for given in came),
-            last=_last(seen, name),
+            last=last_of(seen, name),
         )
 
     def _doubts(self, names: _Names, seen: SeenFile) -> list[Doubt]:
@@ -480,7 +480,7 @@ def _now(seen: SeenFile, now: datetime) -> dict[str, CameraSeen]:
     }
 
 
-def _last(seen: SeenFile, name: str) -> Last | None:
+def last_of(seen: SeenFile, name: str) -> Last | None:
     last = seen.last.get(name)
     return Last(camera=last.camera, at=_moment(last.seen)) if last else None
 

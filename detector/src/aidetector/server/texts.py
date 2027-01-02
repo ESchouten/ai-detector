@@ -90,6 +90,17 @@ def days_ago(days: int, language: str | None) -> str:
     )
 
 
+def hours_ago(hours: int, language: str | None) -> str:
+    """14 hours ago, or in 2 hours."""
+    return format_timedelta(
+        timedelta(hours=-hours),
+        granularity="hour",
+        threshold=abs(hours) + 1,
+        add_direction=True,
+        locale=language_of(language),
+    )
+
+
 def moment(at: datetime, language: str | None, now: datetime) -> str:
     """The time, with its day when that is not today."""
     at, language = at.astimezone(now.tzinfo), language_of(language)

@@ -480,7 +480,7 @@ class AppTest {
     server.watches()
     // Nobody is recognised here.
     server.snapshot = server.snapshot.copy(agrigate = AgrigateAt("http://farm:8099"), kinds = listOf(cow.copy(recognition = null)))
-    val herd = (401..409).map { Who("$it", listOf("Thu 7 Jan")) }
+    val herd = (401..409).map { Who("$it", listOf("Thu 7 Jan"), last = Last("barn", Clock.System.now() - 12.5.minutes).takeIf { _ -> it == 409 }) }
     val calving = heatOf412.copy(called = "Calving", who = emptyList(), canBe = herd.take(1))
     server.answer("GET attention") { Attention(listOf(calving), emptyList(), listOf(Coming("Expected to calve", "cow", herd)), heldBack = 0) }
     server.answer("GET individuals/cow") { Overview(emptyList(), emptyList(), emptyList(), onlySuggested = null) }
@@ -491,6 +491,7 @@ class AppTest {
       see("401?")
       isGone("409")
       press("Expected to calve")
+      see("Barn, 12 min ago")
       press("409")
       see("Lactation number")
       see("Expected to calve")
